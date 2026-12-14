@@ -286,3 +286,94 @@ function 合并本地未读(新列表: 消息会话[], 旧列表: 消息会话[]
   待补未读编号.clear();
   return 排序会话列表(合并后);
 }
+
+
+// ---------------- 实时业务事件处理 ----------------
+// 由 common/实时.ts 在解析出标准化事件后调用：把「事件 -> 会话列表变更」的业务规则
+// 收敛在状态层，实时层只负责连接与解析，不再反向依赖会话页面的内部函数。
+
+function 读取事件值(记录: Record<string, unknown>, 名称列表: string[]): unknown {
+  for (const 名称 of 名称列表) {
+    const 值 = 记录[名称];
+    if (值 !== undefined && 值 !== null) return 值;
+  }
+  return undefined;
+}
+
+export function 处理实时业务事件(
+  事件类型: string,
+  事件数据: Record<string, unknown>,
+  原始事件: Record<string, unknown>,
+  会话编号: string | undefined,
+  主题: string,
+  当前用户编号: string | undefined,
+): void {
+  if (事件类型 == "私聊消息已创建") {
+    const 消息正文 = 读取事件值(事件数据, ["消息正文", "message_body"]);
+    const 创建时间 = 读取事件值(事件数据, ["创建时间", "created_at", "发生时间"]);
+    const 私聊会话编号 = 读取事件值(事件数据, ["会话编号", "conversation_id"]) ?? 会话编号;
+    // c/主题是会话级主题：发送方自己也会收到一份，用来在别的端/会话列表侧同步，
+    // 未读是否 +1 由 应用会话实时消息 按「是否停留在这个会话页」判断。
+    if (typeof 私聊会话编号 == "string" && typeof 消息正文 == "string") {
+      应用会话实时消息(私聊会话编号, 消息正文, typeof 创建时间 == "string" ? 创建时间 : new Date().toISOString(), 主题);
+    }
+  }
+
+  if (事件类型 == "群聊消息已创建") {
+    const 消息正文 = 读取事件值(事件数据, ["消息正文", "message_body"]);
+    const 创建时间 = 读取事件值(事件数据, ["创建时间", "created_at", "发生时间"]);
+    const 群组编号 = 读取事件值(事件数据, ["群组编号", "group_id"]);
+    // 自己发的群消息也要更新会话列表（多端登录时另一台设备只靠 q/ 主题才能看到最新一条），
+    // 重复投递/乱序由 应用会话实时消息 的时间戳比较挡掉。
+    if (typeof 消息正文 == "string") {
+      应用会话实时消息(typeof 群组编号 == "string" ? 群组编号 : "", 消息正文, typeof 创建时间 == "string" ? 创建时间 : new Date().toISOString(), 主题);
+    }
+  }
+
+  const 是当前用户通知主题 = 主题 == `u/${当前用户编号}`;
+
+  if (是当前用户通知主题 && 事件类型 == "好友验证已创建") {
+    const 申请编号 = 读取事件值(事件数据, ["申请编号", "request_id"]);
+    const 申请人编号 = 读取事件值(事件数据, ["申请人编号", "request_user_id"]);
+    const 申请人登录名 = 读取事件值(事件数据, ["申请人登录名", "requester_login_name"]);
+    const 申请人昵称 = 读取事件值(事件数据, ["申请人昵称", "requester_nickname"]);
+    const 申请附言 = 读取事件值(事件数据, ["申请附言", "request_message"]);
+    if (typeof 申请编号 == "string" && typeof 申请人编号 == "string") {
+      新增或刷新会话({
+        会话类型: "好友验证",
+        会话编号: 申请编号,
+        关联编号: 申请人编号,
+        会话名称: typeof 申请人昵称 == "string" ? 申请人昵称 : typeof 申请人登录名 == "string" ? 申请人登录名 : "好友验证",
+        联系人昵称: typeof 申请人昵称 == "string" ? 申请人昵称 : null,
+        会话说明: "好友验证",
+        最近消息: typeof 申请附言 == "string" ? 申请附言 : "请求添加你为好友",
+        最近消息时间: typeof 原始事件.发生时间 == "string" ? 原始事件.发生时间 : new Date().toISOString(),
+        会话状态: "待接受",
+        成员数: null,
+        申请人登录名: typeof 申请人登录名 == "string" ? 申请人登录名 : null,
+        申请附言: typeof 申请附言 == "string" ? 申请附言 : null,
+      });
+    }
+  }
+
+  if (是当前用户通知主题 && 事件类型 == "群聊邀请已创建") {
+    const 邀请编号 = 读取事件值(事件数据, ["邀请编号", "invitation_id"]);
+    const 群组编号 = 读取事件值(事件数据, ["群组编号", "group_id"]);
+    const 群组名称 = 读取事件值(事件数据, ["群组名称", "group_name"]);
+    const 邀请人编号 = 读取事件值(事件数据, ["邀请人编号", "inviter_user_id"]);
+    if (typeof 邀请编号 == "string" && typeof 群组编号 == "string") {
+      新增或刷新会话({
+        会话类型: "群邀请",
+        会话编号: 邀请编号,
+        关联编号: 群组编号,
+        会话名称: typeof 群组名称 == "string" ? 群组名称 : "群聊邀请",
+        联系人昵称: null,
+        会话说明: "群聊邀请",
+        最近消息: typeof 群组名称 == "string" ? `邀请你加入群聊：${群组名称}` : "邀请你加入群聊",
+        最近消息时间: typeof 原始事件.发生时间 == "string" ? 原始事件.发生时间 : new Date().toISOString(),
+        会话状态: "待接受",
+        成员数: null,
+      });
+    }
+  }
+}
