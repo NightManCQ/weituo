@@ -334,35 +334,8 @@
 			<!-- 顶栏占位：为首页那份 fixed 顶栏留出 64px 内容高度 + 状态栏高度 -->
 			<view :style="{ height: (64 + 状态栏高) + 'px' }"></view>
 
-			<!-- 快捷操作条 -->
-			<view class="hh_qu hh_kuai_jie">
-				<scroll-view class="hh_kuai_jie_tiao" direction="horizontal" :show-scrollbar="false">
-					<view class="hh_kuai_jie_hang">
-						<view class="hh_kuai_jie_an" @click="打开页面('/pages/tianjiahaoyou/tianjiahaoyou')">
-							<image class="hh_kuai_jie_tu" src="/static/hui_hua/icons/i_person_add.svg" mode="aspectFit"></image>
-							<text class="hh_kuai_jie_zi">添加好友</text>
-						</view>
-						<view class="hh_kuai_jie_an" @click="打开页面('/pages/chuanjianqun/chuanjianqun')">
-							<image class="hh_kuai_jie_tu" src="/static/hui_hua/icons/i_groups.svg" mode="aspectFit"></image>
-							<text class="hh_kuai_jie_zi">创建群聊</text>
-						</view>
-						<view class="hh_kuai_jie_an hh_kuai_jie_an_te" @click="打开页面('/pages/fabuweituo/fabuweituo')">
-							<image class="hh_kuai_jie_tu" src="/static/hui_hua/icons/i_bolt.svg" mode="aspectFit"></image>
-							<text class="hh_kuai_jie_zi hh_kuai_jie_zi_te">快速发布委托</text>
-						</view>
-					</view>
-				</scroll-view>
-			</view>
-
-			<!-- 搜索栏 -->
-			<view class="hh_qu hh_sou_suo_qu">
-				<view class="hh_sou_suo_lan">
-					<image class="hh_sou_suo_tu" src="/static/hui_hua/icons/i_search_outline.svg" mode="aspectFit"></image>
-					<input v-model="搜索词" class="hh_sou_suo_kuang" placeholder="搜索联系人、群聊或委托记录..." placeholder-class="hh_zhan_wei" />
-					<image class="hh_mic_an" src="/static/hui_hua/icons/i_mic.svg" mode="aspectFit"></image>
-				</view>
-			</view>
-
+			<!-- 设计稿消息页 body：无快捷条/搜索栏，直接进入进行中委托 HUD；
+			     「添加好友/添加群聊/创建委托」入口已移到首页顶栏的加号菜单 -->
 			<!-- 进行中委托 HUD -->
 			<view class="hh_qu hh_hud_qu">
 				<view class="hh_hud_ka">
@@ -370,7 +343,7 @@
 					<view class="hh_hud_shang">
 						<view class="hh_hud_zuo">
 							<view class="hh_hud_tu_kuang">
-								<image class="hh_hud_tu" src="/static/hui_hua/icons/i_snooze.svg" mode="aspectFit"></image>
+								<image class="hh_hud_tu" src="/static/qs_icons/hui_hua/i_snooze.svg" mode="aspectFit"></image>
 								<view class="hh_hud_dian_guang"></view>
 								<view class="hh_hud_dian"></view>
 							</view>
@@ -384,7 +357,7 @@
 						</view>
 						<view class="hh_hud_an_niu" @click="打开页面('/pages/woderenwu/woderenwu')">
 							<text class="hh_hud_an_niu_zi">查看</text>
-							<image class="hh_hud_jian_tou" src="/static/hui_hua/icons/i_chevron_right.svg" mode="aspectFit"></image>
+							<image class="hh_hud_jian_tou" src="/static/qs_icons/hui_hua/i_chevron_right.svg" mode="aspectFit"></image>
 						</view>
 					</view>
 					<view class="hh_jin_du_di">
@@ -398,7 +371,7 @@
 				<view class="hh_lie_biao_tou">
 					<text class="hh_lie_biao_biao_ti">会话列表 ({{ 会话项列表.length }})</text>
 					<view class="hh_yi_du" @click="全部标记已读">
-						<image class="hh_yi_du_tu" src="/static/hui_hua/icons/i_done_all.svg" mode="aspectFit"></image>
+						<image class="hh_yi_du_tu" src="/static/qs_icons/hui_hua/i_done_all.svg" mode="aspectFit"></image>
 						<text class="hh_yi_du_zi">全部已读</text>
 					</view>
 				</view>
@@ -496,12 +469,12 @@
 
 			<!-- 底部手势提示 -->
 			<view class="hh_jiao_zhu">
-				<image class="hh_jiao_zhu_tu" src="/static/hui_hua/icons/i_swipe_left.svg" mode="aspectFit"></image>
+				<image class="hh_jiao_zhu_tu" src="/static/qs_icons/hui_hua/i_swipe_left.svg" mode="aspectFit"></image>
 				<text class="hh_jiao_zhu_zi">左滑置顶或标记已读</text>
 			</view>
 
 			<!-- 底部导航占位：58 底栏 + 16 余量 + windowBottom -->
-			<view class="hh_di_zhan_wei" :style="{ height: (74 + 窗口底高) + 'px' }"></view>
+			<view class="hh_di_zhan_wei" :style="{ height: (96 + 窗口底高) + 'px' }"></view>
 		</view>
 
 		<!-- 底栏由首页统一渲染，本页不自带 di_lan；下方占位为 58px 底栏留白 -->
@@ -514,11 +487,9 @@
 
 	/* 文本样式必须写在 text 自身（uni-app x 不继承父 view 的字体），按设计稿逐类指定 */
 	.hh_hud_ming, .hh_ming, .hh_zhai_yao,
-	.hh_qian_zhui_zhu, .hh_qian_zhui_ming, .hh_qian_zhui_san,
-	.hh_sou_suo_kuang, .hh_zhan_wei {
+	.hh_qian_zhui_zhu, .hh_qian_zhui_ming, .hh_qian_zhui_san {
 		font-family: 'PJS400';
 	}
-	.hh_kuai_jie_zi, .hh_kuai_jie_zi_te,
 	.hh_hud_biao_qian, .hh_hud_sheng_yu, .hh_hud_an_niu_zi,
 	.hh_lie_biao_biao_ti, .hh_yi_du_zi, .hh_biao_qian_zhi_ye,
 	.hh_biao_qian_ren_shu, .hh_biao_qian_guan_fang, .hh_shi_jian,
@@ -532,7 +503,7 @@
 		width: 100%;
 		/* 页面级滚动：不锁死高度，让内容撑开页面；min-height 保证内容不足一屏时背景铺满 */
 		min-height: 800px; /* uni-app x 不支持百分比，固定值近似一屏，保证背景铺满 */
-		background-color: #0b1326;
+		background-color: #F4F6FB;
 	}
 
 	/* 顶栏右侧插槽样式已随顶栏一并移到 pages/shou_ye/shou_ye.uvue */
@@ -548,90 +519,8 @@
 		padding-right: 16px;
 	}
 	.hh_di_zhan_wei {
-		/* 与 di_lan 的 58px 固定底栏配套（58 + 16 余量） */
-		height: 74px;
-	}
-
-	/* ---------- 快捷操作 ---------- */
-	.hh_kuai_jie {
-		padding-top: 4px;
-		padding-bottom: 8px;
-	}
-	.hh_kuai_jie_tiao {
-		flex-direction: row;
-		white-space: nowrap;
-	}
-	.hh_kuai_jie_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		padding-top: 4px;
-		padding-bottom: 4px;
-	}
-	.hh_kuai_jie_an {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		padding: 4px 16px;
-		margin-right: 8px;
-		border-radius: 9999px;
-		background-color: #222a3d;
-		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-	}
-	.hh_kuai_jie_an_te {
-		background-color: #2d3449;
-		box-shadow: 0 4px 16px rgba(128, 131, 255, 0.18);
-	}
-	.hh_kuai_jie_tu {
-		width: 18px;
-		height: 18px;
-	}
-	.hh_kuai_jie_zi {
-		margin-left: 4px;
-		color: #dae2fd;
-		font-size: 12px;
-		font-weight: 600;
-	}
-	.hh_kuai_jie_zi_te {
-		color: #ffddb8;
-		font-weight: 700;
-	}
-
-	/* ---------- 搜索栏 ---------- */
-	.hh_sou_suo_qu {
-		padding-bottom: 8px;
-	}
-	.hh_sou_suo_lan {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		padding: 8px 16px;
-		border-radius: 12px;
-		background-color: #131b2e;
-	}
-	.hh_sou_suo_tu {
-		width: 20px;
-		height: 20px;
-		margin-right: 8px;
-	}
-	.hh_sou_suo_kuang {
-		flex: 1;
-		min-width: 0;
-		height: 20px;
-		padding: 0;
-		border: 0;
-		background-color: transparent;
-		color: #dae2fd;
-		font-size: 12px;
-	}
-	.hh_zhan_wei {
-		color: #908fa0;
-		font-size: 12px;
-	}
-	.hh_mic_an {
-		width: 18px;
-		height: 18px;
-		margin-left: 4px;
+		/* 与悬浮胶囊底栏配套（22 底距 + ~60 高 + 余量），高度由模板内联 style 覆盖 */
+		height: 96px;
 	}
 
 	/* ---------- 进行中委托 HUD ---------- */
@@ -643,8 +532,11 @@
 		overflow: hidden;
 		padding: 16px;
 		border-radius: 12px;
-		background-color: #222a3d;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+		background-color: #FFFFFF;
+		box-shadow: 0 4px 12px rgba(27, 34, 56, 0.08);
+		border-width: 1px;
+		border-style: solid;
+		border-color: #E4E8F1;
 	}
 	.hh_hud_guang {
 		position: absolute;
@@ -653,7 +545,7 @@
 		width: 96px;
 		height: 96px;
 		border-radius: 48px;
-		background-color: rgba(128, 131, 255, 0.10);
+		background-color: rgba(91, 91, 214, 0.08);
 	}
 	.hh_hud_shang {
 		display: flex;
@@ -676,7 +568,7 @@
 		width: 40px;
 		height: 40px;
 		border-radius: 12px;
-		background-color: #2d3449;
+		background-color: #EEF1F8;
 	}
 	.hh_hud_tu {
 		width: 24px;
@@ -690,7 +582,7 @@
 		width: 10px;
 		height: 10px;
 		border-radius: 5px;
-		background-color: #ffb95f;
+		background-color: #B96A06;
 	}
 	.hh_hud_dian_guang {
 		opacity: 0.75;
@@ -711,19 +603,19 @@
 		padding: 2px 6px;
 		margin-right: 4px;
 		border-radius: 4px;
-		background-color: rgba(202, 129, 0, 0.3);
-		color: #ffb95f;
+		background-color: rgba(185, 106, 6, 0.14);
+		color: #B96A06;
 		font-size: 10px;
 		font-weight: 700;
 		letter-spacing: 0.5px;
 	}
 	.hh_hud_sheng_yu {
-		color: #908fa0;
+		color: #939BAD;
 		font-size: 10px;
 	}
 	.hh_hud_ming {
 		margin-top: 2px;
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 12px;
 		font-weight: 600;
 		white-space: nowrap;
@@ -736,10 +628,10 @@
 		margin-left: 8px;
 		padding: 6px 8px;
 		border-radius: 8px;
-		background-color: #c0c1ff;
+		background-color: #5B5BD6;
 	}
 	.hh_hud_an_niu_zi {
-		color: #1000a9;
+		color: #FFFFFF;
 		font-size: 12px;
 		font-weight: 600;
 	}
@@ -752,14 +644,14 @@
 		height: 6px;
 		margin-top: 8px;
 		border-radius: 3px;
-		background-color: #060e20;
+		background-color: #DDEFE6;
 		overflow: hidden;
 	}
 	.hh_jin_du_tiao {
 		width: 72%;
 		height: 6px;
 		border-radius: 3px;
-		background: linear-gradient(to right, #c0c1ff, #4edea3);
+		background: linear-gradient(to right, #5B5BD6, #0C9A6E);
 	}
 
 	/* ---------- 会话列表 ---------- */
@@ -776,7 +668,7 @@
 		margin-bottom: 2px;
 	}
 	.hh_lie_biao_biao_ti {
-		color: #908fa0;
+		color: #939BAD;
 		font-size: 10px;
 		font-weight: 700;
 		letter-spacing: 0.5px;
@@ -792,7 +684,7 @@
 		margin-right: 2px;
 	}
 	.hh_yi_du_zi {
-		color: #c0c1ff;
+		color: #5B5BD6;
 		font-size: 10px;
 	}
 	.hh_ka {
@@ -802,14 +694,17 @@
 		padding: 16px;
 		margin-bottom: 8px;
 		border-radius: 12px;
-		background-color: #171f33;
-		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+		background-color: #FFFFFF;
+		box-shadow: 0 1px 3px rgba(27, 34, 56, 0.08);
+		border-width: 1px;
+		border-style: solid;
+		border-color: #E4E8F1;
 	}
 	.hh_ka_di {
-		background-color: #131b2e;
+		background-color: #F7F8FC;
 	}
 	.hh_ka_an_xia {
-		background-color: #2d3449;
+		background-color: #EEF1F8;
 	}
 	.hh_tou_48 {
 		position: relative;
@@ -826,7 +721,7 @@
 		width: 48px;
 		height: 48px;
 		border-radius: 24px;
-		background-color: #2d3449;
+		background-color: #EEF1F8;
 	}
 	.hh_zai_xian_da {
 		position: absolute;
@@ -834,9 +729,9 @@
 		bottom: 0;
 		width: 12px;
 		height: 12px;
-		border: 2px solid #171f33;
+		border: 2px solid #FFFFFF;
 		border-radius: 6px;
-		background-color: #4edea3;
+		background-color: #0C9A6E;
 	}
 	.hh_tou_48_xi_tong {
 		display: flex;
@@ -845,7 +740,7 @@
 		width: 48px;
 		height: 48px;
 		border-radius: 24px;
-		background: linear-gradient(to top right, #c0c1ff, #8083ff);
+		background: linear-gradient(135deg, #6E6EE8, #4C4CC0);
 	}
 	.hh_tou_xi_tong {
 		width: 26px;
@@ -873,7 +768,7 @@
 		min-width: 0;
 	}
 	.hh_ming {
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 18px;
 		font-weight: 600;
 		white-space: nowrap;
@@ -884,27 +779,27 @@
 		padding-left: 4px;
 		padding-right: 4px;
 		border-radius: 4px;
-		background-color: #2d3449;
-		color: #464554;
+		background-color: #EEF1F8;
+		color: #939BAD;
 		font-size: 10px;
 	}
 	.hh_biao_qian_ren_shu {
 		margin-left: 4px;
-		color: #908fa0;
+		color: #939BAD;
 		font-size: 10px;
 	}
 	.hh_biao_qian_guan_fang {
 		margin-left: 4px;
 		padding: 2px 6px;
 		border-radius: 9999px;
-		background-color: rgba(192, 193, 255, 0.2);
-		color: #c0c1ff;
+		background-color: rgba(91, 91, 214, 0.10);
+		color: #5B5BD6;
 		font-size: 10px;
 		font-weight: 700;
 	}
 	.hh_shi_jian {
 		margin-left: 4px;
-		color: #908fa0;
+		color: #939BAD;
 		font-size: 10px;
 	}
 	.hh_ka_ci_hang {
@@ -924,26 +819,26 @@
 	.hh_zhai_yao {
 		flex: 1;
 		min-width: 0;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 12px;
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
 	.hh_qian_zhui_zhu {
 		margin-right: 2px;
-		color: #c0c1ff;
+		color: #5B5BD6;
 		font-size: 12px;
 		font-weight: 600;
 	}
 	.hh_qian_zhui_ming {
 		margin-right: 2px;
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 12px;
 		font-weight: 600;
 	}
 	.hh_qian_zhui_san {
 		margin-right: 2px;
-		color: #ffb95f;
+		color: #B96A06;
 		font-size: 12px;
 	}
 	.hh_ka_you {
@@ -956,8 +851,8 @@
 		padding: 2px 8px;
 		margin-right: 4px;
 		border-radius: 9999px;
-		background-color: rgba(0, 165, 114, 0.2);
-		color: #4edea3;
+		background-color: rgba(12, 154, 110, 0.12);
+		color: #0C9A6E;
 		font-size: 10px;
 		font-weight: 700;
 	}
@@ -967,8 +862,8 @@
 		padding-left: 4px;
 		padding-right: 4px;
 		border-radius: 9px;
-		background-color: #8083ff;
-		color: #1000a9;
+		background-color: #5B5BD6;
+		color: #FFFFFF;
 		font-size: 10px;
 		line-height: 18px;
 		text-align: center;
@@ -977,7 +872,7 @@
 		width: 10px;
 		height: 10px;
 		border-radius: 5px;
-		background-color: #4edea3;
+		background-color: #0C9A6E;
 	}
 
 	/* ---------- 底部提示 ---------- */
@@ -995,7 +890,7 @@
 		margin-right: 4px;
 	}
 	.hh_jiao_zhu_zi {
-		color: #908fa0;
+		color: #939BAD;
 		font-size: 10px;
 	}
 
@@ -1011,18 +906,18 @@
 		width: 48px;
 		height: 48px;
 		border-radius: 24px;
-		background-color: #2d3449;
+		background-color: #EEF1F8;
 	}
 	.hh_tou_48_wen_qun {
-		background: linear-gradient(to bottom right, #3a4a6b, #25304a);
+		background: linear-gradient(to bottom right, #5B5BD6, #E7E7FF);
 	}
 	.hh_tou_wen {
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 18px;
 		font-weight: 700;
 	}
 	.hh_tou_wen_bai {
-		color: #1000a9;
+		color: #FFFFFF;
 		font-size: 18px;
 		font-weight: 700;
 	}
@@ -1032,10 +927,10 @@
 		padding: 10px 12px;
 		margin-bottom: 8px;
 		border-radius: 8px;
-		background-color: rgba(240, 45, 45, 0.16);
+		background-color: rgba(209, 59, 59, 0.10);
 	}
 	.hh_cuo_wu_zi {
-		color: #ff9a9a;
+		color: #D13B3B;
 		font-size: 12px;
 	}
 
@@ -1049,17 +944,17 @@
 		padding-bottom: 48px;
 	}
 	.hh_kong_zi {
-		color: #908fa0;
+		color: #939BAD;
 		font-size: 13px;
 	}
 	.hh_deng_lu_an {
 		margin-top: 16px;
 		padding: 8px 24px;
 		border-radius: 9999px;
-		background-color: #c0c1ff;
+		background-color: #5B5BD6;
 	}
 	.hh_deng_lu_zi {
-		color: #1000a9;
+		color: #FFFFFF;
 		font-size: 13px;
 		font-weight: 700;
 	}
@@ -1083,18 +978,18 @@
 		border-radius: 14px;
 	}
 	.hh_tong_yi {
-		background-color: #4edea3;
+		background-color: #0C9A6E;
 	}
 	.hh_ju_jue {
-		background-color: #2d3449;
+		background-color: #EEF1F8;
 	}
 	.hh_yan_zheng_zi {
-		color: #0b1326;
+		color: #F4F6FB;
 		font-size: 12px;
 		font-weight: 700;
 	}
 	.hh_yan_zheng_zi_hui {
-		color: #c7c4d7;
+		color: #5A647E;
 	}
 	.hh_yan_zheng_jin {
 		opacity: 0.5;
@@ -1105,7 +1000,6 @@
 	.hh_ming { font-family: 'PJS600'; }
 	.hh_qian_zhui_zhu { font-family: 'PJS600'; }
 	.hh_qian_zhui_ming { font-family: 'PJS600'; }
-	.hh_kuai_jie_zi_te { font-family: 'SG700'; }
 	.hh_hud_biao_qian { font-family: 'SG700'; }
 	.hh_lie_biao_biao_ti { font-family: 'SG700'; }
 	.hh_biao_qian_guan_fang { font-family: 'SG700'; }

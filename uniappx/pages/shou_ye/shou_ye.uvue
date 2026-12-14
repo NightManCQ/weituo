@@ -54,30 +54,31 @@ const 未读总数 = computed(() : number => {
 // 「我的」页设计稿用不透明底 + 自己的图标，其余标签沿用会话列表外观
 const 底栏外观 = computed(() => 当前标签.value == '我的' ? '我的' : '会话列表')
 
-// 整页唯一一份顶栏：四个深色设计稿标签都显示，外观统一为会话列表。
+// 整页唯一一份顶栏：浅色主题四个 Tab 共用，外观统一为会话列表。
 const 显示顶栏 = computed(() => true)
 const 顶栏外观 = computed(() : string => '会话列表')
+// 标题严格按设计稿 .topbar .tb-title：消息 / 联系人与群聊 / World
 const 顶栏标题 = computed(() => {
-	if (当前标签.value == '我的') return 'Profile'
-	if (当前标签.value == '联系人') return '联系人与群聊 (Contacts)'
+	if (当前标签.value == '联系人') return '联系人与群聊'
 	if (当前标签.value == '世界') return 'World'
-	return ''
+	if (当前标签.value == '我的') return '我的'
+	return '消息'
 })
 
-/** 顶栏右侧三个图标按钮：深色页图标一致，点击行为按标签保留 */
-function 顶栏加好友() {
-	uni.navigateTo({ url: '/pages/tianjiahaoyou/tianjiahaoyou' })
+/** 设计稿顶栏加号菜单：展开/收起 + 三项快捷入口 */
+const 加号菜单展开 = ref(false)
+function 切换加号菜单() {
+	加号菜单展开.value = !加号菜单展开.value
 }
-function 顶栏搜索() {
-	uni.showToast({ title: '搜索', icon: 'none' })
-}
-function 顶栏头像() {
-	if (当前标签.value == '我的') uni.switchTab({ url: '/pages/wode/wode' })
+function 菜单跳转(地址 : string) {
+	加号菜单展开.value = false
+	uni.navigateTo({ url: 地址 })
 }
 
 function 切换标签(名称 : any) {
 	const 目标 = String(名称)
 	if (目标 != '消息' && 目标 != '联系人' && 目标 != '世界' && 目标 != '我的') return
+	加号菜单展开.value = false
 	当前标签.value = 目标 as 标签名
 	// v-if 会重建整块内容，等下一帧再把页面滚回顶部
 	setTimeout(() => { uni.pageScrollTo({ scrollTop: 0, duration: 0 }) }, 0)
@@ -102,16 +103,24 @@ onShow(() => {
 <template>
 	<view class="sy_ye" :style="{ minHeight: 页面最小高度 + 'px' }">
 		<!-- 整页唯一一份顶栏：深色设计稿标签都显示，外观按标签切换 -->
-		<ding_lan v-if="显示顶栏" :外观="顶栏外观" :标题="顶栏标题" :状态栏高="状态栏高">
-			<view class="sy_ding_an_niu" @click="顶栏加好友">
-				<image class="sy_ding_tu_22" src="/static/hui_hua/icons/i_group_add.svg" mode="aspectFit"></image>
+		<ding_lan v-if="显示顶栏" :外观="顶栏外观" :标题="顶栏标题" :状态栏高="状态栏高" :浅色="true">
+			<!-- 设计稿 .tb-add 紫色渐变加号按钮 + .add-menu 弹出菜单 -->
+			<view class="sy_tb_add" @click="切换加号菜单">
+				<image class="sy_tb_add_tu" src="/static/qs_icons/hui_hua/i_add.svg" mode="aspectFit"></image>
 			</view>
-			<view class="sy_ding_an_niu" @click="顶栏搜索">
-				<image class="sy_ding_tu_22" src="/static/hui_hua/icons/i_search.svg" mode="aspectFit"></image>
-			</view>
-			<view class="sy_ding_tou_xiang" @click="顶栏头像">
-				<image class="sy_ding_tou_xiang_32" src="/static/hui_hua/profile.jpg" mode="aspectFill"></image>
-				<view class="sy_ding_zai_xian"></view>
+			<view v-if="加号菜单展开" class="sy_add_menu">
+				<view class="sy_add_menu_item" @click="菜单跳转('/pages/tianjiahaoyou/tianjiahaoyou')">
+					<view class="sy_add_menu_mi"><image class="sy_add_menu_tu" src="/static/qs_icons/hui_hua/i_menu_addfriend.svg" mode="aspectFit"></image></view>
+					<text class="sy_add_menu_zi">添加好友</text>
+				</view>
+				<view class="sy_add_menu_item" @click="菜单跳转('/pages/chuanjianqun/chuanjianqun')">
+					<view class="sy_add_menu_mi"><image class="sy_add_menu_tu" src="/static/qs_icons/hui_hua/i_menu_group.svg" mode="aspectFit"></image></view>
+					<text class="sy_add_menu_zi">添加群聊</text>
+				</view>
+				<view class="sy_add_menu_item" @click="菜单跳转('/pages/fabuweituo/fabuweituo')">
+					<view class="sy_add_menu_mi"><image class="sy_add_menu_tu" src="/static/qs_icons/hui_hua/i_menu_task.svg" mode="aspectFit"></image></view>
+					<text class="sy_add_menu_zi">创建委托</text>
+				</view>
 			</view>
 		</ding_lan>
 
@@ -139,7 +148,7 @@ onShow(() => {
 	width: 100%;
 	/* 页面级滚动：不锁死高度，由当前标签页内容撑开；
 	   min-height 由模板绑定（设备高与 1200 取大），固定 800px 会在高屏底部露出浅色页面容器 */
-	background-color: #0b1326;
+	background-color: #F4F6FB;
 }
 .sy_rong_qi {
 	display: flex;
@@ -148,31 +157,48 @@ onShow(() => {
 	width: 100%;
 }
 
-/* ---------- 顶栏右侧插槽（原两个深色页各自的 .hh_tu_an_niu / .yh_tu_an_niu） ----------
+/* ---------- 顶栏右侧插槽：设计稿 .tb-add 紫色加号 + .add-menu 弹出菜单 ----------
    插槽内容属于首页作用域，类名必须定义在首页；顶栏本体样式仍在 components/ding_lan 里。 */
-.sy_ding_an_niu {
+.sy_tb_add {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 44px;
-	height: 44px;
-	margin-right: 4px;
+	width: 34px;
+	height: 34px;
+	border-radius: 11px;
+	background: linear-gradient(135deg, #6E6EE8, #4C4CC0);
+	box-shadow: 0 3px 9px rgba(91, 91, 214, 0.34);
 }
-.sy_ding_tu_22 { width: 22px; height: 22px; }
-.sy_ding_tou_xiang {
-	position: relative;
-	width: 32px;
-	height: 32px;
-	margin-left: 4px;
-}
-.sy_ding_tou_xiang_32 { width: 32px; height: 32px; border-radius: 16px; }
-.sy_ding_zai_xian {
+.sy_tb_add_tu { width: 18px; height: 18px; }
+.sy_add_menu {
 	position: absolute;
+	top: 44px;
 	right: 0;
-	bottom: 0;
-	width: 10px;
-	height: 10px;
-	border-radius: 5px;
-	background-color: #4edea3;
+	width: 170px;
+	background-color: #FFFFFF;
+	border: 1px solid #E4E8F1;
+	border-radius: 14px;
+	box-shadow: 0 8px 24px rgba(27, 34, 56, 0.08);
+	padding: 6px;
+	z-index: 20;
 }
+.sy_add_menu_item {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 10px;
+	padding: 9px 10px;
+	border-radius: 10px;
+}
+.sy_add_menu_mi {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	border-radius: 9px;
+	background-color: #E7E7FF;
+}
+.sy_add_menu_tu { width: 16px; height: 16px; }
+.sy_add_menu_zi { color: #1B2238; font-size: 12.5px; font-weight: 600; }
 </style>

@@ -13,6 +13,13 @@ pub(crate) struct 运行配置 {
     pub(crate) 高德安全密钥: Option<String>,
     /// 高德 Web 服务 Key，用于后端代理逆地理编码（与 JS API Key 不能混用）
     pub(crate) 高德服务密钥: Option<String>,
+    /// 访问令牌有效期（秒）。不配置时签发无 exp 的长期令牌，与历史行为完全一致；
+    /// 配置后新签发的令牌带 exp，验证侧仍兼容无 exp 的旧令牌，可平滑过渡。
+    pub(crate) 访问令牌有效期秒: Option<usize>,
+    /// 高德代理允许的 Referer 来源主机（逗号分隔）。留空=不校验，保持历史行为。
+    pub(crate) 高德代理来源白名单: Vec<String>,
+    /// 高德代理每 IP 每分钟请求上限。不配置=不限流，保持历史行为。
+    pub(crate) 高德代理每分钟上限: Option<usize>,
 }
 
 impl 运行配置 {
@@ -48,6 +55,31 @@ impl 运行配置 {
             高德服务密钥: env::var("AMAP_WEB_KEY")
                 .ok()
                 .filter(|值| !值.trim().is_empty()),
+            访问令牌有效期秒: env::var("ACCESS_TOKEN_TTL_SECONDS")
+                .ok()
+                .filter(|值| !值.trim().is_empty())
+                .map(|值| {
+                    值.parse::<usize>()
+                        .context("ACCESS_TOKEN_TTL_SECONDS 必须为正整数秒")
+                })
+                .transpose()?
+                .filter(|秒| *秒 > 0),
+            高德代理来源白名单: env::var("AMAP_PROXY_ALLOWED_REFERERS")
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|来源| !来源.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            高德代理每分钟上限: env::var("AMAP_PROXY_RATE_LIMIT_PER_MIN")
+                .ok()
+                .filter(|值| !值.trim().is_empty())
+                .map(|值| {
+                    值.parse::<usize>()
+                        .context("AMAP_PROXY_RATE_LIMIT_PER_MIN 必须为正整数")
+                })
+                .transpose()?
+                .filter(|上限| *上限 > 0),
         })
     }
 }

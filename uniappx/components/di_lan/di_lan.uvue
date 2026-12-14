@@ -54,33 +54,28 @@ const 底部偏移 = computed(() => {
 	const 结果 : any = uni.getSystemInfoSync()
 	return 结果.windowBottom ?? 0
 })
-const 底栏样式 = computed(() => ({ bottom: 底部偏移.value + 'px' }))
+// 设计稿 .tabbar 是悬浮胶囊，底部留 22px（含安全区由 底部偏移 另计）
+const 底栏样式 = computed(() => ({ bottom: (底部偏移.value + 22) + 'px' }))
 
-/* 首次渲染先让所有项落在栏内，下一帧再把当前页项升起来，这样进场就有动画 */
-const 已激活 = ref(false)
-setTimeout(() => { 已激活.value = true }, 100)
-
+/* 设计稿 tabbar：选中项不凸起，靠图标胶囊底色 + 文字变紫表示选中 */
 function 选中类(名称 : string) {
-	return 已激活.value && 属性.当前页 == 名称 ? 'dl_xiang_ji' : ''
-}
-function 光晕类(名称 : string) {
-	return 已激活.value && 属性.当前页 == 名称 ? 'dl_guang_ji' : ''
+	return 属性.当前页 == 名称 ? 'dl_xiang_ji' : ''
 }
 
 const 消息图标 = computed(() => 属性.当前页 == '消息'
-	? '/static/hui_hua/icons/i_chat_bubble.svg'
-	: '/static/yong_hu/icons/chat_bubble.svg')
+	? '/static/qs_icons/hui_hua/i_chat_bubble.svg'
+	: '/static/qs_icons/yong_hu/chat_bubble.svg')
 // 设计稿联系人页底栏的 contacts 图标：选中紫色、未选中灰色
 const 联系人图标 = computed(() => 属性.当前页 == '联系人'
-	? '/static/lianxiren/icons/contacts_active.svg'
-	: '/static/lianxiren/icons/contacts.svg')
+	? '/static/qs_icons/lianxiren/contacts_active.svg'
+	: '/static/qs_icons/lianxiren/contacts.svg')
 // 世界页 public 图标：选中紫色、未选中灰色
 const 世界图标 = computed(() => 属性.当前页 == '世界'
-	? '/static/shijie/icons/public_active.svg'
-	: '/static/shijie/icons/public.svg')
+	? '/static/qs_icons/shijie/public_active.svg'
+	: '/static/qs_icons/shijie/public.svg')
 const 我的图标 = computed(() => 属性.当前页 == '我的'
-	? '/static/yong_hu/icons/person.svg'
-	: '/static/hui_hua/icons/i_person.svg')
+	? '/static/qs_icons/yong_hu/person.svg'
+	: '/static/qs_icons/hui_hua/i_person.svg')
 
 const 角标文字 = computed(() => 属性.未读数 > 99 ? '99+' : String(属性.未读数))
 
@@ -105,37 +100,26 @@ function 去我的() {
 
 <template>
 	<view class="dl_di_lan" :class="栏类" :style="底栏样式">
+		<!-- 设计稿 .tabbar：悬浮圆角胶囊，每项 .tab > .ti(图标胶囊) + 文字 -->
 		<view class="dl_di_nei">
 			<view class="dl_xiang" :class="选中类('消息')" @click="去消息">
-				<view class="dl_tu_kuang">
-					<view class="dl_guang" :class="光晕类('消息')"></view>
-					<image class="dl_tu" :src="消息图标" mode="aspectFit"></image>
-					<text v-if="属性.未读数 > 0" class="dl_jiao" :class="角标修饰">{{ 角标文字 }}</text>
-				</view>
+				<view class="dl_ti"><image class="dl_tu" :src="消息图标" mode="aspectFit"></image></view>
 				<text class="dl_zi" :class="消息文字类">消息</text>
+				<text v-if="属性.未读数 > 0" class="dl_jiao" :class="角标修饰">{{ 角标文字 }}</text>
 			</view>
 
 			<view class="dl_xiang" :class="选中类('联系人')" @click="去联系人">
-				<view class="dl_tu_kuang">
-					<view class="dl_guang" :class="光晕类('联系人')"></view>
-					<image class="dl_tu" :src="联系人图标" mode="aspectFit"></image>
-				</view>
+				<view class="dl_ti"><image class="dl_tu" :src="联系人图标" mode="aspectFit"></image></view>
 				<text class="dl_zi" :class="联系人文字类">联系人</text>
 			</view>
 
 			<view class="dl_xiang" :class="选中类('世界')" @click="去世界">
-				<view class="dl_tu_kuang">
-					<view class="dl_guang" :class="光晕类('世界')"></view>
-					<image class="dl_tu" :src="世界图标" mode="aspectFit"></image>
-				</view>
+				<view class="dl_ti"><image class="dl_tu" :src="世界图标" mode="aspectFit"></image></view>
 				<text class="dl_zi" :class="世界文字类">世界</text>
 			</view>
 
 			<view class="dl_xiang" :class="选中类('我的')" @click="去我的">
-				<view class="dl_tu_kuang">
-					<view class="dl_guang" :class="光晕类('我的')"></view>
-					<image class="dl_tu" :src="我的图标" mode="aspectFit"></image>
-				</view>
+				<view class="dl_ti"><image class="dl_tu" :src="我的图标" mode="aspectFit"></image></view>
 				<text class="dl_zi" :class="我的文字类">我的</text>
 			</view>
 		</view>
@@ -147,105 +131,83 @@ function 去我的() {
 
 .dl_zi, .dl_jiao { font-family: 'SG600'; }
 
+/* 设计稿 .tabbar：悬浮圆角胶囊，左右各退 14px，底部抬到 windowBottom+22px。
+   bottom 由 :style 覆盖；不设固定高度，由 .dl_di_nei 的 padding + 内容撑开。 */
 .dl_di_lan {
 	position: fixed;
-	left: 0;
-	right: 0;
-	bottom: 0;
+	left: 14px;
+	right: 14px;
 	z-index: 50;
-	/* 固定 58px；bottom 由 :style 覆盖成 windowBottom */
-	height: 58px;
-	/* uvue 的 view 默认 overflow:hidden，不放开会把升高凸出的选中项裁掉 */
+	border-radius: 22px;
+	border: 1px solid #E4E8F1;
+	background-color: #FFFFFF;
 	overflow: visible;
-	box-shadow: 0 -1px 8px rgba(0, 0, 0, 0.04);
+	box-shadow: 0 8px 28px rgba(27, 34, 56, 0.14), 0 2px 8px rgba(27, 34, 56, 0.06);
 }
-/* 会话列表沿用设计稿半透明底；我的页 App 端不支持 backdrop-blur，用不透明底 */
-.dl_di_lan_hui { background-color: rgba(11, 19, 38, 0.86); }
-.dl_di_lan_wo { background-color: #0b1326; }
+.dl_di_lan_hui { background-color: #FFFFFF; }
+.dl_di_lan_wo { background-color: #FFFFFF; }
 
 .dl_di_nei {
 	display: flex;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-around;
-	height: 58px;
-	padding-left: 8px;
-	padding-right: 8px;
+	padding-top: 8px;
+	padding-bottom: 8px;
+	padding-left: 6px;
+	padding-right: 6px;
 	overflow: visible;
 }
+/* 设计稿 .tab：纵排、居中、gap 3px、宽 56px */
 .dl_xiang {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	width: 64px;
-	height: 56px;
-	/* uvue 的 view 默认 overflow:hidden。选中项里的圆形高亮(top:-10, 36×36)和未读角标
-	   都会探出这个 64×56 的框，尤其 translateY(-14px) 抬升后顶部会被切平，必须放开。 */
+	width: 56px;
 	overflow: visible;
-	transform: translateY(0px);
-	transition-property: transform;
-	transition-duration: 280ms;
-	transition-timing-function: ease-out;
 }
-/* 当前页项升高，图标部分凸出底栏上沿 */
-.dl_xiang_ji { transform: translateY(-14px); }
-
-.dl_tu_kuang {
-	position: relative;
+/* 设计稿 .ti：40×26 胶囊图标容器；选中态 .tab.on .ti 变主色容器底 */
+.dl_ti {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 24px;
-	height: 24px;
-	/* 角标、圆形高亮都要探出这个框 */
-	overflow: visible;
+	width: 40px;
+	height: 26px;
+	border-radius: 99px;
 }
-/* 选中项的圆形高亮底：常驻但透明，靠 opacity 过渡淡入 */
-.dl_guang {
-	position: absolute;
-	left: -6px;
-	top: -10px;
-	width: 36px;
-	height: 36px;
-	border-radius: 18px;
-	background-color: rgba(128, 131, 255, 0.22);
-	box-shadow: 0 8px 18px rgba(99, 102, 241, 0.35);
-	opacity: 0;
-	transition-property: opacity;
-	transition-duration: 280ms;
-	transition-timing-function: ease-out;
-}
-.dl_guang_ji { opacity: 1; }
-.dl_tu { position: relative; z-index: 1; width: 24px; height: 24px; }
+.dl_xiang_ji .dl_ti { background-color: #E7E7FF; }
+.dl_tu { width: 20px; height: 20px; }
 
+/* 设计稿 .nt：未读角标，红底白字，定位在项右上 */
 .dl_jiao {
 	position: absolute;
 	z-index: 2;
-	top: -4px;
-	right: -8px;
-	border-radius: 9999px;
-	background-color: #4edea3;
-	color: #003824;
-	font-size: 10px;
-	overflow: visible;
-}
-.dl_jiao_hui { padding: 1px 6px; line-height: 12px; }
-.dl_jiao_wo {
-	padding-left: 6px;
-	padding-right: 6px;
-	line-height: 10px;
+	top: -2px;
+	right: 8px;
+	min-width: 16px;
+	height: 16px;
+	border-radius: 99px;
+	background-color: #D13B3B;
+	color: #FFFFFF;
+	font-size: 9px;
 	font-weight: 700;
-	letter-spacing: 0.5px;
+	line-height: 16px;
 	text-align: center;
+	overflow: visible;
+	border: 2px solid #FFFFFF;
 }
+.dl_jiao_hui { padding-left: 3px; padding-right: 3px; }
+.dl_jiao_wo { padding-left: 3px; padding-right: 3px; letter-spacing: 0.3px; }
 
+/* 设计稿 .tab 文字：10px / 600 / ink-3，选中变品牌紫 */
 .dl_zi {
-	margin-top: 4px;
-	color: #c7c4d7;
-	font-size: 12px;
+	margin-top: 3px;
+	color: #939BAD;
+	font-size: 10px;
 	font-weight: 600;
 }
-.dl_zi_ji { color: #c0c1ff; font-weight: 700; }
-.dl_zi_wo { line-height: 16px; letter-spacing: 0.36px; }
+.dl_zi_ji { color: #5B5BD6; font-weight: 700; }
+.dl_zi_wo { line-height: 14px; letter-spacing: 0.2px; }
 </style>

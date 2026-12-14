@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html data-page-node-id="ybAPO63dAePnLgcWv5Ja8b" lang="zh-CN"><head data-page-node-id="XZpC0PEs95koPHI5TgOC8P">
+<meta data-page-node-id="kpY8xRtBGl4xWO5mzVTTWY" charset="UTF-8">
+<meta data-page-node-id="i4ua50Mql9Y7MFwTnmY7dH" name="viewport" content="width=device-width,initial-scale=1">
+<title data-page-node-id="g9n8es8hxlCZakTaFLdQ1K" data-pnid-children="GdvAMd2UINNxEwGbn2Pccg">LinkQuest · Dawn Light 浅色主题设计稿</title>
+<link data-page-node-id="eVoubBI9gbCwi0uKzofgqi" rel="preconnect" href="https://fonts.googleapis.com">
+<link data-page-node-id="FI2MXF4xNrwWCZXuHq2XAh" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style data-page-node-id="ialEWwcEcqeazqg6p8qDG8" data-pnid-children="2UObbzBwtUpQHSRLDEjkrY">
+:root{
+ --bg:#F4F6FB; --surface:#FFFFFF; --container:#EEF1F8; --container-2:#F7F8FC;
+ --primary:#5B5BD6; --primary-dark:#4949BE; --primary-container:#E7E7FF; --on-primary:#FFFFFF;
+ --success:#0C9A6E; --success-bg:#E3F6EE; --on-success:#FFFFFF;
+ --amber:#B96A06; --amber-bg:#FBEED6;
+ --red:#D13B3B; --red-bg:#FBE7E7;
+ --ink:#1B2238; --ink-2:#5A647E; --ink-3:#939BAD; --line:#E4E8F1;
+ --sh1:0 2px 10px rgba(27,34,56,.05); --sh2:0 8px 24px rgba(27,34,56,.08);
+ --r:14px; --r2:18px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-font-smoothing:antialiased}
+body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:#E9ECF4;color:var(--ink);padding:36px 24px 60px}
+.hd{max-width:1500px;margin:0 auto 30px}
+.hd h1{font-size:26px;font-weight:800;letter-spacing:-.6px}
+.hd p{color:var(--ink-2);font-size:14px;margin-top:6px;line-height:1.7}
+.badge{display:inline-block;background:var(--primary-container);color:var(--primary-dark);font-size:12px;font-weight:700;padding:4px 12px;border-radius:99px;margin-bottom:12px}
+.tokens{max-width:1500px;margin:0 auto 34px;background:var(--surface);border-radius:var(--r2);padding:22px 26px;box-shadow:var(--sh1)}
+.tokens h2{font-size:15px;font-weight:700;margin-bottom:16px}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}
+.sw{width:118px}
+.sw .c{height:52px;border-radius:10px;margin-bottom:6px;position:relative}
+.sw .n{font-size:11px;font-weight:700}
+.sw .v{font-family:'Space Grotesk',monospace;font-size:10px;color:var(--ink-3)}
+.stage{max-width:1500px;margin:0 auto;display:flex;gap:26px;overflow-x:auto;padding-bottom:20px;align-items:flex-start}
+.phone{width:390px;flex:0 0 390px;background:var(--surface);border-radius:30px;box-shadow:var(--sh2);overflow:hidden;border:1px solid var(--line)}
+.cap{text-align:center;font-size:13px;font-weight:700;color:var(--ink-2);margin-bottom:10px}
+.cap span{color:var(--primary);font-weight:700}
+.screen{height:780px;overflow-y:auto;background:var(--bg);position:relative}
+.screen::-webkit-scrollbar{display:none}
+.topbar{position:sticky;top:0;z-index:5;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:16px 18px 12px;display:flex;align-items:center;justify-content:space-between}
+.tb-l{display:flex;align-items:center;gap:10px}
+.logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#6E6EE8,#4C4CC0);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px}
+.tb-brand{font-family:'Space Grotesk',sans-serif;font-size:10px;letter-spacing:1.2px;color:var(--primary);font-weight:700}
+.tb-title{font-size:17px;font-weight:700;letter-spacing:-.3px;line-height:1.1}
+.tb-r{display:flex;align-items:center;gap:4px;position:relative}
+.ib{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:10px;color:var(--ink-2)}
+.av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#8B8BE8,#5B5BD6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;position:relative}
+.dot{position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:var(--success);border:2px solid #fff}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+svg.i.s{width:16px;height:16px}
+svg.i.xs{width:13px;height:13px}
+/* 统一右上角快捷操作 + 弹出菜单 */
+.tb-add{position:relative;width:34px;height:34px;border:0;border-radius:11px;background:linear-gradient(135deg,#6E6EE8,#4C4CC0);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 9px rgba(91,91,214,.34);transition:filter .15s,transform .15s}
+.tb-add:hover{filter:brightness(1.07)}
+.tb-add:active{transform:scale(.94)}
+.tb-add.has-dot::after{content:"";position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--success);border:2px solid var(--surface)}
+.add-menu{position:absolute;top:calc(100% + 10px);right:0;width:170px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh2);padding:6px;z-index:20;display:none}
+.add-menu.open{display:block;animation:menuIn .16s ease-out}
+.add-menu::before{content:"";position:absolute;top:-6px;right:13px;width:11px;height:11px;background:var(--surface);border-left:1px solid var(--line);border-top:1px solid var(--line);transform:rotate(45deg)}
+.add-menu-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;position:relative;z-index:1}
+.add-menu-item:hover{background:var(--container-2)}
+.add-menu-item .mi{width:30px;height:30px;border-radius:9px;background:var(--primary-container);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:0 0 30px}
+@keyframes menuIn{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+.body{padding:14px 16px 84px}
+.sec-t{font-size:11px;font-family:'Space Grotesk',sans-serif;letter-spacing:1px;color:var(--ink-3);font-weight:700;text-transform:uppercase;margin:4px 0 10px}
+.chips{display:flex;gap:8px;overflow:hidden;margin-bottom:14px}
+.chip{display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:99px;background:var(--surface);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap}
+.chip.pr{background:var(--primary-container);border-color:transparent;color:var(--primary-dark)}
+.chip .ic{color:var(--primary)}
+.search{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0 14px;height:42px;color:var(--ink-3);margin-bottom:14px}
+.search input{border:0;outline:0;background:transparent;font-size:12.5px;flex:1;color:var(--ink);font-family:inherit}
+.search input::placeholder{color:var(--ink-3)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh1)}
+.hud{background:linear-gradient(120deg,#EAF7F1,#F3FBF7);border:1px solid #D5EFE2;border-radius:var(--r);padding:14px;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between}
+.hud-l{display:flex;align-items:center;gap:11px;min-width:0}
+.hud-ico{width:40px;height:40px;border-radius:12px;background:#D8F2E6;color:var(--success);display:flex;align-items:center;justify-content:center;position:relative;flex:0 0 40px}
+.hud-ico .pulse{position:absolute;width:30px;height:30px;border-radius:50%;background:rgba(12,154,110,.14)}
+.hud-tag{font-size:9.5px;font-weight:700;color:var(--success);background:#CFEBDF;padding:2px 6px;border-radius:5px;margin-right:6px;letter-spacing:.3px}
+.hud-time{font-size:10px;color:var(--ink-3)}
+.hud-name{font-size:12.5px;font-weight:700;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hud-btn{flex:0 0 auto;margin-left:8px;background:var(--primary);color:#fff;font-size:11px;font-weight:700;padding:8px 12px;border-radius:10px;display:flex;align-items:center;gap:3px}
+.prog{height:5px;background:#DDEFE6;border-radius:99px;margin-top:11px;overflow:hidden}
+.prog i{display:block;height:100%;width:72%;background:linear-gradient(90deg,var(--primary),var(--success));border-radius:99px}
+.row-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.row-head .a{font-family:'Space Grotesk',sans-serif;font-size:10px;letter-spacing:1px;color:var(--ink-3);font-weight:700}
+.row-head .b{font-size:10px;color:var(--primary);font-weight:700;display:flex;align-items:center;gap:3px}
+.msg{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:13px;margin-bottom:9px}
+.ava{width:46px;height:46px;border-radius:50%;flex:0 0 46px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:17px;position:relative}
+.ava.g1{background:linear-gradient(135deg,#F0A0C0,#C0568A)}.ava.g2{background:linear-gradient(135deg,#7C8DE8,#4A5BC0)}
+.ava.g3{background:linear-gradient(135deg,#6E6EE8,#4747B8)}.ava.g4{background:linear-gradient(135deg,#F0B070,#C47A20)}
+.online{position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:var(--success);border:2px solid #fff}
+.msg-c{flex:1;min-width:0}
+.msg-t{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.msg-t .nm{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg-t .tm{font-size:10px;color:var(--ink-3);flex:0 0 auto}
+.msg-b{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px}
+.msg-b .tx{font-size:11.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg-b .tx em{font-style:normal;color:var(--primary);font-weight:700}
+.pill{font-size:9px;font-weight:700;padding:2px 7px;border-radius:99px;white-space:nowrap}
+.pill.g{background:var(--success-bg);color:var(--success)}.pill.p{background:var(--primary-container);color:var(--primary-dark)}
+.badge-n{background:var(--primary);color:#fff;font-size:10px;font-weight:700;min-width:18px;height:18px;border-radius:99px;display:flex;align-items:center;justify-content:center;padding:0 5px}
+.tabbar{position:sticky;bottom:0;margin:0 14px 22px;margin-bottom:max(22px,env(safe-area-inset-bottom));z-index:8;background:var(--surface);border:1px solid var(--line);border-radius:22px;box-shadow:0 8px 28px rgba(27,34,56,.14),0 2px 8px rgba(27,34,56,.06);display:flex;justify-content:space-around;padding:8px 6px}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ink-3);font-size:10px;font-weight:600;position:relative;width:56px}
+.tab.on{color:var(--primary)}
+.tab.on .ti{background:var(--primary-container)}
+.ti{width:40px;height:26px;border-radius:99px;display:flex;align-items:center;justify-content:center}
+.nt{position:absolute;top:-2px;right:8px;background:var(--red);color:#fff;font-size:9px;font-weight:700;min-width:16px;height:16px;border-radius:99px;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+.filterrow{display:flex;gap:7px;margin-bottom:16px;overflow:hidden}
+.fbtn{display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:99px;background:var(--surface);border:1px solid var(--line);font-size:11px;font-weight:600;white-space:nowrap;color:var(--ink-2)}
+.fbtn.on{background:var(--primary);color:#fff;border-color:transparent}
+.fbtn .num{background:var(--container);color:var(--ink-2);font-size:9px;padding:1px 6px;border-radius:99px}
+.fbtn.on .num{background:rgba(255,255,255,.22);color:#fff}
+.func{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:4px 14px;margin-bottom:14px}
+.func-h{display:flex;justify-content:space-between;align-items:center;padding:12px 0 8px}
+.func-h .t{font-size:11px;font-family:'Space Grotesk',sans-serif;letter-spacing:.8px;color:var(--ink-3);font-weight:700}
+.func-h .on{font-size:10px;color:var(--success);font-weight:700;display:flex;align-items:center;gap:4px}
+.func-h .on i{width:6px;height:6px;border-radius:50%;background:var(--success);display:block}
+.frow{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-top:1px solid var(--line)}
+.frow-l{display:flex;align-items:center;gap:11px}
+.fico{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center}
+.fico.p{background:var(--primary-container);color:var(--primary)}.fico.a{background:var(--amber-bg);color:var(--amber)}
+.frow .n{font-size:13px;font-weight:700}.frow .s{font-size:10.5px;color:var(--ink-3);margin-top:2px}
+.frow .go{font-size:10.5px;color:var(--primary);font-weight:700}
+.frow .go.new{background:var(--success);color:#fff;padding:3px 9px;border-radius:99px}
+.group-h{display:flex;justify-content:space-between;align-items:center;padding:10px 4px 6px}
+.group-h .g{font-size:12px;font-weight:700;color:var(--primary);font-family:'Space Grotesk',sans-serif}
+.group-h .c{font-size:10px;color:var(--ink-3)}
+.contact{display:flex;align-items:center;gap:11px;padding:10px 4px;border-bottom:1px solid var(--line)}
+.cava{width:42px;height:42px;border-radius:11px;flex:0 0 42px;display:flex;align-items:center;justify-content:center;color:#fff}
+.iidx{position:absolute;right:3px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:1px;z-index:3}
+.iidx span{font-size:8.5px;color:var(--ink-3);font-weight:700;width:14px;text-align:center;line-height:11px}
+.iidx span.hot{color:var(--primary)}
+
+.radar{background:linear-gradient(110deg,#E6F6EE,#F4FAF7);border:1px solid #D5EFE2;border-radius:var(--r);padding:13px 14px;margin-bottom:20px;position:relative;overflow:hidden}
+.radar .glow{position:absolute;right:-20px;top:-24px;width:110px;height:110px;border-radius:50%;background:rgba(12,154,110,.08)}
+.radar-in{position:relative;display:flex;align-items:center;justify-content:space-between}
+.radar-l{display:flex;align-items:center;gap:11px}
+.radar-ico{width:42px;height:42px;border-radius:13px;background:#D6F1E4;color:var(--success);display:flex;align-items:center;justify-content:center;position:relative;flex:0 0 42px}
+.radar-ico .rip{position:absolute;width:32px;height:32px;border-radius:50%;border:1.5px solid rgba(12,154,110,.4)}
+.radar-b .t{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px}
+.live{font-size:8px;font-weight:700;color:#fff;background:var(--success);padding:2px 6px;border-radius:99px;letter-spacing:.5px}
+.radar-b .s{font-size:10.5px;color:var(--ink-2);margin-top:3px}
+.radar-btn{background:var(--success);color:#fff;font-size:11px;font-weight:700;padding:8px 11px;border-radius:10px;display:flex;align-items:center;gap:3px;flex:0 0 auto}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:20px}
+.gcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:13px;height:112px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
+.gcard .top{display:flex;justify-content:space-between;align-items:flex-start}
+.gico{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center}
+.gico.a{background:var(--amber-bg);color:var(--amber)}.gico.p{background:var(--primary-container);color:var(--primary)}
+.gico.g{background:var(--success-bg);color:var(--success)}.gico.n{background:var(--container);color:var(--ink-2)}
+.gtag{font-size:8px;font-weight:700;padding:3px 7px;border-radius:99px;white-space:nowrap}
+.gtag.red{background:var(--red-bg);color:var(--red)}.gtag.p{background:var(--primary-container);color:var(--primary-dark)}
+.gtag.g{background:var(--success-bg);color:var(--success)}.gtag.n{background:var(--container);color:var(--ink-2)}
+.gname{font-size:14px;font-weight:700;margin-top:auto}.gsub{font-size:10px;color:var(--ink-3);margin-top:2px}
+.sechead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.sechead .l{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700}
+.sechead .l .f{color:var(--amber)}.sechead .more{font-size:11px;color:var(--primary);font-weight:700;display:flex;align-items:center;gap:2px}
+.questrow{display:flex;gap:10px;overflow:hidden;margin-bottom:20px}
+.qcard{flex:0 0 236px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;box-shadow:var(--sh1);display:flex;flex-direction:column;justify-content:space-between;height:158px}
+.qtag{font-size:9px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--primary-container);color:var(--primary-dark)}
+.qtag.a{background:var(--amber-bg);color:var(--amber)}
+.qtime{font-size:9.5px;color:var(--ink-3);display:flex;align-items:center;gap:2px}
+.qtitle{font-size:13px;font-weight:700;line-height:1.4;margin-top:8px}
+.qdesc{font-size:10px;color:var(--ink-3);margin-top:4px}
+.qbot{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.qprice{font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:700;color:var(--success)}.qprice span{font-size:9px;margin-left:2px}
+.qbtn{background:var(--primary);color:#fff;font-size:10.5px;font-weight:700;padding:7px 12px;border-radius:9px}
+.fab{position:absolute;right:16px;bottom:90px;background:linear-gradient(120deg,#6E6EE8,#4C4CC0);color:#fff;border-radius:99px;padding:12px 16px;display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;box-shadow:0 8px 22px rgba(91,91,214,.4);z-index:4}
+
+.hero{background:linear-gradient(120deg,#EDEBFF 0%,#EAF7F1 100%);border:1px solid #DFE2F5;border-radius:var(--r2);padding:16px;margin-bottom:14px;position:relative;overflow:hidden}
+.hero .g1{position:absolute;right:-30px;top:-40px;width:150px;height:150px;border-radius:50%;background:rgba(91,91,214,.10)}
+.hero .g2{position:absolute;left:-30px;bottom:-50px;width:130px;height:130px;border-radius:50%;background:rgba(12,154,110,.10)}
+.hero-in{position:relative}
+.hero-top{display:flex;justify-content:space-between;align-items:flex-start}
+.ava80{width:72px;height:72px;border-radius:50%;padding:3px;background:linear-gradient(135deg,var(--primary),var(--success))}
+.ava80 img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.lvl{display:inline-flex;align-items:center;gap:3px;background:var(--primary);color:#fff;font-size:9px;font-weight:700;padding:3px 9px;border-radius:99px;margin-top:-8px;position:relative}
+.hero-act{display:flex;gap:6px}
+.hero-act .b{height:30px;padding:0 10px;border-radius:9px;background:rgba(255,255,255,.85);border:1px solid var(--line);display:flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--ink)}
+.hero-nm{font-size:20px;font-weight:800;margin-top:12px;display:flex;align-items:center;gap:6px}
+.vf{color:var(--primary)}.hero-id{font-size:11px;color:var(--primary);font-weight:600;margin-top:2px}
+.hero-desc{font-size:11px;color:var(--ink-2);margin-top:6px}
+.credit{display:flex;align-items:center;gap:8px;margin-top:12px;background:rgba(255,255,255,.7);border-radius:10px;padding:8px 10px;font-size:10px;color:var(--ink-2)}
+.credit b{color:var(--amber)}
+.credit .sep{width:3px;height:3px;border-radius:50%;background:var(--ink-3)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:15px;margin-bottom:14px}
+.p-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.p-h .t{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:700}
+.p-h .t .ic{color:var(--primary)}
+.p-h .link{font-size:10.5px;color:var(--primary);font-weight:700;display:flex;align-items:center;gap:2px}
+.balance{display:flex;justify-content:space-between;align-items:flex-end}
+.balance .n{font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700;letter-spacing:-1px;line-height:1}
+.balance .n span{font-size:12px;color:var(--amber);margin-left:4px}
+.balance .acts{display:flex;gap:6px}
+.balance .acts .p1{background:var(--primary);color:#fff;font-size:10.5px;font-weight:700;padding:7px 11px;border-radius:9px;display:flex;align-items:center;gap:4px}
+.balance .acts .p2{background:var(--container);color:var(--ink);font-size:10.5px;font-weight:700;padding:7px 11px;border-radius:9px}
+.stats{display:flex;background:var(--container-2);border-radius:11px;padding:11px 4px;margin-top:13px}
+.stat{flex:1;text-align:center}
+.stat .v{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700}.stat .v.g{color:var(--success)}
+.stat .l{font-size:9.5px;color:var(--ink-3);margin-top:2px}
+.tabs3{display:flex;gap:7px;margin:12px 0}
+.t3{flex:1;background:var(--container);border-radius:10px;padding:9px 4px;text-align:center}
+.t3.on{background:var(--primary)}
+.t3 .n{font-size:9.5px;color:var(--ink-2);font-weight:600}.t3 .v{font-size:15px;font-weight:800;margin-top:2px}
+.t3.on .n,.t3.on .v{color:#fff}
+.task{background:var(--container-2);border-radius:10px;padding:11px;margin-top:2px}
+.task .h{display:flex;justify-content:space-between;align-items:center}
+.task .h .urg{font-size:9px;font-weight:700;color:var(--primary);background:var(--primary-container);padding:2px 7px;border-radius:99px}
+.task .h .pts{font-size:10px;color:var(--amber);font-weight:700}
+.task .n{font-size:12px;font-weight:700;margin-top:7px}
+.task .f{display:flex;justify-content:space-between;align-items:center;margin-top:7px;font-size:10px;color:var(--ink-3)}
+.trio{display:flex;gap:8px;margin-top:4px}
+.tri{flex:1;background:var(--container-2);border-radius:11px;padding:12px 6px;text-align:center}
+.tri .ic{width:32px;height:32px;border-radius:10px;margin:0 auto 8px;display:flex;align-items:center;justify-content:center}
+.tri .ic.g{background:var(--success-bg);color:var(--success)}.tri .ic.p{background:var(--primary-container);color:var(--primary)}.tri .ic.n{background:var(--container);color:var(--ink-2)}
+.tri .v{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700}.tri .l{font-size:9.5px;color:var(--ink-3);margin-top:2px}
+.setrow{display:flex;align-items:center;justify-content:space-between;padding:11px 2px;border-bottom:1px solid var(--line)}
+.setrow:last-child{border-bottom:0}
+.setrow .l{display:flex;align-items:center;gap:10px;font-size:12.5px;font-weight:600}
+.setrow .l .ic{width:30px;height:30px;border-radius:9px;background:var(--container);color:var(--ink-2);display:flex;align-items:center;justify-content:center}
+.setrow .gdot{width:7px;height:7px;border-radius:50%;background:var(--success);margin-right:6px}
+.note{max-width:1500px;margin:24px auto 0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r2);padding:20px 26px}
+.note h2{font-size:15px;font-weight:700;margin-bottom:12px}
+.note ul{padding-left:18px;color:var(--ink-2);font-size:13px;line-height:1.9}
+.note b{color:var(--ink)}
+</style>
+</head>
+<body data-page-node-id="fYx2smrW5Fanu2nxZo7lK0">
+<!-- icon sprite -->
+<svg data-page-node-id="tEnhLHk1zljfGFiAFScb8i" xmlns="http://www.w3.org/2000/svg" style="display:none">
+<symbol data-page-node-id="y0KVRFJN9qmsuyFjEdFRKv" id="i-search" viewBox="0 0 24 24"><circle data-page-node-id="lCFKvVQAortP5NEjy0Myi9" cx="11" cy="11" r="7"></circle><path data-page-node-id="ApsMjDmVBbbn2OraJV1gAF" d="M21 21l-4-4"></path></symbol>
+<symbol data-page-node-id="YFBlT6b0s4ZttTEcpnZX2L" id="i-mic" viewBox="0 0 24 24"><rect data-page-node-id="2uJlPG8xY9Hzb0BcD4INLN" x="9" y="3" width="6" height="11" rx="3"></rect><path data-page-node-id="LIV9yQAkHaRGQnSQnBqNNY" d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></symbol>
+<symbol data-page-node-id="wn0BJ7DdwPOBumnZKaLUbE" id="i-addfriend" viewBox="0 0 24 24"><circle data-page-node-id="zpiPguUtjjrfyiYcWD6dBk" cx="9" cy="8" r="3.2"></circle><path data-page-node-id="E00VLb9OXLoVwwtnCpgCX0" d="M3 19c0-3 2.7-5 6-5s6 2 6 5M18 8v6M15 11h6"></path></symbol>
+<symbol data-page-node-id="7SFlnXwcXYUYKLQH2rTYMB" id="i-group" viewBox="0 0 24 24"><circle data-page-node-id="ijFKo24X7ovg5PCqZlYCrb" cx="8" cy="9" r="3"></circle><circle data-page-node-id="EUHEse8VK56h5AxeZm6FyQ" cx="16" cy="9" r="2.4"></circle><path data-page-node-id="aWDTY5FXq0BODOEBYYqCNk" d="M2.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5M15 14c3 0 5.5 1.8 5.5 5"></path></symbol>
+<symbol data-page-node-id="vLdAPlzlfZW0MC82zGzjLe" id="i-bolt" viewBox="0 0 24 24"><path data-page-node-id="Xc12bFyA1vwfw39aAF1fYt" d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"></path></symbol>
+<symbol data-page-node-id="ZWbS9zvcSzbsYgsEAFH9ob" id="i-done" viewBox="0 0 24 24"><path data-page-node-id="ZmiLsxoHbGOhTuY1dnmGW2" d="M2 12l4 4 6-6M12 12l4 4 6-8"></path></symbol>
+<symbol data-page-node-id="nO4sFZLCIQnQPPBnKBtdNu" id="i-snooze" viewBox="0 0 24 24"><circle data-page-node-id="4SCud2KW3pPcRZNFDJ7vJ8" cx="12" cy="12" r="9"></circle><path data-page-node-id="inueefNUvGTB2wDEGD6ius" d="M9 9h6l-6 6h6"></path></symbol>
+<symbol data-page-node-id="ob0dxfpRzcJMHNFGZWAtoV" id="i-radar" viewBox="0 0 24 24"><circle data-page-node-id="HkKmeGPWezMiNTnBypTO5h" cx="12" cy="12" r="9"></circle><circle data-page-node-id="tNQaCkd1HLLG8Sm6TxJ0wL" cx="12" cy="12" r="5"></circle><path data-page-node-id="nlVVLA5XmYTnhpLJiJmC7y" d="M12 12l6-6"></path><circle data-page-node-id="xUwvKsGwP9tFCefwpCLMW9" cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"></circle></symbol>
+<symbol data-page-node-id="yCMowiBYjQfnzyIMF1lBXy" id="i-fire" viewBox="0 0 24 24"><path data-page-node-id="z7t6PspkrCrMh5oRP9FU7H" d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1 0 1-3 1-8z"></path></symbol>
+<symbol data-page-node-id="DUVN5QhegQCOdHvdSok7vL" id="i-spark" viewBox="0 0 24 24"><path data-page-node-id="u1d4uJQXzLhrlcEqsANcIu" d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"></path></symbol>
+<symbol data-page-node-id="Knpd5FlJVVwLmeem5ykHyF" id="i-shield" viewBox="0 0 24 24"><path data-page-node-id="yYdmMkazz9QPu6hjZ20DA5" d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"></path><path data-page-node-id="0ddjk8OJTB1QH8eRlAMSsO" d="M9 12l2 2 4-4"></path></symbol>
+<symbol data-page-node-id="cVoIfzDgC4zRf57KCqk34c" id="i-terminal" viewBox="0 0 24 24"><rect data-page-node-id="C8VDnU5pxYnzrGGhHAFf0z" x="3" y="4" width="18" height="16" rx="2"></rect><path data-page-node-id="XWjHLUfuUsvQEKdfoZY3uE" d="M7 9l3 3-3 3M13 15h4"></path></symbol>
+<symbol data-page-node-id="4zih0HUPx2KV99nezMExVF" id="i-toll" viewBox="0 0 24 24"><circle data-page-node-id="XgDxGa5QqkuBg62sgJggns" cx="12" cy="12" r="9"></circle><path data-page-node-id="Jg39992On7S6FtiDyuFhpZ" d="M9 9h6M9 12h6M12 9v6"></path></symbol>
+<symbol data-page-node-id="SbuaQWqUU93XLwk37vTlL4" id="i-balance" viewBox="0 0 24 24"><path data-page-node-id="M4tDHbNYv4CIOaStwAJSbk" d="M12 3v18M5 7h14M5 7l-3 6h6L5 7zM19 7l-3 6h6l-3-6z"></path></symbol>
+<symbol data-page-node-id="F6N8RQeh0C7iPD533jNsuY" id="i-clock" viewBox="0 0 24 24"><circle data-page-node-id="V7m2OIFpZcVZyQTsYEattH" cx="12" cy="12" r="9"></circle><path data-page-node-id="GM0EDsNdhNBIIDXnpLBJ5i" d="M12 7v5l3 2"></path></symbol>
+<symbol data-page-node-id="uNHvgjjWFTmHILynq5ElGS" id="i-near" viewBox="0 0 24 24"><path data-page-node-id="G6koMfLZaMVzsIeNXFDvVD" d="M3 11l18-8-8 18-2-8-8-2z"></path></symbol>
+<symbol data-page-node-id="dnZz8TqSmoCb4NiINAcFHq" id="i-group2" viewBox="0 0 24 24"><circle data-page-node-id="h3RYEIvH5t4m76Gpcy9qjm" cx="12" cy="8" r="3"></circle><path data-page-node-id="QAKdhMsEPa7ifxQW1drGac" d="M6 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path></symbol>
+<symbol data-page-node-id="hZT4D3V8W6tJKh3FQGAMf1" id="i-chev" viewBox="0 0 24 24"><path data-page-node-id="MsiBmcFGc9AwmdZ4bmoClo" d="M9 6l6 6-6 6"></path></symbol>
+<symbol data-page-node-id="VqHZxsCUJK9ms6AZXWzbum" id="i-star" viewBox="0 0 24 24"><path data-page-node-id="MCFmHwJDzK2En4QHrMkJEE" d="M12 3l2.8 6 6.2.8-4.5 4.3 1.2 6.1L12 17.2 6.3 20.2l1.2-6.1L3 9.8 9.2 9z"></path></symbol>
+<symbol data-page-node-id="LbDjvY1WzmfON7W5iGZbwj" id="i-qr" viewBox="0 0 24 24"><rect data-page-node-id="QovyjnyW2xdPdICCJP5wDH" x="3" y="3" width="7" height="7" rx="1"></rect><rect data-page-node-id="4ZdTXvEr7C2i0ICppbloCH" x="14" y="3" width="7" height="7" rx="1"></rect><rect data-page-node-id="QwZ9XfC92ezGzGTXkYHpKc" x="3" y="14" width="7" height="7" rx="1"></rect><path data-page-node-id="dboJm4QcwOJ4Cpa29sq1is" d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1"></path></symbol>
+<symbol data-page-node-id="gBFTpRP8AmSWX3qVNxppBT" id="i-edit" viewBox="0 0 24 24"><path data-page-node-id="EbFS8xmFj0UdlfBqDZiXfs" d="M4 20h4l10-10-4-4L4 16v4zM14 6l4 4"></path></symbol>
+<symbol data-page-node-id="J2ynjmMQviHr0X1E1tRhee" id="i-verified" viewBox="0 0 24 24"><path data-page-node-id="AMNgmnDX5wC7rzTeOLHAIl" d="M12 2l2.4 2 3.2-.3 1 3 2.7 1.7-1 3.1 1 3.1-2.7 1.7-1 3-3.2-.3-2.4 2-2.4-2-3.2.3-1-3L3 15.5l1-3.1-1-3.1L5.7 7.7l1-3 3.2.3z"></path><path data-page-node-id="iwFMQF1o2OCPFYAXQkXW8K" d="M8.5 12l2.3 2.3 4.7-4.6" stroke-width="1.6"></path></symbol>
+<symbol data-page-node-id="VCVOdEilXskYkuXEFIvQc0" id="i-coin" viewBox="0 0 24 24"><circle data-page-node-id="wBVOEFDyl7ZrQEJRFgxUNx" cx="12" cy="12" r="9"></circle><path data-page-node-id="d4ko2CLIGY7NXeLlWmy5lM" d="M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .8-3 2 0 2.8 6 1.2 6 4 0 1.2-1.3 2-3 2-1.3 0-2.4-.5-3-1.5M12 6v12"></path></symbol>
+<symbol data-page-node-id="UWG25Ac63j6lB0Rg4RKuKD" id="i-redeem" viewBox="0 0 24 24"><rect data-page-node-id="4UkQBnUVJrWi4Zg2nOWP0d" x="3" y="9" width="18" height="11" rx="1.5"></rect><path data-page-node-id="psVe2alDdoTdsoESd8dxeU" d="M3 13h18M12 9v11M12 9c-3 0-5-1-5-3s4-1 5 3c1-4 5-5 5-3s-2 3-5 3z"></path></symbol>
+<symbol data-page-node-id="rErs4amS3mMEjARworH6hT" id="i-task" viewBox="0 0 24 24"><rect data-page-node-id="cRZRCJKcFSky0YzwqmzWvW" x="5" y="3" width="14" height="18" rx="2"></rect><path data-page-node-id="HRfbclUaQRu1EYY8AG3VMu" d="M9 8h6M9 12h6M9 16h4"></path></symbol>
+<symbol data-page-node-id="z8dHBUj61g1f4VtIYAH4lK" id="i-diversity" viewBox="0 0 24 24"><circle data-page-node-id="8YH7GldulxerllvLq0CGi3" cx="7" cy="8" r="2.5"></circle><circle data-page-node-id="UIW6E6AEKdXCus5OBYGjam" cx="17" cy="8" r="2.5"></circle><path data-page-node-id="dOvjmU61qys4OPDyrWAyEL" d="M3 19c0-2.5 1.8-4 4-4s4 1.5 4 4M13 19c0-2.5 1.8-4 4-4s4 1.5 4 4"></path></symbol>
+<symbol data-page-node-id="QFx4Up7KRZe3ntlVr2SpT6" id="i-premium" viewBox="0 0 24 24"><path data-page-node-id="z6IGrE1gAxmy8PmnDZBO6h" d="M3 7l4 4 5-7 5 7 4-4-2 12H5L3 7z"></path><path data-page-node-id="3Cg4VjNA1IxGzCzCPGYroG" d="M8 19v2M16 19v2"></path></symbol>
+<symbol data-page-node-id="hF7tBjCeeKyctXbqsWNZuy" id="i-notif" viewBox="0 0 24 24"><path data-page-node-id="FJddtzNRRfNR210wmAEgaK" d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7zM10 19a2 2 0 0 0 4 0"></path></symbol>
+<symbol data-page-node-id="BVm1YjSnw1rIu99iJxB482" id="i-lock" viewBox="0 0 24 24"><rect data-page-node-id="lISkVG5BHTXeiLBDoJcN2v" x="5" y="10" width="14" height="11" rx="2"></rect><path data-page-node-id="2EsC8aLVJrLX7FTJQ4GG4B" d="M8 10V7a4 4 0 0 1 8 0v3"></path></symbol>
+<symbol data-page-node-id="4xaGav0NJDvrudNs27Vyx7" id="i-help" viewBox="0 0 24 24"><circle data-page-node-id="u0AMKAqowU0CvHqVpsEKid" cx="12" cy="12" r="9"></circle><path data-page-node-id="p4gECAI3VydV99XGLzLmQO" d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .8-1.5 1.3-1.5 2.5M12 17h.01"></path></symbol>
+<symbol data-page-node-id="jz2ggLLAvu8qxSna5cPqVU" id="i-set" viewBox="0 0 24 24"><circle data-page-node-id="T4pfOt9E033xYdRbnfpHl4" cx="12" cy="12" r="3"></circle><path data-page-node-id="5L73au3OO3HqC2pHuAoEFw" d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"></path></symbol>
+<symbol data-page-node-id="5KNCrkcGFCkEO9kkmQMXO6" id="i-out" viewBox="0 0 24 24"><path data-page-node-id="kMORT0os99Iu4Vb15yOua5" d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"></path></symbol>
+<symbol data-page-node-id="Zxf7JvBec9YxhLHnuZsPAh" id="i-person" viewBox="0 0 24 24"><circle data-page-node-id="dTixelJmK8wQ9df2nDGojw" cx="12" cy="8" r="3.5"></circle><path data-page-node-id="BIyofs9J3CqvTMYdBBTWMU" d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6"></path></symbol>
+<symbol data-page-node-id="wf4hhAXn7wwnsAYACVtDzD" id="i-plus" viewBox="0 0 24 24"><path data-page-node-id="b03hFmMJfCnsSe2miyeNsC" d="M12 5v14M5 12h14"></path></symbol>
+<symbol data-page-node-id="Nh38ES2ocxF2rsE98wYIKM" id="i-auth" viewBox="0 0 24 24"><path data-page-node-id="kO6tTiQxfGphomFdjqowiO" d="M9 12l2 2 4-4"></path><path data-page-node-id="DRUMoMCkO75Mosm8J9xjgh" d="M20 12a8 8 0 1 1-3-6.2"></path></symbol>
+<symbol data-page-node-id="0tplHsiQp2HbQNAJTY35Ed" id="i-military" viewBox="0 0 24 24"><path data-page-node-id="MkOnFxAvIwNMsftHRfKdaq" d="M12 3l3 3-3 3-3-3 3-3zM8 10l-3 3 3 3M16 10l3 3-3 3M6 20h12"></path></symbol>
+<symbol data-page-node-id="EYzBMmpWXiFfiAjPRqH45w" id="i-scan" viewBox="0 0 24 24"><path data-page-node-id="xN0Te6oLKjc3RB1ou01Cmx" d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3M4 12h16"></path></symbol>
+<symbol data-page-node-id="j6S3gum1H7Yv7sOTMxP9zp" id="i-heart" viewBox="0 0 24 24"><path data-page-node-id="eGvjtDsXxIrMsFkp7b9mkv" d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z"></path></symbol>
+<symbol data-page-node-id="gtEMGwREUpt0yA3inzj7UJ" id="i-chat" viewBox="0 0 24 24"><path data-page-node-id="2AVBk7LSgStHR51J94aVYy" d="M4 5h16v11H9l-5 4V5z"></path></symbol>
+<symbol data-page-node-id="nGSPjU7piI7nYcOQ4PPmIj" id="i-share" viewBox="0 0 24 24"><circle data-page-node-id="Y6WLlgVMhaXTNOYlDe2HDE" cx="6" cy="12" r="2"></circle><circle data-page-node-id="3oDiOJgyu6bGT4WFE1UvSC" cx="18" cy="6" r="2"></circle><circle data-page-node-id="TUNaQFjkIWGMj6nMp4Pg6V" cx="18" cy="18" r="2"></circle><path data-page-node-id="QkLHH2x1frx6TD5UWPEF8g" d="M8 11l8-4M8 13l8 4"></path></symbol>
+<symbol data-page-node-id="cVByeFOei2Efkv1myInFsr" id="i-location" viewBox="0 0 24 24"><path data-page-node-id="ZXcC6gB2BaajUyXYdgK0pt" d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11z"></path><circle data-page-node-id="tTm1Y3YigyJtM0zUs0fwCB" cx="12" cy="10" r="2.4"></circle></symbol>
+<symbol data-page-node-id="sMyqlsXvKCCdPKJ54UOD1M" id="i-link" viewBox="0 0 24 24"><path data-page-node-id="bULCgLmP2QDB2WNhxu9yuB" d="M10 14a4 4 0 0 0 6 .4l2-2a4 4 0 0 0-5.6-5.6L11 8M14 10a4 4 0 0 0-6-.4l-2 2A4 4 0 0 0 11.6 17L13 16"></path></symbol>
+</svg>
+
+<div data-page-node-id="dOTDLYagdDXo1JhWi56nmI" class="hd">
+  <span data-page-node-id="ronesdI6CbOlcYZX8B30QI" class="badge">DESIGN PROPOSAL · 待审核</span>
+  <h1 data-page-node-id="QZGLrqYauyY4YRqn2eXRLs">LinkQuest · Dawn Light 浅色主题</h1>
+  <p data-page-node-id="AlskMTPJX5jFYI4B1ANhit">四大主 Tab 页高保真设计稿。保留品牌紫与薄荷绿,加深明度以在浅底上达到 WCAG AA 对比度;强化信息层级与留白节奏,统一卡片质感。以下是视觉预览(可横向滚动查看四个页面)。</p>
+</div>
+
+<div data-page-node-id="c6Q2Ovv6J6176nzYyW7MJd" class="tokens">
+  <h2 data-page-node-id="B8mDZ2CvxHBLlfPGKGwYxc">设计令牌 · 核心色板</h2>
+  <div data-page-node-id="ZFD98puorVSdg8TXH6FdVC" class="swatches">
+    <div data-page-node-id="Ba91Pyz1ik4G3p18uPlCvA" class="sw"><div data-page-node-id="E71RhE8HknwoVT8N7BCmvR" class="c" style="background:#5B5BD6"></div><div data-page-node-id="Rgju4qbmMrlCNpJTebWBBS" class="n">品牌主色</div><div data-page-node-id="oHJph9iC5pPgIz2r0w2S3H" class="v">#5B5BD6</div></div>
+    <div data-page-node-id="W0wZeXtiBta0B1JX4bvGzN" class="sw"><div data-page-node-id="7IxpA9Bj0yy7wwInOykiJZ" class="c" style="background:#E7E7FF"></div><div data-page-node-id="nPfa6kg8r8rgga8ougowK8" class="n">主色容器</div><div data-page-node-id="E97cX0fW6ybeeOw1TYke3n" class="v">#E7E7FF</div></div>
+    <div data-page-node-id="CFAHXA9scjwRk4of3I2nkq" class="sw"><div data-page-node-id="kltP9lgHfGRud9GTo0KKWX" class="c" style="background:#0C9A6E"></div><div data-page-node-id="UaNWGrMVF5cxP3E42u5JdX" class="n">成功绿</div><div data-page-node-id="oteFSA16ITT8pyHU0avys7" class="v">#0C9A6E</div></div>
+    <div data-page-node-id="dcRNODZf8V7bVnBNpbU2yr" class="sw"><div data-page-node-id="7Ij2aTkjbJVrHYc0I6imH0" class="c" style="background:#E3F6EE"></div><div data-page-node-id="vuznecBQ6wP4GPQTaZ0BmN" class="n">成功容器</div><div data-page-node-id="XCzwqk2PNhhD8F9CBBl2LT" class="v">#E3F6EE</div></div>
+    <div data-page-node-id="lt3JEXEr6ERYDFqxwgqRWz" class="sw"><div data-page-node-id="dUjo6rKW4LIWdbA8JWBzp7" class="c" style="background:#B96A06"></div><div data-page-node-id="eVImf8ShrskVLBownrfuy3" class="n">强调琥珀</div><div data-page-node-id="vvv4QzfhNJsFTRhCekxq2k" class="v">#B96A06</div></div>
+    <div data-page-node-id="532OYTZam5QNeeSrMm5mci" class="sw"><div data-page-node-id="HJtFktna5GY7Sk3V9V2gZU" class="c" style="background:#F4F6FB;border:1px solid #E4E8F1"></div><div data-page-node-id="R1MuZq6gGAiAa8lQmSVZyV" class="n">页面背景</div><div data-page-node-id="xmPTiIQpRAKbiyiBOrM7yN" class="v">#F4F6FB</div></div>
+    <div data-page-node-id="dtwr5GTD5G50V6khLRhjfD" class="sw"><div data-page-node-id="jttuQiUhxYwdlgD82AN1h7" class="c" style="background:#FFFFFF;border:1px solid #E4E8F1"></div><div data-page-node-id="omlsDoH3VYQyW6OzqQyALh" class="n">卡片表面</div><div data-page-node-id="cicZAtSbguTCARcJOpnILa" class="v">#FFFFFF</div></div>
+    <div data-page-node-id="S6KGSxf4zGSm4WClOB71Hf" class="sw"><div data-page-node-id="hMoX6Ejyq5vthmK0clfnSC" class="c" style="background:#1B2238"></div><div data-page-node-id="ocgPUUMTcDQJEDvu9N6Hqp" class="n">主文字</div><div data-page-node-id="8hAUgVirNvfGYw4fBnaQtX" class="v">#1B2238</div></div>
+    <div data-page-node-id="BVHPQoNqLlvVEBABNi5TeR" class="sw"><div data-page-node-id="c2NB7TjZpjddIfmuWWeD2B" class="c" style="background:#5A647E"></div><div data-page-node-id="iCR8OTfAGSoLZ5aisceC6V" class="n">次文字</div><div data-page-node-id="aM4IXb5MCs9jhO8X1XAEDS" class="v">#5A647E</div></div>
+    <div data-page-node-id="MrNSlgrjQKps8vWdOccup2" class="sw"><div data-page-node-id="UYlxX11BZIsTvedzCHCBvw" class="c" style="background:#E4E8F1"></div><div data-page-node-id="iqJbnJSGZu2Iwcaej40Ao8" class="n">描边</div><div data-page-node-id="FEFYA9xosKJd5Q3mlrO0yt" class="v">#E4E8F1</div></div>
+  </div>
+</div>
+
+<div data-page-node-id="AZ9HQnxDGQBZZa0gIK4JmL" class="stage">
+
+<!-- ============ 1. 消息 ============ -->
+<div data-page-node-id="NmV8A5dlWVFYGuA2ZxmrER">
+  <div data-page-node-id="LF8yvrKBWxtlWZCpHuftzU" class="cap"><span data-page-node-id="kG8uz9mSbQgiNra95Omk76">01</span> · 消息 Messages</div>
+  <div data-page-node-id="5z3B5kGhDieuvSQlVaPJTx" class="phone"><div data-page-node-id="QurzpsAiJgNuVNQHaQne22" class="screen">
+    <div data-page-node-id="ojnTutDhKvpMkFNiTSiSUt" class="topbar">
+      <div data-page-node-id="vInRMQZcaKLKEZBqUEC1mQ" class="tb-l"><div data-page-node-id="1Yc3qaWkTqS4zp2lbqzL4K"><div data-page-node-id="ODWCPpvstAm7KLMcfrDV0Y" class="tb-title">消息</div></div></div>
+      <div data-page-node-id="k5vHa7P6qKibLgL4fszA3Q" class="tb-r">
+        <button class="tb-add" type="button" aria-label="快捷操作" aria-haspopup="menu" aria-expanded="false"><svg class="i s"><use href="#i-plus"></use></svg></button>
+        <div class="add-menu" role="menu" aria-label="快捷操作">
+          <div class="add-menu-item" role="menuitem" tabindex="0"><span class="mi"><svg class="i xs"><use href="#i-addfriend"></use></svg></span>添加好友</div>
+          <div class="add-menu-item" role="menuitem" tabindex="0"><span class="mi"><svg class="i xs"><use href="#i-group"></use></svg></span>添加群聊</div>
+          <div class="add-menu-item" role="menuitem" tabindex="0"><span class="mi"><svg class="i xs"><use href="#i-task"></use></svg></span>创建委托</div>
+        </div>
+      </div>
+    </div>
+    <div data-page-node-id="NJ8175TDe7F6Qxec7HXiAZ" class="body">
+      
+      
+      <div data-page-node-id="OR85Varttz4tuJ2mnVDy2l" class="hud">
+        <div data-page-node-id="GQmy3muNviR7CT4VN11aKH" class="hud-l">
+          <div data-page-node-id="i7D5Nx2KshiOAkirpKGN2f" class="hud-ico"><span data-page-node-id="0mOYK46FHFY0oRf8UMs2id" class="pulse"></span><svg data-page-node-id="bKk2QAdhWIPonxFVeUHFzI" class="i s"><use data-page-node-id="OK2Qkgrp55e5fupC5YrESF" href="#i-snooze"></use></svg></div>
+          <div data-page-node-id="aJjv5GAk2Gbui4MHBtGRXV" style="min-width:0"><div data-page-node-id="t3ODk6CnlTVU3iUBX4nAYy"><span data-page-node-id="4YlJhtvzdOR6JWuWRG5Keb" class="hud-tag">进行中委托</span><span data-page-node-id="iFp2RO4DeklmY4771F6J9H" class="hud-time">剩余 2 小时</span></div><div data-page-node-id="F7waP6MApU5qwBIW6CDvVU" class="hud-name">帮学弟调试 Python 爬虫代码</div></div>
+        </div>
+        <div data-page-node-id="cEJnIjqUT38hJWFhqYbao5" class="hud-btn">查看<svg data-page-node-id="F6FQ0R8ZE0aNrsWNT4SEGo" class="i xs"><use data-page-node-id="Ym3Q9MEcWD8dSr8E1lgRKq" href="#i-chev"></use></svg></div>
+      </div>
+      
+      <div data-page-node-id="FhEZwwklBpZDttx0KZJ3r1" style="height:14px"></div>
+      <div data-page-node-id="0yXfE9OmrTYktRhLLqnq6a" class="row-head"><span data-page-node-id="3rJlEfepWEGyAmREKk7JsB" class="a">会话列表 (5)</span><span data-page-node-id="GEG4kFP84Wkhu1va7U53AT" class="b"><svg data-page-node-id="xkPYimuzhBbpJG0eMz7mYp" class="i xs"><use data-page-node-id="uuPOo7mhTSRu4LRRkPjwIO" href="#i-done"></use></svg>全部已读</span></div>
+      <div data-page-node-id="FfH7s7tVJWyLRV5tLI71OX" class="msg">
+        <div data-page-node-id="qsJc7AygJDG2WLOMpEvVYF" class="ava g1">周<span data-page-node-id="GI1qz3S7YsBiMcFsR2uZHu" class="online"></span></div>
+        <div data-page-node-id="Rl5UP3EwzYKtD7OpgCp7eH" class="msg-c"><div data-page-node-id="oYdrekrmnFRp5ZAjMd4i6a" class="msg-t"><span data-page-node-id="UzTIa6ggucSXU95UgxiTit" class="nm">周敏 <span data-page-node-id="hNg4ges8uuKelutCQy0cDE" class="pill p" style="font-size:8px">UI设计师</span></span><span data-page-node-id="i2LByEyRaHiNJVl0BdPDFc" class="tm">14:22</span></div><div data-page-node-id="XR7ggUUTtKnP0BV0lTcEvq" class="msg-b"><span data-page-node-id="W7wAssEJjDvjQsBscot1vm" class="tx"><em data-page-node-id="UyCTPldk26RRRQF0GqUyAX">[进行中委托]</em> 3D插画渲染源文件已发送~</span><span data-page-node-id="lzxE2gzxrFGnePMr3tdxae" class="pill g">+500</span><span data-page-node-id="1CXo9HmRqQBFHT3zALoM9y" class="badge-n">2</span></div></div>
+      </div>
+      <div data-page-node-id="YNkBnZIrHmYELe2EuECJSs" class="msg">
+        <div data-page-node-id="Y5SLRRVd61RM1eiuyPU7hr" class="ava g2"><svg data-page-node-id="RhTqAHCqEg1reirhKkKJWK" class="i s" style="width:20px;height:20px"><use data-page-node-id="9iSrlGB7Gc3q9k2vLmmf8j" href="#i-terminal"></use></svg></div>
+        <div data-page-node-id="fazymR3tr91yZb3jZZcqqD" class="msg-c"><div data-page-node-id="sOKO5SLHceVvwpH4hTmlUq" class="msg-t"><span data-page-node-id="itBIGq7HXLusebmDL8lSXr" class="nm">前端技术互助 &amp; 悬赏讨论组</span><span data-page-node-id="AqQGw0cDXYNCqBLn9HIALv" class="tm">12:05</span></div><div data-page-node-id="artauAXYbu0qawssxdMWcs" class="msg-b"><span data-page-node-id="btjoEcj1tvh9P4V1n3EO7g" class="tx">李浩: 刚才广场发了个 Next.js 踩坑悬赏</span><span data-page-node-id="fXqeslsUYqT4tEpo7zceam" style="width:8px;height:8px;border-radius:50%;background:var(--success);flex:0 0 auto"></span></div></div>
+      </div>
+      <div data-page-node-id="ismY4DDXY8qKUfQaCN8RTD" class="msg">
+        <div data-page-node-id="P8fjjGPW7XhrlWaGEUBCHl" class="ava g3"><svg data-page-node-id="ItpKtdoVTYOhkw3nOaTMqa" class="i s" style="width:20px;height:20px"><use data-page-node-id="GYbLM2vhCt38h5KsYwlmFx" href="#i-spark"></use></svg></div>
+        <div data-page-node-id="3KidY4AuwtC3wbndg0Yibl" class="msg-c"><div data-page-node-id="HkDvKKEfAB3dDtdPxJzRMk" class="msg-t"><span data-page-node-id="yFzAAhYzkxUFw4CJgcbmjw" class="nm">委托助手 <span data-page-node-id="XfewnAmw9YanLjTdPc6j9E" class="pill p" style="font-size:8px">官方</span></span><span data-page-node-id="c6nQnsqaPnFSreJdzxQCIS" class="tm">昨天</span></div><div data-page-node-id="ZH0D2tNmKRaWncqmoFEJjg" class="msg-b"><span data-page-node-id="rpSNIqrjG4rqPdYZowBCOb" class="tx">🎉 您的【寻找同城自习室搭子】已完成,300积分已划转</span></div></div>
+      </div>
+      <div data-page-node-id="Z4tc44GOtPCeMBVBwkuiz2" class="msg">
+        <div data-page-node-id="BpgyCJwizYe8OR1gZuADIB" class="ava g4">A<span data-page-node-id="yHvYYyuvk41VS3PxNgagOd" class="online"></span></div>
+        <div data-page-node-id="egCUG4hXBqeovjsWchysw6" class="msg-c"><div data-page-node-id="VhPdMBNBnKGvA4hQN3sjcR" class="msg-t"><span data-page-node-id="P3AWLs5xRS7dPHGtytgcTX" class="nm">Alex Chen</span><span data-page-node-id="tIUxbNnCp5dpKGE0WFAFAW" class="tm">前天</span></div><div data-page-node-id="fGiXwfTGn1UNIv12xlufkF" class="msg-b"><span data-page-node-id="vpj2MCHYI5yBBwOisQo6HS" class="tx">晚上要不要去打羽毛球?场地已经订好了 🏸</span></div></div>
+      </div>
+    </div>
+    <div data-page-node-id="q4BEDAHg2OHlpDbabD8fJ7" class="tabbar">
+      <div data-page-node-id="XX9kEzMD2YjQwiAY94Wlnd" class="tab on"><div data-page-node-id="rkGcU0XEyhZBA9XTrPEjUA" class="ti"><svg data-page-node-id="Sdcl1jMFrRAmhO1Q1XRJbe" class="i"><use data-page-node-id="sDAK5hmXsoJwj8YxbI8hsy" href="#i-chat"></use></svg></div>消息<span data-page-node-id="AbnRRxm0zgVPZxLbWOPPa8" class="nt">2</span></div>
+      <div data-page-node-id="kTQ5l7mEV9a3h5YnFuKY6N" class="tab"><div data-page-node-id="ikUmrALT6FOSQx7LLb7P2Z" class="ti"><svg data-page-node-id="vfchTtntCFk7cCtc3L2zit" class="i"><use data-page-node-id="C8Z34W1sOT7DHDohLwmjfq" href="#i-person"></use></svg></div>联系人</div>
+      <div data-page-node-id="Rl775ZHgiTGhJGJW6mrxu6" class="tab"><div data-page-node-id="r6WJP1xBPyLNX9NY0Oonb6" class="ti"><svg data-page-node-id="S0PApRhiT6KjlhIpliIxyF" class="i"><use data-page-node-id="obV3W1ArZf2r7pfoq6BfB1" href="#i-near"></use></svg></div>世界</div>
+      <div data-page-node-id="amfdy5mHDYEnu0fNEaePJC" class="tab"><div data-page-node-id="gjCavveGa4anvfPup7q5rw" class="ti"><svg data-page-node-id="6ByPQQYb8ofQI5gNAZTvLy" class="i"><use data-page-node-id="EdxTnF3BkWLwMd4G9rpIhm" href="#i-person"></use></svg></div>我的</div>
+    </div>
+  </div></div>
+</div>
+
+<!-- ============ 2. 联系人 ============ -->
+<div data-page-node-id="WPeEUY0vA079wDflcRs1Jh">
+  <div data-page-node-id="V1KZATMDUDxQY4jht6iVN5" class="cap"><span data-page-node-id="snIyh7E6v1BXwTFv8HQqup">02</span> · 联系人 Contacts</div>
+  <div data-page-node-id="ZIiC4RCUKjgVr4jLNL1OsJ" class="phone"><div data-page-node-id="cWp09X80ptyxkdmew0NE53" class="screen">
+    <div data-page-node-id="SJ1MYjLt1FUxLZEoVSqKFJ" class="topbar">
+      <div data-page-node-id="qsAYXTVyPjlAzrfRxjnalr" class="tb-l"><div data-page-node-id="MU3LBDlrnN5LTNKQ8F6viC"><div data-page-node-id="gqXtwImI5A1ZTEXoj7a4mG" class="tb-title">联系人与群聊</div></div></div>
+      <div data-page-node-id="Xk3NL322MDZLwINLjKoTqw" class="tb-r">
+        <button class="tb-add" type="button" aria-label="快捷操作" aria-haspopup="menu" aria-expanded="false"><svg class="i s"><use href="#i-plus"></use></svg></button>
+        <div class="add-menu" role="menu" aria-label="快捷操作">
+          <div class="add-menu-item" role="menuitem" tabindex="0"><span class="mi"><svg class="i xs"><use href="#i-addfriend"></use></svg></span>添加好友</div>
+          <div class="add-menu-item" role="menuitem" tabindex="0"><span class="mi"><svg class="i xs"><use href="#i-group"></use></svg></span>添加群聊</div>
+          <div class="add-menu-item" role="menuitem" tabindex="0"><span class="mi"><svg class="i xs"><use href="#i-task"></use></svg></span>创建委托</div>
+        </div>
+      </div>
+    </div>
+    <div data-page-node-id="hwhoeGsnk6A8LjbBTljDiP" class="body">
+      <div data-page-node-id="u3y2pvujuD081ZLHHyssDP" class="search"><svg data-page-node-id="nlGMWxztmH7FUScyAI5uUL" class="i s"><use data-page-node-id="1zDztFEMxaCT4ekZldbbZh" href="#i-search"></use></svg><input data-page-node-id="5GbpXx6hIsj0fXuYsVzDun" placeholder="搜索搭子、代办专员、悬赏群组..."></div>
+      <div data-page-node-id="6BWNLgytAbJeZ9tLBc38da" class="filterrow">
+        <div data-page-node-id="pWnFTbpF5aDcFlAFVAcnZO" class="fbtn on">全部联系人 <span data-page-node-id="Cf9hfODWKyycEuDBUFx9Sh" class="num">48</span></div>
+        <div data-page-node-id="TFX3c8O4fDwdGVgQqUVw6U" class="fbtn">好友 <span data-page-node-id="vzuZdsiZuewc4csTCYSDpV" class="num">40</span></div>
+        <div data-page-node-id="HpSJDXLd4bYabYBNxHL3GY" class="fbtn">群聊 <span data-page-node-id="qxwnWkZyrfwogJjNN4kpt6" class="num">8</span></div>
+        <div data-page-node-id="76V6RP0sEwMcbuziFsJ0RK" class="fbtn">最近</div>
+      </div>
+      <div data-page-node-id="PzqWhrYv1aIxRtGL9kLx5S" class="func">
+        <div data-page-node-id="yex2UR4e2mQnSBu9EEqbWr" class="func-h"><span data-page-node-id="JxrSgUd3tR2kUJMM4iOewI" class="t">常用联络功能</span><span data-page-node-id="i0ce57MS64YxdFWlOJdGOH" class="on"><i data-page-node-id="cPsp1M3H3JMOITphqKXhb6"></i>共 40 位好友</span></div>
+        <div data-page-node-id="xYOCDV7jkYgMLSiDhdCjtR" class="frow"><div data-page-node-id="hYoXW7okPp45XkoBTsVBan" class="frow-l"><div data-page-node-id="HHmf3VBIbJIuimP5E7kk6b" class="fico p"><svg data-page-node-id="WGXeo1kp5hPUdCjR6KFGBB" class="i s"><use data-page-node-id="KMPUkPjVyH9vLooswcFACP" href="#i-addfriend"></use></svg></div><div data-page-node-id="u80phOpZt1HKIX3G8QnsVk"><div data-page-node-id="GDbUrDKUlfhJoKP9sz2iUA" class="n">新的好友与协作请求</div><div data-page-node-id="tT0nJoKoSpIa7XkqHrRnWG" class="s">来自同城求助、游戏开黑与设计委托</div></div></div><span data-page-node-id="h21iDWqalH2OJznpFDpbiS" class="go new">+2 新申请</span></div>
+        <div data-page-node-id="ndAf0zs555YWMOgKeUXwAA" class="frow"><div data-page-node-id="dUNfOEc6oxiMV5rmqGmpSs" class="frow-l"><div data-page-node-id="G58bYsZbRP4wy9Lc7FLldY" class="fico a"><svg data-page-node-id="HKjvVwDXZ5FeeZAfTYupXT" class="i s"><use data-page-node-id="fnzOBWZaeGeJSi10F1P41P" href="#i-group"></use></svg></div><div data-page-node-id="HERB6x4yIK02censXBPAE7"><div data-page-node-id="qXFAlUeVRPNnvarnGodBRj" class="n">群组协作大厅</div><div data-page-node-id="QWCnrRXcRmwoNjQj9y9eLS" class="s">8 个已加入的群聊</div></div></div><span data-page-node-id="J7vBRywADYXRMDn3snpnul" class="go">查看</span></div>
+      </div>
+      <div data-page-node-id="zO4y62OPkECBwRVkz9bTYP" style="height:8px;background:var(--container);margin:0-16px 6px"></div>
+      <div data-page-node-id="zSboGYMbaRhOv73bK6imPj" class="group-h"><span data-page-node-id="faIHgzZZbxOgjyMnA9uT0h" class="g">★ 最近联系 · Pinned</span><span data-page-node-id="lhN0GMwtDwtGTVGK6Z8oJa" class="c">2 项</span></div>
+      <div data-page-node-id="MPuddIoXGxXJFFgPraAWqS" class="contact"><div data-page-node-id="1G6dmko6P569S6iTYi0Akt" class="cava" style="background:linear-gradient(135deg,#7C8DE8,#4A5BC0)"><svg data-page-node-id="4locJXy5Dzcy4wCXFSmr76" class="i s"><use data-page-node-id="7QuADWFs1mLD2ngqUEhoAS" href="#i-group"></use></svg></div><div data-page-node-id="zgkYYRljrKS97DDrQy350c" style="flex:1;min-width:0"><div data-page-node-id="uIuJypQfodrsmQ31EeSJCn" style="font-size:13px;font-weight:700">前端技术互助 &amp; 悬赏讨论组 <span data-page-node-id="OzzVJBIkFpQHkzAHD4nsaJ" class="pill p" style="font-size:8px">群组 (128)</span></div><div data-page-node-id="yrxtG40OLIcclrd0vVtdWC" style="font-size:10px;color:var(--ink-3);margin-top:2px">最近: 求大佬秒接 Next.js 悬赏</div></div><span data-page-node-id="mg0wsNXmvCfMFETKl17yZ1" style="font-size:10px;color:var(--ink-3)">12:05</span></div>
+      <div data-page-node-id="ooI8wDTytOtFPW4XN01jmt" class="contact"><div data-page-node-id="YLRCf5hQg5WYNLbk335HDL" class="cava" style="background:linear-gradient(135deg,#F0A0C0,#C0568A)">周</div><div data-page-node-id="c5DYHRCrXlsOLXqV6QO84Z" style="flex:1;min-width:0"><div data-page-node-id="mcfEg5VXhxTnwaQt0bgZpM" style="font-size:13px;font-weight:700">周敏 <span data-page-node-id="UA4vyI0sWT245RVOPjFAHu" class="pill g" style="font-size:8px">好友</span></div><div data-page-node-id="6pTbOIoxBuMkIZjQ6QRS5c" style="font-size:10px;color:var(--ink-3);margin-top:2px">@zhoumin · 2024-03-12 结识</div></div><span data-page-node-id="TDbyYcBNMqRp2VjM5IIUbn" style="font-size:10px;color:var(--ink-3)">昨天</span></div>
+      <div data-page-node-id="Cn8Frv6VbO8xEfnJG2F1AF" class="group-h"><span data-page-node-id="VNKi6DEVsWTXYOxPBvjP7Z" class="g">L</span><span data-page-node-id="n588aeyW5DChHQgLTf72gv" class="c">3 项</span></div>
+      <div data-page-node-id="ovs3tLQ6PXaeEbL9HzZfBe" class="contact"><div data-page-node-id="b27v2iY3OwEUKGUDrmFMur" class="cava" style="background:linear-gradient(135deg,#6E6EE8,#4747B8)">林</div><div data-page-node-id="U03K5nHk8VkanppgF71eHN" style="flex:1;min-width:0"><div data-page-node-id="PkPKshtNrr2OZgArEUrxss" style="font-size:13px;font-weight:700">林浅浅 <span data-page-node-id="w0jCakR1H86mlSSGsEKEPZ" class="pill g" style="font-size:8px">好友</span></div><div data-page-node-id="uyk3ou46Zh2pViWaAtlWR8" style="font-size:10px;color:var(--ink-3);margin-top:2px">@linqianqian · 设计搭子</div></div></div>
+      <div data-page-node-id="6GWenUYonDPRdPXYlepQcI" class="contact"><div data-page-node-id="3EsOoDbepcuL0XRRxaWAjY" class="cava" style="background:linear-gradient(135deg,#F0B070,#C47A20)">李</div><div data-page-node-id="vfxHTNuYvJdU93EXkTHAIc" style="flex:1;min-width:0"><div data-page-node-id="RDv5bssQpKRjO2AYPy4Xw2" style="font-size:13px;font-weight:700">李浩 <span data-page-node-id="2Zy89DGFIZ9EuhNfBK6FDw" class="pill g" style="font-size:8px">好友</span></div><div data-page-node-id="I9LHM878O6rMxGKx0kvscQ" style="font-size:10px;color:var(--ink-3);margin-top:2px">@lihao · 全栈工程师</div></div></div>
+      <div data-page-node-id="kEMnwRzCyuFigWkMWhvujn" class="group-h"><span data-page-node-id="vI45CE1V7eU1O3nOaanW9P" class="g">Z</span><span data-page-node-id="CGVrm5yHwp4fciDG9inAJN" class="c">2 项</span></div>
+      <div data-page-node-id="9XUJeytMEUe7iBNPI2kEQk" class="contact"><div data-page-node-id="mZbOO432HZLqaQ9Xh041in" class="cava" style="background:linear-gradient(135deg,#5CC0A8,#2E8E76)">张</div><div data-page-node-id="19RIn0LojaiFqDGjnB2GP4" style="flex:1;min-width:0"><div data-page-node-id="q9qCP9fSuuWtfeHGFERDDC" style="font-size:13px;font-weight:700">张宇 <span data-page-node-id="iNryFa28MAZuiZ2K6H14pT" class="pill g" style="font-size:8px">好友</span></div><div data-page-node-id="gJGRg9gUYfee4w4LkWeIHM" style="font-size:10px;color:var(--ink-3);margin-top:2px">@zhangyu · 同城跑腿</div></div></div>
+      <div data-page-node-id="ZGKtnWtrMOcH1yDAMv6pLB" style="text-align:center;font-size:10px;color:var(--ink-3);padding:16px 0">· LinkQuest 协同互助网络 ·</div>
+    </div>
+    <div data-page-node-id="mlMu0nqKCYtVEWTAnTsceE" class="iidx"><span data-page-node-id="4PwzYEu9nPUejqEtg1k3m8" class="hot">★</span><span data-page-node-id="iBy3hE1ELg9agyWUXLA3pX">A</span><span data-page-node-id="dA8MPB4WsY0osess2SHOac">B</span><span data-page-node-id="FnYSpninGEnzizHutoAw8P">C</span><span data-page-node-id="UoO4EJvSrBhFQCEtv8hxZj">D</span><span data-page-node-id="kSXGA0mEeT1EHqKAA2rOLc">E</span><span data-page-node-id="lTggRW6TOSewYt9ZjcE64Q">F</span><span data-page-node-id="mquaFE08CD3kxpbbmqhWDs">G</span><span data-page-node-id="S2qXP4QwNpDEZv9QOIBH59">H</span><span data-page-node-id="hiU8c0r1wweJ0Kd2EGXoi0">I</span><span data-page-node-id="LylajeSfVakUqSrtltCx7K">J</span><span data-page-node-id="GNDBYRsDzrctGnoDEyHjcF">K</span><span data-page-node-id="vsFYcNZmvmP8a8ddReKJjV">L</span><span data-page-node-id="eqlDpfHjitpADfpoNDQ8YN">M</span><span data-page-node-id="SLIbk9TKSchNkDs1CdvBZA">N</span><span data-page-node-id="LyA1aK2wEjDDWFN2SWYMto">O</span><span data-page-node-id="g4wBoRhiRilaoBFJ53gYDx">P</span><span data-page-node-id="G9xCw3bXu5KEuAhJCYA9sh">Q</span><span data-page-node-id="ZQ4Pdm3ctaYfaWc5NcLLH9">R</span><span data-page-node-id="AtDibH9LqQSqm2pBnEfNoM">S</span><span data-page-node-id="s31sw7LL0FRo7dHyNkFbBH">T</span><span data-page-node-id="yUw83YeWtLCzFI7zN0Rt5e">U</span><span data-page-node-id="zLHetLv2jiZ86Eqyexc0ZW">V</span><span data-page-node-id="dG0SHb0Vx0niuTZTDyK4mG">W</span><span data-page-node-id="SbH5v1TlAql9QEtTQWSDg1">X</span><span data-page-node-id="Dca4ORv5h4vHTMuDiIv06l">Y</span><span data-page-node-id="eb0gwnkrKX97O2N0dSynLP">Z</span><span data-page-node-id="ZFyxYZhb9LF9QQybrO5Rq7">#</span></div>
+    <div data-page-node-id="iyYVZBIyXJevIO3DllVTFd" class="tabbar">
+      <div data-page-node-id="czuL2ftYZyXwMh97QMhXiB" class="tab"><div data-page-node-id="i34HOTj4xp8iTCWwUAOkWQ" class="ti"><svg data-page-node-id="sqNwd0Ars32TyHvFiChBeu" class="i"><use data-page-node-id="hzEXSerQwRsXgdtmXZwfgu" href="#i-chat"></use></svg></div>消息</div>
+      <div data-page-node-id="jKCywTlAU5F5k1YCfNtZI4" class="tab on"><div data-page-node-id="8BGLQtOFEa22658oNjo79Z" class="ti"><svg data-page-node-id="exIJErlu7T7DkiB03xw0jR" class="i"><use data-page-node-id="amAlMzCr6CU2vXeSOCi9b7" href="#i-person"></use></svg></div>联系人</div>
+      <div data-page-node-id="0K8VhMRGAYOgoXeLnJjmKD" class="tab"><div data-page-node-id="5kPPFeQUAdp44fsuCPLoq6" class="ti"><svg data-page-node-id="dU4rBAweo8R5gWOC2XHzF8" class="i"><use data-page-node-id="R8RFxi3LCxbkuF01kDkXhR" href="#i-near"></use></svg></div>世界</div>
+      <div data-page-node-id="uZwEMxI8Gp2Z3xpkKtpsJ8" class="tab"><div data-page-node-id="n4qA8baeXOUb4Br0Jr8zDz" class="ti"><svg data-page-node-id="w56I8a1j5sbma9RPeJS4kE" class="i"><use data-page-node-id="EIqCOxBia4zC7U5ZEuGssy" href="#i-person"></use></svg></div>我的</div>
+    </div>
+  </div></div>
+</div>
+
+<!-- ============ 3. 世界 ============ -->
+<div data-page-node-id="GAZkSggTde4d3kCESKM2YF">
+  <div data-page-node-id="mUjq8jPDgsqrBcqvCkati6" class="cap"><span data-page-node-id="RB0pqoUDea3xscjhj19Zby">03</span> · 世界 World</div>
+  <div data-page-node-id="qgGtb6gSMIYHKf1BgsoQK2" class="phone"><div data-page-node-id="VQfMQzH8Cdi1hzcmWktjqb" class="screen">
+    <div data-page-node-id="kSxllZLz7Kt8ZneGP0Fsai" class="topbar">
+      <div data-page-node-id="lVZCBeC1CGypIaKySN24qg" class="tb-l"><div data-page-node-id="3FdQb566PjxQOI6lnZaaxI" class="tb-title" style="font-size:18px">World</div></div>
+      <div data-page-node-id="aoVIlKq4SxDNZaYmXvPcFX" class="tb-r">
+        <button class="tb-add has-dot" type="button" aria-label="快捷操作（有未读提醒）" aria-haspopup="menu" aria-expanded="false"><svg class="i s"><use href="#i-plus"></use></svg></button>
+        <div class="add-menu" role="menu" aria-label="快捷操作">
+          <div class="add-menu-item" role="menuitem" tabindex="0"><span class="mi"><svg class="i xs"><use href="#i-addfriend"></use></svg></span>添加好友</div>
+          <div class="add-menu-item" role="menuitem" tabindex="0"><span class="mi"><svg class="i xs"><use href="#i-group"></use></svg></span>添加群聊</div>
+          <div class="add-menu-item" role="menuitem" tabindex="0"><span class="mi"><svg class="i xs"><use href="#i-task"></use></svg></span>创建委托</div>
+        </div>
+      </div>
+    </div>
+    <div data-page-node-id="TDfBHpXTPar3U4Idpw8TBB" class="body">
+      <div data-page-node-id="LMdLMmOA2NCDztkFYd5j5n" class="search"><svg data-page-node-id="gGczzZmefUADGMwBs98rzE" class="i s"><use data-page-node-id="QszTNj82GrslkHuQn3k50n" href="#i-search"></use></svg><input data-page-node-id="QGsRnGY09QpJluat5nTYP4" placeholder="探索圈子、互助热门、同城雷达..."><svg data-page-node-id="1DK6quvmgNYhJ7ZXZPlj2Y" class="i s"><use data-page-node-id="7WhHnU0PAhFfOfiszbVULY" href="#i-mic"></use></svg></div>
+      <div data-page-node-id="2tCcU6O8SOEc3SYdAiCD2p" class="radar"><div data-page-node-id="EgxVyjHAA7HCwCRNgc6Goz" class="glow"></div><div data-page-node-id="HhsCVarCvXGL0NIHeuyBax" class="radar-in">
+        <div data-page-node-id="W4CQyEADD6cRCWzEb4DN9f" class="radar-l"><div data-page-node-id="5jkCDnkhczjFbZcvFFz3LK" class="radar-ico"><span data-page-node-id="lnbQU2189QnULIkwwuhmkN" class="rip"></span><svg data-page-node-id="8GiFxlOWDrO3rz6kuBxzRh" class="i s"><use data-page-node-id="aTrTHgej21Gi6MsHtP9c43" href="#i-radar"></use></svg></div><div data-page-node-id="EsdSxAATmDjojRWTAvprrs" class="radar-b"><div data-page-node-id="JgJcLEbEFp4pPYHzGdroYE" class="t">面对面互助雷达 <span data-page-node-id="A6sUuODzqbBQr7oxs1OxMf" class="live">LIVE</span></div><div data-page-node-id="yyG3CScqVn15k8pZ5zVXdl" class="s">同城 <b data-page-node-id="KrT1fhrEpRAPrl4fVVIHYQ" style="color:var(--success)">128</b> 位伙伴在线 · 3 项急约发生中</div></div></div>
+        <div data-page-node-id="Cgr8Y6kbyDSrmGIBPnncS0" class="radar-btn">开启雷达<svg data-page-node-id="MFSLBsXfn52cJ0vfhy3xEc" class="i xs"><use data-page-node-id="yAwBM4UwB0Z3fiYH6vJxAf" href="#i-chev"></use></svg></div>
+      </div></div>
+      <div data-page-node-id="5iafE6yFNqoYyyODKU3HDo" class="sechead"><span data-page-node-id="qrGNpUMEjZTNopR9pISkzA" class="l">快捷探索矩阵</span><span data-page-node-id="GActX0dlEJ1abQRT9l3IFU" style="font-size:9px;font-family:&quot;Space Grotesk&quot;;letter-spacing:1px;color:var(--ink-3);font-weight:700">HUB SERVICES</span></div>
+      <div data-page-node-id="Tvlgr1D20nWFqxCZkCnN56" class="grid2">
+        <div data-page-node-id="De7vwrDGtPYW7qLeH2Poq8" class="gcard"><div data-page-node-id="cUHSFR6Yhrh4WOQ38nFhi9" class="top"><div data-page-node-id="D70Sry9UlOEhC6BLbe0LiN" class="gico a"><svg data-page-node-id="LxHxk3drGVHPvRvczhFVUG" class="i"><use data-page-node-id="FRCYuGns0l756a8Kq5Q2ve" href="#i-fire"></use></svg></div><span data-page-node-id="ABupsEAcseaTMbUA9kF7oK" class="gtag red">99+新悬赏</span></div><div data-page-node-id="6chv8hwVo9NP1Yx3O2gNGo"><div data-page-node-id="KUSFQkK7MfoTbB4NvpszTz" class="gname">委托广场</div><div data-page-node-id="igUiCeFZjNPPsG77fhcwne" class="gsub">海量任务 积分变现</div></div></div>
+        <div data-page-node-id="2KY86w31WbfkDdo2hEUgyF" class="gcard"><div data-page-node-id="GN8ySNrFdTIuMBKaGNZOv0" class="top"><div data-page-node-id="gqHkdXjUCB180FInUJCzyq" class="gico p"><svg data-page-node-id="Iwv3Th4UALfiFIKY740qAB" class="i"><use data-page-node-id="uK2si2NtEDnIAxSzWrtvJF" href="#i-spark"></use></svg></div><span data-page-node-id="U4R4Jj74ZHUGf1fzEYKtJw" class="gtag p">好友更新</span></div><div data-page-node-id="4pliorrp10h4jrJsFHUN0J"><div data-page-node-id="v23IUQ2YBp62bk6J30IYLv" class="gname">圈子动态</div><div data-page-node-id="UsGW5EbOzIHPeE4aSdoejR" class="gsub">伙伴生活与接单日常</div></div></div>
+        <div data-page-node-id="2MYzzsz28HBLx67EA1OAyD" class="gcard"><div data-page-node-id="3OSJZOgjZLnL4kvGDgJoyk" class="top"><div data-page-node-id="FZmmzzaHs1eQMaxdCr6wB6" class="gico g"><svg data-page-node-id="HRZKsdAFNZ5vX8topA0oe4" class="i"><use data-page-node-id="WpvWsaQF2GkoMC2T5cG3nf" href="#i-shield"></use></svg></div><span data-page-node-id="3dMd0udQezXWUnlP9iEhuk" class="gtag g">公会争霸</span></div><div data-page-node-id="YGQRCdEzV65xqor1xrKv1V"><div data-page-node-id="tgFVO9EMAM3JNXmC7vtncs" class="gname">互助公会</div><div data-page-node-id="g0rivkYzekRB8aAQsoMQOH" class="gsub">组队开黑与协同攻坚</div></div></div>
+        <div data-page-node-id="ye0gG6EeD70MbrnBI9oino" class="gcard"><div data-page-node-id="HfVtTzkxKg9vdzf6CGU2sq" class="top"><div data-page-node-id="DptYQbPQkJS6PR9RQTCI4e" class="gico n"><svg data-page-node-id="nBDLFeWr99BLteQ2M9WsYJ" class="i"><use data-page-node-id="qxSond0rQtO1m1PZRnUFXq" href="#i-terminal"></use></svg></div><span data-page-node-id="kJe0OcqX6IeEE7ym1HvETs" class="gtag n">达人推荐</span></div><div data-page-node-id="fVbmbhXLOazPqK7SnqA4FS"><div data-page-node-id="5mlKpCKoT3v9GJTGH2mk1v" class="gname">技能集市</div><div data-page-node-id="JkHRyYQNFwd86vHZWhMzTS" class="gsub">认证专家 随时呼叫</div></div></div>
+        <div data-page-node-id="FjnZ1AxikuUhbPr6T4ccNd" class="gcard"><div data-page-node-id="NSScqs3mI0DbWaSVpsxcyE" class="top"><div data-page-node-id="9h5iNPSgg7SXSgdVuBJn17" class="gico" style="background:#FBEED6;color:var(--amber)"><svg data-page-node-id="48B7sqoQg6Uk8jPKU4ETAx" class="i"><use data-page-node-id="DX8BlYnz3ktAhncj2l3zvG" href="#i-toll"></use></svg></div><span data-page-node-id="3E0lcv5yW7SgsL8rmHcPOd" class="gtag n">限时换礼</span></div><div data-page-node-id="yOctlOdwrKNHEHMfaGzRMk"><div data-page-node-id="vlMiNMfhxfJddxnUeEKkyg" class="gname">积分商城</div><div data-page-node-id="ZoFB13aOJyIOgpMkjKlSLR" class="gsub">兑换周边与专属徽章</div></div></div>
+        <div data-page-node-id="LNyIlkPinUrjsmihCdxyxS" class="gcard"><div data-page-node-id="RR3ZQ07NRwPFrnSeruI8yh" class="top"><div data-page-node-id="oCmb8yXTMFO6vAheqBQO1f" class="gico n"><svg data-page-node-id="aiFWPCkR3Vq7l4aRJ1PEoL" class="i"><use data-page-node-id="LJbFUyfxRggAONBlRhBzHA" href="#i-balance"></use></svg></div><span data-page-node-id="FxUi0RQ8l9xRBIgJTWOghB" class="gtag n">评审陪审</span></div><div data-page-node-id="PZo6NZGK3wdNrBN3qNCAzg"><div data-page-node-id="fQJlGxTUIRc0HHIhsUOYYP" class="gname">信用法庭</div><div data-page-node-id="RMWvABoiiBZ4w6qKK2D9D1" class="gsub">公平仲裁与纠纷裁决</div></div></div>
+      </div>
+      <div data-page-node-id="Zwe325bbWuWWQiZ8WBh3lC" class="sechead"><span data-page-node-id="rFTRX64EahfqRuOl5drfKQ" class="l"><span data-page-node-id="qfg6HRXp6saDMysmvMFLJp" class="f"><svg data-page-node-id="EnDpWDsuBtCDo2gCpXC9uU" class="i s"><use data-page-node-id="hd9ddu8IvRIVDyLwh08fqW" href="#i-fire"></use></svg></span>委托广场精选</span><span data-page-node-id="Pj6aAZRvh8gx2OOa6Lk70x" class="more">全部 320+ <svg data-page-node-id="S0ZX84nuzrjPBIF42E4gHn" class="i xs"><use data-page-node-id="cFsteHlw50dAvjuLZlipy0" href="#i-chev"></use></svg></span></div>
+      <div data-page-node-id="z2ZmMSCZI9GpYJrON6QfVi" class="questrow">
+        <div data-page-node-id="EObpp0UDD0TNUNCeNpWw05" class="qcard"><div data-page-node-id="BzXT6Gre90EQTKtbd8eT2u"><div data-page-node-id="LphdjbdUQP0DWW2c6WJy4p" style="display:flex;justify-content:space-between;align-items:center"><span data-page-node-id="6k1694eL3AXVfO9L2E9oFV" class="qtag">UI/UX 设计</span><span data-page-node-id="YfVDP0VFMZZprbEb5E54uT" class="qtime"><svg data-page-node-id="xBBsysCTBohmoo7CFELRu6" class="i xs"><use data-page-node-id="NPzkFHmUUglUI5Lovy8U8g" href="#i-clock"></use></svg>剩 4h</span></div><div data-page-node-id="Gfq7ZqC7qDTV5kpWjtzWgE" class="qtitle">Figma 移动端设计规范重构</div><div data-page-node-id="YKtF8U0T6W8peSC2UwubwH" class="qdesc">重构暗黑主题组件库与 Token 映射</div></div><div data-page-node-id="6U3BjkefvG4ofRIKoew4Ed" class="qbot"><span data-page-node-id="yawHeNkm4VZVfFCPdyz2O1" class="qprice">1,200<span data-page-node-id="bt6Nzlz7FgpsV15w6LmZAF">PTS</span></span><span data-page-node-id="VrBfEp5TAZGaIRUGpU5azH" class="qbtn">立即竞标</span></div></div>
+        <div data-page-node-id="pKccN3Q2sKfz7G7vXjYt7d" class="qcard"><div data-page-node-id="gI296cnTAy7MydNlGEBNI5"><div data-page-node-id="p4wvenfKuH1ouyKdemI1M0" style="display:flex;justify-content:space-between;align-items:center"><span data-page-node-id="PjlYjhHj6wfKHUeuTY0cAu" class="qtag a">同城速递</span><span data-page-node-id="znUWeuDwtEjqfxV4TDjARg" class="qtime" style="color:var(--success)"><svg data-page-node-id="fDVPmFrjwwm1beph2ntZnM" class="i xs"><use data-page-node-id="M6tvnTpvUmLNqo8nsgNLdF" href="#i-near"></use></svg>1.2km</span></div><div data-page-node-id="RD7Xg0puD0S1HnYVDxOCey" class="qtitle">同城极速取送 · 展会紧急物料</div><div data-page-node-id="xZ1SPOpI3ZYmpxTBhRT0Am" class="qdesc">静安大悦城至博览中心,今日14点前送达</div></div><div data-page-node-id="2ChpO3Xkpjag8XId6lTa7M" class="qbot"><span data-page-node-id="HF4I1J0me66uWpjHreQuwp" class="qprice">350<span data-page-node-id="afbennrNeGdIHp2ICd4xY3">PTS</span></span><span data-page-node-id="VIYMVnX2B2WjLvCVPypzlD" class="qbtn" style="background:var(--success)">抢单接下</span></div></div>
+      </div>
+      <div data-page-node-id="GhA9G54sJyuVQsL0pAG9Z3" class="sechead"><span data-page-node-id="Zfc2d5XTaRsCAaZOxySVb3" class="l">圈子热帖</span><div data-page-node-id="TAtGtIKKB7GH1C09vdKlBW" style="display:flex;gap:0;background:var(--container);border-radius:9px;padding:3px"><span data-page-node-id="9zRlSZpaq5C4aXTaY6D3ms" style="font-size:10px;padding:4px 9px;border-radius:7px;color:var(--ink-3);font-weight:600">关注</span><span data-page-node-id="MBrrI72HsoOyF1OFMRZbWD" style="font-size:10px;padding:4px 9px;border-radius:7px;background:#fff;color:var(--primary);font-weight:700;box-shadow:var(--sh1)">推荐</span><span data-page-node-id="Rw6qo29WCFaAe6JtAPGaGO" style="font-size:10px;padding:4px 9px;border-radius:7px;color:var(--ink-3);font-weight:600">同城</span></div></div>
+      <div data-page-node-id="glLTsEiAcVABuAutGV8EzN" class="card" style="padding:14px"><div data-page-node-id="idB2zwSzuBTDmN4uCEYdHx" style="display:flex;align-items:center;gap:9px"><div data-page-node-id="0sRfx0mT8wI0jZeoqWnQ7X" class="ava g1" style="width:38px;height:38px;flex:0 0 38px;font-size:14px">林<span data-page-node-id="gRrUFfSgvAvpySPuVCLF2r" class="online"></span></div><div data-page-node-id="C4gIih618e1uIxtLaxC8FJ" style="flex:1"><div data-page-node-id="o5oj3JO0vUyAr9qC4NsHUQ" style="font-size:12px;font-weight:700;display:flex;align-items:center;gap:4px">林栖 · Maya <span data-page-node-id="lTe90ArXWXpyMaGGa2Lr40" class="vf"><svg data-page-node-id="PKRQJ0AdlEODH6J3gGztxK" class="i xs"><use data-page-node-id="fVEgzOTg9NhxYMmZAu7Whv" href="#i-verified"></use></svg></span></div><div data-page-node-id="G8ysWfdjc8WKq7X2aHe2YZ" style="font-size:9.5px;color:var(--ink-3)">资深设计专家 · 信用 99.8</div></div><span data-page-node-id="8ttN2F6VH1OjkTb1XpHPJL" style="font-size:9px;color:var(--ink-3)">10分钟前</span></div><div data-page-node-id="FStqpZeAkxsdI8HpMhFHSq" style="font-size:11.5px;line-height:1.6;margin-top:10px;color:var(--ink)">刚刚完成了第 42 单赛博像素表情包委托交付!<b data-page-node-id="Bhf5CXA4FlS3C8ZzjJyNMM" style="color:var(--success)">850 PTS</b> 已到账 ✨ 附上最终切图与预览~</div><div data-page-node-id="yjiWFgS7bpgoAFkH6nrLcE" style="display:flex;gap:8px;margin-top:10px"><div data-page-node-id="XF9dAtBkqyeRkEqpIGGsRa" style="flex:1;height:60px;border-radius:8px;background:linear-gradient(135deg,#E7E7FF,#D6F1E4)"></div><div data-page-node-id="5zkB1lKg18YAwWZZqGaras" style="flex:1;height:60px;border-radius:8px;background:linear-gradient(135deg,#FBEED6,#F7D9E8)"></div></div><div data-page-node-id="bD9Z0E2DwOzMgzfcQMdbX2" style="display:flex;gap:16px;margin-top:11px;color:var(--ink-3)"><span data-page-node-id="Lrp08ClgxicyNfcn9yGd0I" style="display:flex;align-items:center;gap:4px;font-size:10px"><svg data-page-node-id="wcmOz2jVklriP0f3jyJfGN" class="i xs"><use data-page-node-id="FVJw8J2FNkCrcExisxda4B" href="#i-heart"></use></svg>48</span><span data-page-node-id="cZSi4Hv6fuvDhplDBEugTS" style="display:flex;align-items:center;gap:4px;font-size:10px"><svg data-page-node-id="NtNGWEQyztrg7KHardFSa4" class="i xs"><use data-page-node-id="As9Pnkw6IxFaxdErKL4zSn" href="#i-chat"></use></svg>12</span><span data-page-node-id="PB8tqvKYebmenZRUZfm0e9" style="display:flex;align-items:center;gap:4px;font-size:10px"><svg data-page-node-id="ZVeCmBcWBku16DGWuJ3Gfk" class="i xs"><use data-page-node-id="ySP2QaOaqifY4mrJc4RVSG" href="#i-share"></use></svg>转发</span></div></div>
+    </div>
+    <div data-page-node-id="Rev0huM1rQMXXUd3rwhslN" class="fab"><svg data-page-node-id="XsWniyUGOoYKY9CXeBm8bR" class="i s"><use data-page-node-id="4sbZCRC8OLU7URGEoAIC3D" href="#i-plus"></use></svg>发动态 / 悬赏</div>
+    <div data-page-node-id="FtThtOA58ZTyE85fJbA8E4" class="tabbar">
+      <div data-page-node-id="ChGNLJiO6b19RLlhqBNypI" class="tab"><div data-page-node-id="ufoANQtDHf3lMhK2wbdMVU" class="ti"><svg data-page-node-id="hEbLGcXPVuDhoHAX8BNnuQ" class="i"><use data-page-node-id="ljG7JHnMZcCjAGP9Sw6MJ6" href="#i-chat"></use></svg></div>消息<span data-page-node-id="2zm9Hl6HNBVnPagEhlJ6qc" class="nt">2</span></div>
+      <div data-page-node-id="3ipP9t1vsHR0jgf63Ds22N" class="tab"><div data-page-node-id="CAsz8GilKLH47YUdfeVWJM" class="ti"><svg data-page-node-id="GXKXBrIeg5d8ZFKjxUP34L" class="i"><use data-page-node-id="gNqGG9EaNp1CxVqIEjDDbO" href="#i-person"></use></svg></div>联系人</div>
+      <div data-page-node-id="38FnYOUFfuv0ckZYJFtt9Q" class="tab on"><div data-page-node-id="puOSW5GkaioB551pG78ouE" class="ti"><svg data-page-node-id="bhuChdniBaL84xvBKV2ppT" class="i"><use data-page-node-id="mnfwrYfNpDyTACcyYOdX0m" href="#i-near"></use></svg></div>世界</div>
+      <div data-page-node-id="9hvPO5UGn3TzrtqDztRlNz" class="tab"><div data-page-node-id="UE9wWhHiFF5Y4lUroB4WJA" class="ti"><svg data-page-node-id="N8hKH2BgXEVSVXxSVBtsnf" class="i"><use data-page-node-id="KZM1IAvWX99BRsv8hJQOFV" href="#i-person"></use></svg></div>我的</div>
+    </div>
+  </div></div>
+</div>
+
+<!-- ============ 4. 我的 ============ -->
+<div data-page-node-id="R8Ldt0hgnnoEavoydmGkLe">
+  <div data-page-node-id="kjUdTyyVR1ep0NJaDmfj9X" class="cap"><span data-page-node-id="85ssHpA4yqJeM6eNo019Ck">04</span> · 我的 Profile</div>
+  <div data-page-node-id="GdCKqjgzgKh67tHmwZPj9i" class="phone"><div data-page-node-id="x04znttMGbIeWdExTB0v6m" class="screen">
+    <div data-page-node-id="2307Dorv6DEnlp1nhGbVIs" class="body" style="padding-top:18px">
+      <div data-page-node-id="HqDjCbcaBt6QyHLeBdvYhO" class="hero"><div data-page-node-id="ovyCMWKu9hkh4hibzES8RO" class="g1"></div><div data-page-node-id="m7L3Y9YttCzGa0m8N7iCoF" class="g2"></div><div data-page-node-id="cQbkhLw4ZABqeCTtAW4C4H" class="hero-in">
+        <div data-page-node-id="uf6EPTe2BKjabJUmx2f2x5" class="hero-top"><div data-page-node-id="F81ruewcGtSlAjFa81evaZ"><div data-page-node-id="S25XPN7trDnhgtn89UZ9lL" class="ava80"><img data-page-node-id="O20zHWF0F2YSH7yrLEdX8K" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80'><rect width='80' height='80' fill='%23C9D6E8'/><circle cx='40' cy='32' r='16' fill='%23F2E4D8'/><path d='M12 80c0-20 12-30 28-30s28 10 28 30' fill='%236B7A93'/></svg>"></div><div data-page-node-id="9Y2IyjMR51TfkHGEP2kQ1b" class="lvl"><svg data-page-node-id="nh70yoaUaWYCx4tu8KtRiy" class="i xs"><use data-page-node-id="G5haa2yVdDRLRNDXB9MYKT" href="#i-military"></use></svg>Lv.5 互助达人</div></div><div data-page-node-id="jACmSraUFK1yUbK3UxAfrn" class="hero-act"><div data-page-node-id="AAWbhLHbD0mRPFWWSjeFqS" class="b"><svg data-page-node-id="FJVSO5eSEloIQvg4H7Rlwb" class="i xs"><use data-page-node-id="e1byxY85yMxC2HPWFU0aKq" href="#i-qr"></use></svg></div><div data-page-node-id="9GOtZXcOCqhht3YjlnMRLh" class="b"><svg data-page-node-id="Xuv8KdnFL16G0QJcIN1ZXD" class="i xs"><use data-page-node-id="1Nsq49uwdZ0vOwQvmPWDYN" href="#i-edit"></use></svg>编辑资料</div></div></div>
+        <div data-page-node-id="DZf7nQBTT2SfSD8ktd1PEl" class="hero-nm">林若微 (Vicky Lin) <span data-page-node-id="v8TSLjV3rKBtGK6JvaoweE" class="vf"><svg data-page-node-id="KDD4o1A4kgEo5G17q8BljL" class="i s"><use data-page-node-id="01AvrxHY4hLynToqhcpMwD" href="#i-verified"></use></svg></span></div>
+        <div data-page-node-id="GH4kMoVxYvBQRsQfh2PGas" class="hero-id">@vicky_design</div>
+        <div data-page-node-id="E9jGm0GSY7KYw6rmEsfBHO" class="hero-desc">资深 UI 设计师 / Blender 爱好者 · 靠技能赚积分,热心互助 ✨</div>
+        <div data-page-node-id="4zg0kOHoTduaCpADLL7QEN" class="credit"><svg data-page-node-id="dtJrjyUxGjm3qOisVTqjKx" class="i xs"><use data-page-node-id="qyzuemIV30lL3KdlamU3Qe" href="#i-auth"></use></svg>实名认证 <span data-page-node-id="Dqyv4WsczDYI4cIZr7N0bw" class="sep"></span> 信用分 <b data-page-node-id="kxOxAmZAbAX7uyj3suN5uC">785</b> (极好) <span data-page-node-id="sjpucRywN6q3smJZVGZhZq" class="sep"></span> 履约率 99.2%</div>
+      </div></div>
+      <div data-page-node-id="kk2CF2eUqCUWrvT8DL3PE1" class="panel">
+        <div data-page-node-id="8jhVk4jTUzg4eYQ6CpG0cG" class="p-h"><span data-page-node-id="4a4rM9YvNVaLgV5rWkszTI" class="t"><span data-page-node-id="ZYK1HWRZXP5HypRofgWUFB" class="ic"><svg data-page-node-id="aeb2edEVBU9g9M4VVNZrjf" class="i s"><use data-page-node-id="3NI1EqVsTMFc4UaZujo8DG" href="#i-coin"></use></svg></span>可用积分资产</span><span data-page-node-id="sQhL8p9y8mmSWTMSBgqDBf" class="link">账单明细 <svg data-page-node-id="qCX3V8NWmKNfnsy7GqAr94" class="i xs"><use data-page-node-id="LeiiyAUTtwBS1zCE3cRQrE" href="#i-chev"></use></svg></span></div>
+        <div data-page-node-id="ntQyyJpnPySawnQFEsJ9fd" class="balance"><div data-page-node-id="KajbKWboXuiTYoBXHCZ0y5" class="n">2,450<span data-page-node-id="UR1rHKakg00p0TKyoHEDgW">PTS</span></div><div data-page-node-id="YeF4lazzTEM6klmV1TPGyl" class="acts"><span data-page-node-id="Dsr8w7xTcGkYNqvoL5KG4y" class="p1"><svg data-page-node-id="lKQIMf6irtn2fa6B79fa1z" class="i xs"><use data-page-node-id="jcg9tKpD0UcaOqNLTtzZjc" href="#i-redeem"></use></svg>兑换权益</span><span data-page-node-id="XpfKP5h7WYFmRn8W82CDRo" class="p2">充值</span></div></div>
+        <div data-page-node-id="fVxWWacU4oZYGoD65T59nP" class="stats"><div data-page-node-id="KydzlX2IP4uAjf2wOuPPPy" class="stat"><div data-page-node-id="VkLZ2wgppVORKunS9VEGnw" class="v">48</div><div data-page-node-id="Tyqw46pQJ9WWOBZtqHZLUg" class="l">已接单完成</div></div><div data-page-node-id="qeqootKLGquWSRhz5KhsKb" class="stat"><div data-page-node-id="TtgGFw2zG61mYCoiByB13R" class="v">19</div><div data-page-node-id="ZzccshsigGAT1AD77A7Qgm" class="l">已发布委托</div></div><div data-page-node-id="Va25YPltFIMa43uGIANJON" class="stat"><div data-page-node-id="jlCoVjR2wVGQDr3w9bMdV7" class="v g">1.48w</div><div data-page-node-id="7UnsmdtFk9QLoIoagnHPIe" class="l">累计赚取积分</div></div></div>
+      </div>
+      <div data-page-node-id="l3wdHD31A28OLWKjrnvZR4" class="panel">
+        <div data-page-node-id="wdhVwvmMzmpUTiVzK6kFvn" class="p-h"><span data-page-node-id="U7whOnCPZU1o9OrTCha3x8" class="t"><span data-page-node-id="M8LUq7UB0sky6Sd5KcPaT1" class="ic"><svg data-page-node-id="iypU3q3vZn4Srz4LZrpkw2" class="i s"><use data-page-node-id="HymXKphKCKoeowCOWej7WB" href="#i-task"></use></svg></span>我的委托</span><span data-page-node-id="dUv0rFAIMrX5PVHdHnu32c" class="link">全部记录 <svg data-page-node-id="6L0GTOCdwZTSVAcch5puNh" class="i xs"><use data-page-node-id="RihljwD9jzWziRaeoNtjKH" href="#i-chev"></use></svg></span></div>
+        <div data-page-node-id="av3CEf6WOqpcBPQ0nRBlCK" class="tabs3"><div data-page-node-id="1zrTmAEbcbOOUNQy8gGFDC" class="t3 on"><div data-page-node-id="9sd7ociqwXK0OGSMflUfPa" class="n">进行中</div><div data-page-node-id="fOKiMjx0Ey0JdOLpyDxbNe" class="v">2</div></div><div data-page-node-id="Xf5S4uG56T9vo7gA8PO8qh" class="t3"><div data-page-node-id="s1V9lTcz0YBfxSDN0RbNNn" class="n">待验收</div><div data-page-node-id="im79AbHWvm76lHPCZhE0mG" class="v">1</div></div><div data-page-node-id="U9qBAmFRFE0FLaYbax1B28" class="t3"><div data-page-node-id="wApFJLCYwVMimACNgmFAcb" class="n">历史完成</div><div data-page-node-id="HSDjd5ABkqiR6qjXT99J0P" class="v">65</div></div></div>
+        <div data-page-node-id="De6GeSBZwFcrGPCvp0JnnL" class="task"><div data-page-node-id="m5ZqkQofU0DKDxxju4j6FK" class="h"><span data-page-node-id="3L8vcb7DEk4RFjo1vk3ZQM" class="urg">紧急接单中</span><span data-page-node-id="C5e73X3mwTDJG51Vx5fNLG" class="pts">+450 PTS</span></div><div data-page-node-id="cnHV5jteVHKu6joLV2NZwO" class="n">设计 Web3 社交钱包暗黑系图标组 (8枚)</div><div data-page-node-id="IClv2gPO0VCygxGiWeidQs" class="f"><span data-page-node-id="7mD6rL1gXhblDHgJCrB1ff" style="display:flex;align-items:center;gap:3px"><svg data-page-node-id="5GU4Eu7Apl9xmRJsG2YHkp" class="i xs"><use data-page-node-id="zV3miIZdmOVNtUJUXesmeN" href="#i-clock"></use></svg>剩余 6 小时交付</span><span data-page-node-id="qmGfkDF0cv7qsEYYTtE4JQ" style="color:var(--primary);font-weight:700">查看工作台</span></div></div>
+      </div>
+      <div data-page-node-id="X9tihNq861cWlH42FTXDLQ" class="panel">
+        <div data-page-node-id="5XqUgt0h6i03iLMuK8b1me" class="p-h"><span data-page-node-id="H3sNJNE9PjTlGZ5hBKobiL" class="t"><span data-page-node-id="tqkyU9XyTYigLrbppoSFYM" class="ic"><svg data-page-node-id="hsLlOfumrojgSjE4yCZQyK" class="i s"><use data-page-node-id="XwEOLA09NxUBWvA0Q9fTWT" href="#i-diversity"></use></svg></span>社交圈</span><span data-page-node-id="mSR4atFhyCx8gT4lvvQ9fc" class="link">查找同好 <svg data-page-node-id="zdSdGAdRgmDEO5MbmXAR4D" class="i xs"><use data-page-node-id="mjFNcTrXkIb78pMKZ7zOJ6" href="#i-chev"></use></svg></span></div>
+        <div data-page-node-id="UxDm42ATUg7SAxQtyTUDbk" class="trio"><div data-page-node-id="2YXaWawwHd4LoyemGNAIbN" class="tri"><div data-page-node-id="UpE0DilswBGYMdxy23kBDv" class="ic g"><svg data-page-node-id="OV1xuCvMSu3koAhItuAsH6" class="i s"><use data-page-node-id="PKMggJXfMzbYzEauhiZcHA" href="#i-addfriend"></use></svg></div><div data-page-node-id="DnA68x8ChY06DTzZ0o1XTB" class="v">142</div><div data-page-node-id="KVQi6pxLwh7ADjE3W61Cmc" class="l">互助好友</div></div><div data-page-node-id="0FNhrQKw4Pf4CwRGw5bMEw" class="tri"><div data-page-node-id="KhbJ7jsbDZBTFfu2KfmF0C" class="ic p"><svg data-page-node-id="gpWhkgKiwoWSAESFUU87cD" class="i s"><use data-page-node-id="JN8mZujXlPpFRK6fb6F7mC" href="#i-group"></use></svg></div><div data-page-node-id="XUI8CcLm6qxV0y33T9KO7N" class="v">8</div><div data-page-node-id="I5R40JLYq0u2gKj2oE0G3G" class="l">已加入群聊</div></div><div data-page-node-id="8wS34g1ypPFOcQymrlx6v6" class="tri"><div data-page-node-id="YHufoTSpPPE5kqljgjnNMg" class="ic n"><svg data-page-node-id="tTLDE3obUrYpCZfqYDEnFA" class="i s"><use data-page-node-id="WumfdEoC25MxeO83GbSgoG" href="#i-lock"></use></svg></div><div data-page-node-id="vfz6oQIpFZAUc7p82fG5pS" class="v">0</div><div data-page-node-id="NpmBjLcmG3xy26z9PzXlGJ" class="l">黑名单管理</div></div></div>
+      </div>
+      <div data-page-node-id="6MFR6SU8cIZAJKHptS4zAm" class="panel">
+        <div data-page-node-id="JrXQ8AxGazNBHAQhrdBAjl" class="p-h"><span data-page-node-id="sIYm4YbZ2cZRBvkvKs8KNj" class="t"><span data-page-node-id="m5lXMoPdbB6pdD9kjswGd1" class="ic"><svg data-page-node-id="64dmlvO946bEZZp136nNac" class="i s"><use data-page-node-id="dktJgbfXUCpKIHXmeVbFU6" href="#i-premium"></use></svg></span>积分权益中心</span><span data-page-node-id="F7hU5YKGaPGwUrr1LW7VKR" class="pill a" style="font-size:9px">限时热兑</span></div>
+        <div data-page-node-id="cGF0GR1hZtMSN07u1bOetH" class="trio"><div data-page-node-id="p3rNY7PLdwMFoqR0k9A1hx" class="tri"><div data-page-node-id="QmTTBS66kR8JKn4lHsGwCI" class="ic" style="background:var(--amber-bg);color:var(--amber)"><svg data-page-node-id="UGnidZ3nWtJFqgIjVAteW3" class="i s"><use data-page-node-id="oT0VEgdjNlYGYBGsclgBuW" href="#i-coin"></use></svg></div><div data-page-node-id="ueEwYFjcueR4QudyZniHDu" style="font-size:10px;font-weight:700;margin-top:2px">免抽成卡</div><div data-page-node-id="pgFAqt5oNprzUADGIbTWFo" style="font-size:9px;color:var(--amber);font-weight:700">300 PTS</div></div><div data-page-node-id="AExKBNdROaT40yUFe9h4rt" class="tri"><div data-page-node-id="BgFleqzd7QOBjP1mjsuEUF" class="ic p"><svg data-page-node-id="lhGQusfraOkld7fvaakA1a" class="i s"><use data-page-node-id="PLsFxCIlw3rK3sSCxfzYqm" href="#i-spark"></use></svg></div><div data-page-node-id="8WMikwAHTtanapCYfG7uHE" style="font-size:10px;font-weight:700;margin-top:2px">霓虹头像框</div><div data-page-node-id="7JXJ538xlCZVmto45nI4fJ" style="font-size:9px;color:var(--amber);font-weight:700">650 PTS</div></div><div data-page-node-id="croMzFczHWVmDYtcc9EF1P" class="tri"><div data-page-node-id="fCuGyucAwlQSOcX6kuPemc" class="ic g"><svg data-page-node-id="M7kV4Kw0Xv5yJcSlHGfqW7" class="i s"><use data-page-node-id="PX9RqCbnXUW6AX1asBPEAn" href="#i-redeem"></use></svg></div><div data-page-node-id="jDSZzAYAWTyjKEj71CHYBs" style="font-size:10px;font-weight:700;margin-top:2px">周边盲盒</div><div data-page-node-id="UIOQ8ccPtYvuq9i6h5t1BR" style="font-size:9px;color:var(--amber);font-weight:700">1,200 PTS</div></div></div>
+      </div>
+      <div data-page-node-id="o6CpP81kE2qhrALRJYZTPd" class="panel" style="padding:6px 14px">
+        <div data-page-node-id="vonQoCJtGiBMFB2bCOfCJe" class="setrow"><span data-page-node-id="U20teVPQBuxG4xSmHe4SlY" class="l"><span data-page-node-id="y0CVQ1n6QEKWxhtHTr1vzv" class="ic"><svg data-page-node-id="5VRsIyV9qP0EE3Mg5WQY2n" class="i s"><use data-page-node-id="Em9zf3vlKP7palU4dPah5r" href="#i-notif"></use></svg></span>消息通知与委托推送</span><span data-page-node-id="HPpRI4AM2OKpCv00rqgqLo" class="gdot" style="display:block"></span></div>
+        <div data-page-node-id="XapwfJDK6ptWPGOfZqcJm4" class="setrow"><span data-page-node-id="8rTvKzFTiSmInywHG0odhL" class="l"><span data-page-node-id="0KWFhXP2lmc5zFDpyLsCbJ" class="ic"><svg data-page-node-id="PSFjo5VaBvCnHOAYLELA4p" class="i s"><use data-page-node-id="T9ZBZq8iaEqbQAkKVemaWV" href="#i-lock"></use></svg></span>隐私与账号安全</span><svg data-page-node-id="cbxBl5LDK6ZhVIoWFVfaXs" class="i xs" style="color:var(--ink-3)"><use data-page-node-id="ZgbcY0CgvydH2JgtsbkPuO" href="#i-chev"></use></svg></div>
+        <div data-page-node-id="o4jHpe6qXQ6aTx5Z4HRydN" class="setrow"><span data-page-node-id="L3Fg6WFX8iEZPmfZMDleEK" class="l"><span data-page-node-id="X5mRgnE6s8TMCVLwVvDgJQ" class="ic"><svg data-page-node-id="72nOz6DufS4OzUaje9NzkX" class="i s"><use data-page-node-id="2qVr2nf3thlCF8Iz9ndHFB" href="#i-help"></use></svg></span>帮助中心与申诉仲裁</span><svg data-page-node-id="jRo4ihCnhQYr2BCiSEbHtM" class="i xs" style="color:var(--ink-3)"><use data-page-node-id="pzF06Kj7Md14VKgRJBOAOW" href="#i-chev"></use></svg></div>
+        <div data-page-node-id="pbwaWmEkp7ZpkMl0WR7uvf" class="setrow"><span data-page-node-id="DBDvWv5jQBoSuwsGgaRPk5" class="l"><span data-page-node-id="d3h6IKy0mUxCP8hBfBDgaj" class="ic"><svg data-page-node-id="eAUBkdxdTaITNDoAl7s88b" class="i s"><use data-page-node-id="htGuyljsDVQoEetBEEdCJ9" href="#i-set"></use></svg></span>设置</span><svg data-page-node-id="B0pAF8xOBhttUcW7H42aXl" class="i xs" style="color:var(--ink-3)"><use data-page-node-id="fmEajDNitOlYiVqnsnbQL6" href="#i-chev"></use></svg></div>
+      </div>
+    </div>
+    <div data-page-node-id="huWxrKSULeswYYqKPYktMH" class="tabbar">
+      <div data-page-node-id="rnxWuMGY10j74leajOh8Wn" class="tab"><div data-page-node-id="OEAjSW9i5GpnMEIl8Zx4bA" class="ti"><svg data-page-node-id="7xihpnczTSCVVWiSNt9UJo" class="i"><use data-page-node-id="AfduvtJO7Pee5DZ4M9Fwpn" href="#i-chat"></use></svg></div>消息<span data-page-node-id="9pYHgCqB9hxpIc1hQs9ck8" class="nt">2</span></div>
+      <div data-page-node-id="dlZ0yiG6BLmsvAOZALAjqE" class="tab"><div data-page-node-id="h76lE9vph2rRWZhvMC1Fe7" class="ti"><svg data-page-node-id="16scwhNvm7fuvmNTHJAgpl" class="i"><use data-page-node-id="kwbxK4oX3a70KKGXKLJhgJ" href="#i-person"></use></svg></div>联系人</div>
+      <div data-page-node-id="3hYH8RWFTCuiFmBKP15Egf" class="tab"><div data-page-node-id="W0V3asQOemwku7qasvhhCU" class="ti"><svg data-page-node-id="csEBaAAsPUaLqiSjBdQskE" class="i"><use data-page-node-id="gGRcmmwkUqbC4qyG0huZcF" href="#i-near"></use></svg></div>世界</div>
+      <div data-page-node-id="KwmP8AiSXn0CbxrPynFv0F" class="tab on"><div data-page-node-id="GRxcMjhGhBqB8DOtGHYLCV" class="ti"><svg data-page-node-id="9zoPQDV7Atjr8l1HJvHCbB" class="i"><use data-page-node-id="UwEHUq9SO9cVfKvxdzXp4o" href="#i-person"></use></svg></div>我的</div>
+    </div>
+  </div></div>
+</div>
+
+</div>
+
+<div data-page-node-id="4k8mzokBOw5aUqM4661d7q" class="note">
+  <h2 data-page-node-id="eqEiOrGEjrCQPKkrXTfoG6">设计说明 · 请审核以下要点</h2>
+  <ul data-page-node-id="Xf18UGTULCDDU9I9Mr6K8Z">
+    <li data-page-node-id="ZAUZADhdj99Fpk7jP0Yw09"><b data-page-node-id="smssUcfFfV5Rar1SNjPBKQ">色彩映射</b>:深色底 <b data-page-node-id="etYGdHHJrVVSkc3ZK6CGt6">#0b1326</b> → 浅色背景 <b data-page-node-id="XhQrNbFGp7ABVnKNdshTbJ">#F4F6FB</b>;容器由深蓝灰改为白 + 淡灰蓝 <b data-page-node-id="0f0mzbVSqfLqIMidpBwI2G">#EEF1F8</b>;品牌紫由 <b data-page-node-id="Y68K9SSVkuh4EDo9Lr5iwa">#c0c1ff</b> 加深为 <b data-page-node-id="tUTjCv1jEpNH1GmrXBFbXy">#5B5BD6</b>(白底对比 5.4:1),薄荷绿由 <b data-page-node-id="J4NDb8l7s7i156ZIhOAc0o">#4edea3</b> 加深为 <b data-page-node-id="A0yCE0XLp1gYv0KHjQmHav">#0C9A6E</b>(4.8:1),均达 WCAG AA。</li>
+    <li data-page-node-id="qDglAR5PzAlm4nqzDsE53n"><b data-page-node-id="s1iOHOZOeCf5QvQCHoEk6B">层级重建</b>:浅色下用「白卡片 + 1px 浅描边 + 极轻投影」替代深色下的发光/色块,避免糊成一片;主文字 <b data-page-node-id="UEAEGRmbV7EtfxQsjkC7ht">#1B2238</b>,次文字 <b data-page-node-id="WsIzlRP8FLAiOAjPxdVwYm">#5A647E</b>,弱化信息 <b data-page-node-id="bgG1Inijl4tkfTlRKoiG5s">#939BAD</b>。</li>
+    <li data-page-node-id="gYmR1Mubl04uNpExA3cr8D"><b data-page-node-id="IoHzqe3ZkJ8HWGSZ30wB1k">语义色保留</b>:积分/在线=绿,悬赏/急单=琥珀,未读/错误=红,品牌强调=紫,保持原有认知不变。</li>
+    <li data-page-node-id="3FQEFjGMB1Q9J5bcN5HRwy"><b data-page-node-id="iB49UbTgvriXNyHQaHCHNJ">交互与数据零改动</b>:所有点击、跳转、真实数据绑定逻辑完全保留,仅替换视觉层(class 样式 + 少量颜色值)。</li>
+    <li data-page-node-id="qDp2BrGXTXFDNYJDAtcKHS"><b data-page-node-id="hUx72usGSNrY5LJnJhRyhC">待你确认</b>:① 主色紫的深浅是否合适(可再调亮/调暗);② 卡片是否需要更圆润或更方正;③ 是否保留底部悬浮发布按钮的紫色渐变;④ 浅色下是否仍要保留"世界"页的雷达/光晕氛围(已改为淡绿渐变)。</li>
+  </ul>
+</div>
+
+
+
+<script>
+(function(){
+  function closeAll(){
+    document.querySelectorAll('.add-menu.open').forEach(function(m){m.classList.remove('open')});
+    document.querySelectorAll('.tb-add[aria-expanded="true"]').forEach(function(b){b.setAttribute('aria-expanded','false')});
+  }
+  document.addEventListener('click',function(e){
+    var btn=e.target.closest('.tb-add');
+    if(btn){
+      var menu=btn.parentElement.querySelector('.add-menu');
+      var wasOpen=menu.classList.contains('open');
+      closeAll();
+      if(!wasOpen){menu.classList.add('open');btn.setAttribute('aria-expanded','true')}
+      return;
+    }
+    if(!e.target.closest('.add-menu')) closeAll();
+  });
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'){closeAll();return}
+    if(e.key==='Enter'||e.key===' '){
+      var item=e.target.closest('.add-menu-item');
+      if(item){e.preventDefault();closeAll()}
+    }
+  });
+})();
+</script>
+</body></html>

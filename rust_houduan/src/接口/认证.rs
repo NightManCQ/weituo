@@ -96,10 +96,15 @@ fn 签发访问令牌(
     用户编号: Uuid,
     密钥: &str,
     主题列表: Vec<String>,
+    有效期秒: Option<usize>,
 ) -> Result<String, 应用错误> {
+    // 有效期未配置时保持 None（无 exp 长期令牌）；配置后按当前时间推算 exp。
+    let 过期时间 = 有效期秒.map(|秒| {
+        (chrono::Utc::now() + chrono::Duration::seconds(秒 as i64)).timestamp() as usize
+    });
     let 令牌内容 = 令牌声明 {
         主体: 用户编号,
-        过期时间: None,
+        过期时间,
         访问控制: Some(消息访问控制 {
             发布权限: Vec::new(),
             订阅权限: 主题列表,
@@ -175,7 +180,12 @@ pub(super) async fn 刷新消息令牌(
         .ok_or_else(|| 应用错误::未授权("请先登录".into()))?;
     let 主题列表 = 查询用户消息主题(&状态.数据库, 用户编号).await?;
     Ok(Json(消息凭据响应 {
-        访问令牌: 签发访问令牌(用户编号, &状态.令牌密钥, 主题列表)?,
+        访问令牌: 签发访问令牌(
+            用户编号,
+            &状态.令牌密钥,
+            主题列表,
+            状态.访问令牌有效期秒,
+        )?,
         消息地址: 获取消息地址(),
     }))
 }
@@ -238,7 +248,12 @@ pub(super) async fn 注册用户(
         昵称: 记录.get("昵称"),
     };
     let 主题列表 = 查询用户消息主题(&状态.数据库, 用户.用户编号).await?;
-    let 令牌 = 签发访问令牌(用户.用户编号, &状态.令牌密钥, 主题列表)?;
+    let 令牌 = 签发访问令牌(
+        用户.用户编号,
+        &状态.令牌密钥,
+        主题列表,
+        状态.访问令牌有效期秒,
+    )?;
     Ok((
         StatusCode::CREATED,
         Json(认证响应 {
@@ -277,7 +292,12 @@ pub(super) async fn 登录用户(
         昵称: 记录.get("昵称"),
     };
     let 主题列表 = 查询用户消息主题(&状态.数据库, 用户.用户编号).await?;
-    let 令牌 = 签发访问令牌(用户.用户编号, &状态.令牌密钥, 主题列表)?;
+    let 令牌 = 签发访问令牌(
+        用户.用户编号,
+        &状态.令牌密钥,
+        主题列表,
+        状态.访问令牌有效期秒,
+    )?;
     Ok(Json(认证响应 {
         访问令牌: 令牌,
         令牌类型: "Bearer",
@@ -293,20 +313,65 @@ mod 访问令牌测试 {
     use jsonwebtoken::{DecodingKey, Validation, decode};
     use uuid::Uuid;
 
-    #[test]
-    fn 访问令牌不包含过期时间且可通过校验() {
-        let 用户编号 = Uuid::new_v4();
-        let 密钥 = "测试用的访问令牌签名密钥";
-        let 令牌 =
-            签发访问令牌(用户编号, 密钥, vec![format!("u/{用户编号}")]).expect("访问令牌应能签发");
+    fn 校验令牌(令牌: &str, 密钥: &str) -> 令牌声明 {
         let mut 校验规则 = Validation::default();
         校验规则.required_spec_claims.remove("exp");
+        decode::<令牌声明>(令牌, &DecodingKey::from_secret(密钥.as_bytes()), &校验规则)
+            .expect("访问令牌应能通过校验")
+            .claims
+    }
 
-        let 解码结果 =
-            decode::<令牌声明>(&令牌, &DecodingKey::from_secret(密钥.as_bytes()), &校验规则)
-                .expect("没有过期时间的访问令牌应能通过校验");
+    #[test]
+    fn 未配置有效期时令牌不含过期时间且可通过校验() {
+        let 用户编号 = Uuid::new_v4();
+        let 密钥 = "测试用的访问令牌签名密钥";
+        let 令牌 = 签发访问令牌(用户编号, 密钥, vec![format!("u/{用户编号}")], None)
+            .expect("访问令牌应能签发");
+        let 声明 = 校验令牌(&令牌, 密钥);
 
-        assert_eq!(解码结果.claims.主体, 用户编号);
-        assert_eq!(解码结果.claims.过期时间, None);
+        assert_eq!(声明.主体, 用户编号);
+        assert_eq!(声明.过期时间, None);
+    }
+
+    #[test]
+    fn 配置有效期后令牌带过期时间且仍可通过校验() {
+        let 用户编号 = Uuid::new_v4();
+        let 密钥 = "测试用的访问令牌签名密钥";
+        let 前瞻 = chrono::Utc::now() + chrono::Duration::seconds(3600);
+        let 令牌 = 签发访问令牌(用户编号, 密钥, vec![], Some(3600))
+            .expect("访问令牌应能签发");
+        let 声明 = 校验令牌(&令牌, 密钥);
+
+        assert_eq!(声明.主体, 用户编号);
+        let 过期时间 = 声明.过期时间.expect("配置有效期后应带 exp");
+        assert!(过期时间 >= 前瞻.timestamp() as usize - 2);
+        assert!(过期时间 <= 前瞻.timestamp() as usize + 2);
+    }
+
+    #[test]
+    fn 已过期令牌应被拒绝() {
+        let 密钥 = "测试用的访问令牌签名密钥";
+        // 有效期设为刚过期的绝对时间点，绕过 Validation 默认的 60 秒时钟宽限。
+        let 已过期时间 = (chrono::Utc::now() - chrono::Duration::seconds(1)).timestamp() as usize;
+        let 令牌声明 = 令牌声明 {
+            主体: Uuid::new_v4(),
+            过期时间: Some(已过期时间),
+            访问控制: None,
+        };
+        let 令牌 = jsonwebtoken::encode(
+            &jsonwebtoken::Header::default(),
+            &令牌声明,
+            &jsonwebtoken::EncodingKey::from_secret(密钥.as_bytes()),
+        )
+        .expect("测试令牌应能签发");
+        let mut 校验规则 = Validation::default();
+        校验规则.required_spec_claims.remove("exp");
+        校验规则.leeway = 0;
+        assert!(decode::<令牌声明>(
+            &令牌,
+            &DecodingKey::from_secret(密钥.as_bytes()),
+            &校验规则
+        )
+        .is_err());
     }
 }

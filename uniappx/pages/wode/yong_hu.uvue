@@ -52,22 +52,22 @@
 	// 统计列表改为下方由真实积分账户派生的 computed（可用 / 托管中 / 总积分）
 
 	const 社交列表 = ref<社交项[]>([
-		{ 键: 'a', 图标: '/static/yong_hu/icons/person_check.svg', 底色: 'rgba(78, 222, 163, 0.15)', 数: '142', 标签: '互助好友', 灰: false },
-		{ 键: 'b', 图标: '/static/yong_hu/icons/groups.svg', 底色: 'rgba(192, 193, 255, 0.15)', 数: '8', 标签: '已加入群聊', 灰: false },
-		{ 键: 'c', 图标: '/static/yong_hu/icons/block.svg', 底色: '#222a3d', 数: '0', 标签: '黑名单管理', 灰: true },
+		{ 键: 'a', 图标: '/static/qs_icons/yong_hu/person_check.svg', 底色: 'rgba(78, 222, 163, 0.15)', 数: '142', 标签: '互助好友', 灰: false },
+		{ 键: 'b', 图标: '/static/qs_icons/yong_hu/groups.svg', 底色: 'rgba(192, 193, 255, 0.15)', 数: '8', 标签: '已加入群聊', 灰: false },
+		{ 键: 'c', 图标: '/static/qs_icons/yong_hu/block.svg', 底色: '#222a3d', 数: '0', 标签: '黑名单管理', 灰: true },
 	])
 
 	const 权益列表 = ref<权益项[]>([
-		{ 键: 'a', 图标: '/static/yong_hu/icons/percent.svg', 底色: 'rgba(255, 185, 95, 0.15)', 名称: '免抽成卡', 价格: '300 PTS' },
-		{ 键: 'b', 图标: '/static/yong_hu/icons/auto_awesome.svg', 底色: 'rgba(192, 193, 255, 0.15)', 名称: '霓虹头像框', 价格: '650 PTS' },
-		{ 键: 'c', 图标: '/static/yong_hu/icons/package_2.svg', 底色: 'rgba(78, 222, 163, 0.15)', 名称: '周边盲盒', 价格: '1,200 PTS' },
+		{ 键: 'a', 图标: '/static/qs_icons/yong_hu/percent.svg', 底色: 'rgba(255, 185, 95, 0.15)', 名称: '免抽成卡', 价格: '300 PTS' },
+		{ 键: 'b', 图标: '/static/qs_icons/yong_hu/auto_awesome.svg', 底色: 'rgba(192, 193, 255, 0.15)', 名称: '霓虹头像框', 价格: '650 PTS' },
+		{ 键: 'c', 图标: '/static/qs_icons/yong_hu/package_2.svg', 底色: 'rgba(78, 222, 163, 0.15)', 名称: '周边盲盒', 价格: '1,200 PTS' },
 	])
 
 	const 设置列表 = ref<设置项[]>([
-		{ 键: 'a', 图标: '/static/yong_hu/icons/notifications_active.svg', 名称: '消息通知与委托推送', 绿点: true },
-		{ 键: 'b', 图标: '/static/yong_hu/icons/lock.svg', 名称: '隐私与账号安全', 绿点: false },
-		{ 键: 'c', 图标: '/static/yong_hu/icons/help_center.svg', 名称: '帮助中心与申诉仲裁', 绿点: false },
-		{ 键: 'd', 图标: '/static/yong_hu/icons/settings.svg', 名称: '设置', 绿点: false },
+		{ 键: 'a', 图标: '/static/qs_icons/yong_hu/notifications_active.svg', 名称: '消息通知与委托推送', 绿点: true },
+		{ 键: 'b', 图标: '/static/qs_icons/yong_hu/lock.svg', 名称: '隐私与账号安全', 绿点: false },
+		{ 键: 'c', 图标: '/static/qs_icons/yong_hu/help_center.svg', 名称: '帮助中心与申诉仲裁', 绿点: false },
+		{ 键: 'd', 图标: '/static/qs_icons/yong_hu/settings.svg', 名称: '设置', 绿点: false },
 	])
 
 	// 千分位显示：时间.ts 里已说明 toLocaleString 在安卓运行时不可靠，这里手工拼。
@@ -259,16 +259,16 @@
 									<image class="yh_tou_72" src="/static/hui_hua/profile.jpg" mode="aspectFill"></image>
 								</view>
 								<view class="yh_deng_ji">
-									<image class="yh_tu_12" src="/static/yong_hu/icons/military_tech.svg" mode="aspectFit"></image>
+									<image class="yh_tu_12" src="/static/qs_icons/yong_hu/military_tech.svg" mode="aspectFit"></image>
 									<text class="yh_deng_ji_zi">Lv.5 互助达人</text>
 								</view>
 							</view>
 							<view class="yh_kuai_jie">
 								<view class="yh_er_wei_ma" @click="提示('分享名片二维码')">
-									<image class="yh_tu_20" src="/static/yong_hu/icons/qr_code_2.svg" mode="aspectFit"></image>
+									<image class="yh_tu_20" src="/static/qs_icons/yong_hu/qr_code_2.svg" mode="aspectFit"></image>
 								</view>
 								<view class="yh_bian_ji" @click="提示('编辑资料')">
-									<image class="yh_tu_16" src="/static/yong_hu/icons/edit.svg" mode="aspectFit"></image>
+									<image class="yh_tu_16" src="/static/qs_icons/yong_hu/edit.svg" mode="aspectFit"></image>
 									<text class="yh_bian_ji_zi">编辑资料</text>
 								</view>
 							</view>
@@ -277,7 +277,7 @@
 						<view class="yh_shen_fen">
 							<view class="yh_ming_hang">
 								<text class="yh_ming">{{ 用户资料.昵称 }}</text>
-								<image class="yh_ren_zheng_tu" src="/static/yong_hu/icons/verified.svg" mode="aspectFit"></image>
+								<image class="yh_ren_zheng_tu" src="/static/qs_icons/yong_hu/verified.svg" mode="aspectFit"></image>
 							</view>
 							<text class="yh_zhang_hao">{{ 用户资料.账号 }}</text>
 							<text class="yh_jian_jie">{{ 用户资料.编号 }}</text>
@@ -285,7 +285,7 @@
 
 						<view class="yh_xin_ren">
 							<view class="yh_xin_ren_zu">
-								<image class="yh_tu_16" src="/static/yong_hu/icons/verified_user.svg" mode="aspectFit"></image>
+								<image class="yh_tu_16" src="/static/qs_icons/yong_hu/verified_user.svg" mode="aspectFit"></image>
 								<text class="yh_xin_ren_zi">实名认证</text>
 							</view>
 							<view class="yh_ge_dian"></view>
@@ -295,7 +295,7 @@
 							</view>
 							<view class="yh_ge_dian"></view>
 							<view class="yh_xin_ren_zu">
-								<image class="yh_tu_16" src="/static/yong_hu/icons/check_circle.svg" mode="aspectFit"></image>
+								<image class="yh_tu_16" src="/static/qs_icons/yong_hu/check_circle.svg" mode="aspectFit"></image>
 								<text class="yh_xin_ren_zi">履约率 99.2%</text>
 							</view>
 						</view>
@@ -306,12 +306,12 @@
 				<view class="yh_ka">
 					<view class="yh_ka_tou yh_ka_tou_20">
 						<view class="yh_ka_tou_zuo">
-							<image class="yh_tu_20" src="/static/yong_hu/icons/monetization_on.svg" mode="aspectFit"></image>
+							<image class="yh_tu_20" src="/static/qs_icons/yong_hu/monetization_on.svg" mode="aspectFit"></image>
 							<text class="yh_ka_tou_zi">可用积分资产</text>
 						</view>
 						<view class="yh_zhang_dan" @click="查看账单">
 							<text class="yh_zhang_dan_zi">账单明细</text>
-							<image class="yh_tu_16" src="/static/yong_hu/icons/chevron_right_primary.svg" mode="aspectFit"></image>
+							<image class="yh_tu_16" src="/static/qs_icons/yong_hu/chevron_right_primary.svg" mode="aspectFit"></image>
 						</view>
 					</view>
 
@@ -327,7 +327,7 @@
 						</view>
 						<view class="yh_yu_e_you">
 							<view class="yh_dui_huan" @click="提示('兑换权益')">
-								<image class="yh_tu_16" src="/static/yong_hu/icons/redeem.svg" mode="aspectFit"></image>
+								<image class="yh_tu_16" src="/static/qs_icons/yong_hu/redeem.svg" mode="aspectFit"></image>
 								<text class="yh_dui_huan_zi">兑换权益</text>
 							</view>
 							<view class="yh_chong_zhi" @click="提示('充值')">
@@ -365,7 +365,7 @@
 				<view class="yh_ka">
 					<view class="yh_ka_tou">
 						<view class="yh_ka_tou_zuo">
-							<image class="yh_tu_22" src="/static/yong_hu/icons/assignment.svg" mode="aspectFit"></image>
+							<image class="yh_tu_22" src="/static/qs_icons/yong_hu/assignment.svg" mode="aspectFit"></image>
 							<text class="yh_ka_biao_ti">我的委托</text>
 						</view>
 						<view class="yh_biao_qian_hui" @click="打开页面('/pages/woderenwu/woderenwu')">
@@ -397,12 +397,12 @@
 						<text class="yh_huo_dong_ming">设计 Web3 社交钱包暗黑系图标组 (8枚)</text>
 						<view class="yh_huo_dong_di">
 							<view class="yh_sheng_yu">
-								<image class="yh_tu_14" src="/static/yong_hu/icons/schedule.svg" mode="aspectFit"></image>
+								<image class="yh_tu_14" src="/static/qs_icons/yong_hu/schedule.svg" mode="aspectFit"></image>
 								<text class="yh_sheng_yu_zi">剩余 6 小时交付</text>
 							</view>
 							<view class="yh_gong_zuo_tai">
 								<text class="yh_gong_zuo_tai_zi">查看工作台</text>
-								<image class="yh_tu_14" src="/static/yong_hu/icons/chevron_right_primary.svg" mode="aspectFit"></image>
+								<image class="yh_tu_14" src="/static/qs_icons/yong_hu/chevron_right_primary.svg" mode="aspectFit"></image>
 							</view>
 						</view>
 					</view>
@@ -412,12 +412,12 @@
 				<view class="yh_ka">
 					<view class="yh_ka_tou">
 						<view class="yh_ka_tou_zuo">
-							<image class="yh_tu_22" src="/static/yong_hu/icons/diversity_3.svg" mode="aspectFit"></image>
+							<image class="yh_tu_22" src="/static/qs_icons/yong_hu/diversity_3.svg" mode="aspectFit"></image>
 							<text class="yh_ka_biao_ti">社交圈</text>
 						</view>
 						<view class="yh_lian_jie" @click="提示('查找同好')">
 							<text class="yh_lian_jie_zi">查找同好</text>
-							<image class="yh_tu_16" src="/static/yong_hu/icons/chevron_right_primary.svg" mode="aspectFit"></image>
+							<image class="yh_tu_16" src="/static/qs_icons/yong_hu/chevron_right_primary.svg" mode="aspectFit"></image>
 						</view>
 					</view>
 					<view class="yh_san_ge_hang">
@@ -435,7 +435,7 @@
 				<view class="yh_ka">
 					<view class="yh_ka_tou">
 						<view class="yh_ka_tou_zuo">
-							<image class="yh_tu_22" src="/static/yong_hu/icons/workspace_premium.svg" mode="aspectFit"></image>
+							<image class="yh_tu_22" src="/static/qs_icons/yong_hu/workspace_premium.svg" mode="aspectFit"></image>
 							<text class="yh_ka_biao_ti">积分权益中心</text>
 						</view>
 						<view class="yh_re_dui">
@@ -473,7 +473,7 @@
 						</view>
 						<view class="yh_she_zhi_you">
 							<view v-if="项.绿点" class="yh_lv_dian"></view>
-							<image class="yh_tu_20" src="/static/yong_hu/icons/chevron_right_variant.svg" mode="aspectFit"></image>
+							<image class="yh_tu_20" src="/static/qs_icons/yong_hu/chevron_right_variant.svg" mode="aspectFit"></image>
 						</view>
 					</view>
 				</view>
@@ -481,7 +481,7 @@
 				<!-- 7. 切换/退出账号 -->
 				<view class="yh_tui_chu_qu">
 					<view class="yh_tui_chu" @click="退出登录">
-						<image class="yh_tu_18" src="/static/yong_hu/icons/logout.svg" mode="aspectFit"></image>
+						<image class="yh_tu_18" src="/static/qs_icons/yong_hu/logout.svg" mode="aspectFit"></image>
 						<text class="yh_tui_chu_zi">切换或退出账号</text>
 					</view>
 				</view>
@@ -491,7 +491,7 @@
 				<view class="yh_ka yh_di_zhi_ka">
 					<view class="yh_ka_tou">
 						<view class="yh_ka_tou_zuo">
-							<image class="yh_tu_20" src="/static/yong_hu/icons/settings.svg" mode="aspectFit"></image>
+							<image class="yh_tu_20" src="/static/qs_icons/yong_hu/settings.svg" mode="aspectFit"></image>
 							<text class="yh_ka_tou_zi">API 服务地址</text>
 						</view>
 					</view>
@@ -503,7 +503,7 @@
 			</view>
 
 			<!-- 底部导航占位：58 底栏 + 16 余量 + windowBottom -->
-			<view class="yh_di_zhan_wei" :style="{ height: (74 + 窗口底高) + 'px' }"></view>
+			<view class="yh_di_zhan_wei" :style="{ height: (96 + 窗口底高) + 'px' }"></view>
 		</view>
 
 		<!-- 底栏由首页统一渲染，本页不自带 di_lan；下方占位为 58px 底栏留白 -->
@@ -537,7 +537,7 @@
 		width: 100%;
 		/* 页面级滚动：不锁死高度，让内容撑开页面；min-height 保证内容不足一屏时背景铺满 */
 		min-height: 800px; /* uni-app x 不支持百分比，固定值近似一屏，保证背景铺满 */
-		background-color: #0b1326;
+		background-color: #F4F6FB;
 	}
 	.yh_nei_rong {
 		display: flex;
@@ -555,11 +555,14 @@
 		padding: 16px;
 		margin-bottom: 16px;
 		border-radius: 12px;
-		background-color: #171f33;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+		background-color: #FFFFFF;
+		box-shadow: 0 4px 12px rgba(27, 34, 56, 0.08);
+		border-width: 1px;
+		border-style: solid;
+		border-color: #E4E8F1;
 	}
 	/* 与 di_lan 的 58px 固定底栏配套（58 + 16 余量） */
-	.yh_di_zhan_wei { height: 74px; }
+	.yh_di_zhan_wei { height: 96px; }
 
 	/* 顶栏右侧插槽样式已随顶栏一并移到 pages/shou_ye/shou_ye.uvue；
 	   .yh_tu_22 在下方列表图标里仍有使用，作为通用尺寸保留。 */
@@ -602,7 +605,7 @@
 		height: 80px;
 		padding: 4px;
 		border-radius: 40px;
-		background: linear-gradient(to top right, #c0c1ff, #4edea3);
+		background: linear-gradient(135deg, #5B5BD6, #0C9A6E);
 	}
 	.yh_tou_72 { width: 72px; height: 72px; border-radius: 36px; }
 	.yh_deng_ji {
@@ -616,11 +619,11 @@
 		width: 96px;
 		height: 18px;
 		border-radius: 9px;
-		background-color: #060e20;
+		background-color: #EEF1F8;
 	}
 	.yh_deng_ji_zi {
 		margin-left: 2px;
-		color: #4edea3;
+		color: #0C9A6E;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
@@ -641,7 +644,7 @@
 		height: 36px;
 		margin-right: 4px;
 		border-radius: 18px;
-		background-color: #222a3d;
+		background-color: #EEF1F8;
 	}
 	.yh_bian_ji {
 		display: flex;
@@ -651,11 +654,11 @@
 		padding-left: 12px;
 		padding-right: 12px;
 		border-radius: 14px;
-		background-color: #2d3449;
+		background-color: #EEF1F8;
 	}
 	.yh_bian_ji_zi {
 		margin-left: 4px;
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 600;
@@ -664,7 +667,7 @@
 	.yh_shen_fen { display: flex; flex-direction: column; margin-top: 16px; }
 	.yh_ming_hang { display: flex; flex-direction: row; align-items: center; }
 	.yh_ming {
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 22px;
 		line-height: 28px;
 		font-weight: 700;
@@ -674,7 +677,7 @@
 	.yh_ren_zheng_tu { width: 18px; height: 18px; margin-left: 8px; }
 	.yh_zhang_hao {
 		margin-top: 2px;
-		color: #c0c1ff;
+		color: #5B5BD6;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 600;
@@ -683,7 +686,7 @@
 	.yh_jian_jie {
 		margin-top: 6px;
 		width: 100%;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 14px;
 		line-height: 23px;
 		font-weight: 400;
@@ -699,12 +702,12 @@
 		padding-left: 10px;
 		padding-right: 10px;
 		border-radius: 8px;
-		background-color: #131b2e;
+		background-color: #F7F8FC;
 	}
 	.yh_xin_ren_zu { display: flex; flex-direction: row; align-items: center; }
 	.yh_xin_ren_zi {
 		margin-left: 4px;
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
@@ -712,7 +715,7 @@
 		white-space: nowrap;
 	}
 	.yh_xin_fen {
-		color: #ffb95f;
+		color: #B96A06;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
@@ -721,14 +724,14 @@
 	}
 	.yh_xin_fu {
 		margin-left: 4px;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 400;
 		letter-spacing: 0.5px;
 		white-space: nowrap;
 	}
-	.yh_ge_dian { width: 4px; height: 4px; border-radius: 2px; background-color: #464554; }
+	.yh_ge_dian { width: 4px; height: 4px; border-radius: 2px; background-color: #939BAD; }
 
 	/* ---------- 卡片通用头部 ---------- */
 	.yh_ka_tou {
@@ -742,7 +745,7 @@
 	.yh_ka_tou_zuo { display: flex; flex-direction: row; align-items: center; }
 	.yh_ka_tou_zi {
 		margin-left: 6px;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 600;
@@ -750,7 +753,7 @@
 	}
 	.yh_ka_biao_ti {
 		margin-left: 8px;
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 18px;
 		line-height: 24px;
 		font-weight: 600;
@@ -761,7 +764,7 @@
 	.yh_zhang_dan { display: flex; flex-direction: row; align-items: center; }
 	.yh_zhang_dan_zi {
 		margin-right: 2px;
-		color: #c0c1ff;
+		color: #5B5BD6;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 600;
@@ -777,7 +780,7 @@
 	}
 	.yh_yu_e_zuo { display: flex; flex-direction: row; align-items: flex-end; }
 	.yh_yu_e_shu {
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 30px;
 		line-height: 36px;
 		font-weight: 800;
@@ -785,7 +788,7 @@
 	}
 	.yh_yu_e_dan {
 		margin-left: 6px;
-		color: #ffb95f;
+		color: #B96A06;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 700;
@@ -801,11 +804,11 @@
 		padding-right: 12px;
 		margin-right: 8px;
 		border-radius: 14px;
-		background-color: #c0c1ff;
+		background-color: #5B5BD6;
 	}
 	.yh_dui_huan_zi {
 		margin-left: 4px;
-		color: #1000a9;
+		color: #FFFFFF;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 600;
@@ -819,10 +822,10 @@
 		padding-left: 12px;
 		padding-right: 12px;
 		border-radius: 14px;
-		background-color: #222a3d;
+		background-color: #EEF1F8;
 	}
 	.yh_chong_zhi_zi {
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 600;
@@ -838,7 +841,7 @@
 		padding-right: 2px;
 		padding-bottom: 10px;
 		border-radius: 8px;
-		background-color: #131b2e;
+		background-color: #F7F8FC;
 	}
 	.yh_tong_ji_xiang {
 		display: flex;
@@ -849,14 +852,14 @@
 	}
 	.yh_tong_ji_shu_hang { display: flex; flex-direction: row; align-items: flex-end; }
 	.yh_tong_ji_shu {
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 18px;
 		line-height: 24px;
 		font-weight: 700;
 		letter-spacing: -0.18px;
 	}
 	.yh_tong_ji_shu_lv {
-		color: #4edea3;
+		color: #0C9A6E;
 		font-size: 18px;
 		line-height: 24px;
 		font-weight: 700;
@@ -864,7 +867,7 @@
 	}
 	.yh_tong_ji_dan {
 		margin-left: 2px;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 400;
@@ -872,7 +875,7 @@
 	}
 	.yh_tong_ji_dan_lv {
 		margin-left: 2px;
-		color: #4edea3;
+		color: #0C9A6E;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 400;
@@ -880,7 +883,7 @@
 	}
 	.yh_tong_ji_zi {
 		margin-top: 2px;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
@@ -897,10 +900,10 @@
 		padding-left: 8px;
 		padding-right: 8px;
 		border-radius: 9px;
-		background-color: #222a3d;
+		background-color: #EEF1F8;
 	}
 	.yh_biao_qian_hui_zi {
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
@@ -921,18 +924,18 @@
 		flex: 1;
 		margin-right: 8px;
 		border-radius: 8px;
-		background-color: #222a3d;
+		background-color: #EEF1F8;
 	}
-	.yh_biao_qian_ji { background-color: #8083ff; }
+	.yh_biao_qian_ji { background-color: #5B5BD6; }
 	.yh_biao_qian_zi {
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
 		letter-spacing: 0.25px;
 	}
 	.yh_biao_qian_zi_ji {
-		color: #0d0096;
+		color: #FFFFFF;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
@@ -940,7 +943,7 @@
 	}
 	.yh_biao_qian_shu {
 		margin-top: 2px;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 18px;
 		line-height: 24px;
 		font-weight: 800;
@@ -948,7 +951,7 @@
 	}
 	.yh_biao_qian_shu_ji {
 		margin-top: 2px;
-		color: #0d0096;
+		color: #FFFFFF;
 		font-size: 18px;
 		line-height: 24px;
 		font-weight: 800;
@@ -960,7 +963,10 @@
 		margin-top: 12px;
 		padding: 12px;
 		border-radius: 8px;
-		background-color: #131b2e;
+		background-color: #F7F8FC;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #E4E8F1;
 	}
 	.yh_huo_dong_shou {
 		display: flex;
@@ -977,17 +983,17 @@
 		padding-left: 8px;
 		padding-right: 8px;
 		border-radius: 9px;
-		background-color: rgba(192, 193, 255, 0.15);
+		background-color: rgba(91, 91, 214, 0.08);
 	}
 	.yh_jin_ji_zi {
-		color: #c0c1ff;
+		color: #5B5BD6;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
 		letter-spacing: 0.5px;
 	}
 	.yh_jia_fen {
-		color: #ffb95f;
+		color: #B96A06;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
@@ -996,7 +1002,7 @@
 	.yh_huo_dong_ming {
 		margin-top: 8px;
 		width: 100%;
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 14px;
 		line-height: 20px;
 		font-weight: 600;
@@ -1015,7 +1021,7 @@
 	.yh_sheng_yu { display: flex; flex-direction: row; align-items: center; }
 	.yh_sheng_yu_zi {
 		margin-left: 4px;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 400;
@@ -1023,7 +1029,7 @@
 	}
 	.yh_gong_zuo_tai { display: flex; flex-direction: row; align-items: center; }
 	.yh_gong_zuo_tai_zi {
-		color: #c0c1ff;
+		color: #5B5BD6;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 600;
@@ -1033,7 +1039,7 @@
 	/* ---------- 4. 社交圈 ---------- */
 	.yh_lian_jie { display: flex; flex-direction: row; align-items: center; }
 	.yh_lian_jie_zi {
-		color: #c0c1ff;
+		color: #5B5BD6;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 600;
@@ -1054,7 +1060,10 @@
 		margin-right: 8px;
 		padding: 12px;
 		border-radius: 8px;
-		background-color: #131b2e;
+		background-color: #F7F8FC;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #E4E8F1;
 	}
 	.yh_she_jiao_yuan {
 		display: flex;
@@ -1066,7 +1075,7 @@
 	}
 	.yh_she_jiao_shu {
 		margin-top: 4px;
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 18px;
 		line-height: 24px;
 		font-weight: 700;
@@ -1074,7 +1083,7 @@
 	}
 	.yh_she_jiao_shu_hui {
 		margin-top: 4px;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 18px;
 		line-height: 24px;
 		font-weight: 700;
@@ -1082,7 +1091,7 @@
 	}
 	.yh_she_jiao_zi {
 		margin-top: 4px;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
@@ -1099,10 +1108,10 @@
 		padding-left: 8px;
 		padding-right: 8px;
 		border-radius: 9px;
-		background-color: rgba(255, 185, 95, 0.1);
+		background-color: rgba(185, 106, 6, 0.06);
 	}
 	.yh_re_dui_zi {
-		color: #ffb95f;
+		color: #B96A06;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
@@ -1117,7 +1126,10 @@
 		margin-right: 8px;
 		padding: 10px;
 		border-radius: 8px;
-		background-color: #131b2e;
+		background-color: #F7F8FC;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #E4E8F1;
 	}
 	.yh_quan_yi_tu_kuang {
 		display: flex;
@@ -1129,7 +1141,7 @@
 	}
 	.yh_quan_yi_ming {
 		margin-top: 8px;
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 600;
@@ -1138,7 +1150,7 @@
 	}
 	.yh_quan_yi_jia {
 		margin-top: 4px;
-		color: #ffb95f;
+		color: #B96A06;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
@@ -1153,10 +1165,10 @@
 		height: 22px;
 		margin-top: 8px;
 		border-radius: 4px;
-		background-color: #222a3d;
+		background-color: #EEF1F8;
 	}
 	.yh_quan_yi_an_zi {
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 10px;
 		line-height: 14px;
 		font-weight: 700;
@@ -1182,11 +1194,11 @@
 		width: 32px;
 		height: 32px;
 		border-radius: 16px;
-		background-color: #222a3d;
+		background-color: #EEF1F8;
 	}
 	.yh_she_zhi_zi {
 		margin-left: 12px;
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 14px;
 		line-height: 20px;
 		font-weight: 400;
@@ -1198,7 +1210,7 @@
 		height: 8px;
 		margin-right: 4px;
 		border-radius: 4px;
-		background-color: #4edea3;
+		background-color: #0C9A6E;
 	}
 
 	/* ---------- 7. 退出 ---------- */
@@ -1219,11 +1231,11 @@
 		padding-left: 24px;
 		padding-right: 24px;
 		border-radius: 19px;
-		background-color: #131b2e;
+		background-color: #F7F8FC;
 	}
 	.yh_tui_chu_zi {
 		margin-left: 6px;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 600;
@@ -1266,7 +1278,7 @@
 		margin-top: 16px;
 	}
 	.yh_deng_lu_biao_ti {
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 20px;
 		line-height: 28px;
 		font-weight: 700;
@@ -1275,7 +1287,7 @@
 	.yh_deng_lu_fu {
 		margin-top: 6px;
 		margin-bottom: 16px;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 12px;
 		line-height: 18px;
 		font-family: 'PJS400';
@@ -1286,13 +1298,13 @@
 		padding-right: 12px;
 		margin-bottom: 10px;
 		border-radius: 10px;
-		background-color: #131b2e;
-		color: #dae2fd;
+		background-color: #F7F8FC;
+		color: #1B2238;
 		font-size: 13px;
 		font-family: 'PJS400';
 	}
 	.yh_zhan_wei {
-		color: #908fa0;
+		color: #939BAD;
 		font-size: 13px;
 	}
 	.yh_deng_lu_an {
@@ -1302,11 +1314,11 @@
 		height: 42px;
 		margin-top: 6px;
 		border-radius: 21px;
-		background-color: #c0c1ff;
+		background-color: #5B5BD6;
 	}
 	.yh_deng_lu_an_jin { opacity: 0.5; }
 	.yh_deng_lu_an_zi {
-		color: #1000a9;
+		color: #FFFFFF;
 		font-size: 14px;
 		font-weight: 700;
 		font-family: 'SG700';
@@ -1319,7 +1331,7 @@
 		margin-top: 4px;
 	}
 	.yh_qie_huan_zi {
-		color: #c0c1ff;
+		color: #5B5BD6;
 		font-size: 12px;
 		font-family: 'SG600';
 	}
@@ -1332,10 +1344,10 @@
 		justify-content: center;
 		height: 36px;
 		border-radius: 18px;
-		background-color: #222a3d;
+		background-color: #EEF1F8;
 	}
 	.yh_bao_cun_zi {
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 12px;
 		font-weight: 700;
 		font-family: 'SG700';
@@ -1346,10 +1358,10 @@
 		margin-top: 10px;
 		padding: 8px 10px;
 		border-radius: 8px;
-		background-color: rgba(240, 45, 45, 0.16);
+		background-color: rgba(209, 59, 59, 0.10);
 	}
 	.yh_cuo_wu_zi {
-		color: #ff9a9a;
+		color: #D13B3B;
 		font-size: 11px;
 		line-height: 16px;
 		font-family: 'PJS400';
@@ -1361,7 +1373,7 @@
 		padding-left: 10px;
 		padding-right: 10px;
 		border-radius: 8px;
-		background-color: #131b2e;
+		background-color: #F7F8FC;
 	}
 	.yh_liu_shui_kong {
 		display: flex;
@@ -1370,7 +1382,7 @@
 		height: 44px;
 	}
 	.yh_liu_shui_kong_zi {
-		color: #908fa0;
+		color: #939BAD;
 		font-size: 12px;
 		font-family: 'PJS400';
 	}
@@ -1380,11 +1392,11 @@
 		align-items: center;
 		justify-content: space-between;
 		height: 48px;
-		border-bottom: 1px solid #222a3d;
+		border-bottom: 1px solid #EEF1F8;
 	}
 	.yh_liu_shui_zuo { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 	.yh_liu_shui_ming {
-		color: #dae2fd;
+		color: #1B2238;
 		font-size: 12px;
 		line-height: 17px;
 		font-family: 'PJS400';
@@ -1393,21 +1405,21 @@
 		overflow: hidden;
 	}
 	.yh_liu_shui_shi {
-		color: #908fa0;
+		color: #939BAD;
 		font-size: 10px;
 		line-height: 14px;
 		font-family: 'SG600';
 	}
 	.yh_liu_shui_jia {
 		margin-left: 8px;
-		color: #4edea3;
+		color: #0C9A6E;
 		font-size: 13px;
 		font-weight: 700;
 		font-family: 'SG700';
 	}
 	.yh_liu_shui_jian {
 		margin-left: 8px;
-		color: #c7c4d7;
+		color: #5A647E;
 		font-size: 13px;
 		font-weight: 700;
 		font-family: 'SG700';

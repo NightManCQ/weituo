@@ -19,7 +19,7 @@ use anyhow::{Context, Result};
 use axum::{
     Json, Router,
     body::Body,
-    extract::{OriginalUri, Path, Request, State},
+    extract::{ConnectInfo, OriginalUri, Path, Request, State},
     http::{HeaderMap, header},
     middleware,
     response::{IntoResponse, Response},
@@ -176,7 +176,10 @@ pub(crate) async fn 启动(状态: 应用状态, 配置: 运行配置) -> Result
             format!("监听地址 {监听地址} 失败；若端口已占用，请停止旧 API 进程或修改 API_BIND")
         })?;
     info!(%监听地址, "API 已启动");
-    axum::serve(监听器, 应用)
+    axum::serve(
+        监听器,
+        应用.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
         .await
         .context("API 服务异常退出")?;
     Ok(())
@@ -323,9 +326,31 @@ async fn 代理高德地图服务(
     Path(路径): Path<String>,
     请求头: HeaderMap,
     OriginalUri(请求地址): OriginalUri,
+    ConnectInfo(连接信息): ConnectInfo<std::net::SocketAddr>,
 ) -> Result<Response, 应用错误> {
     if !有效的高德服务路径(&路径) {
         return Err(应用错误::请求错误("高德地图服务路径无效".into()));
+    }
+    // 可选防护：配置了来源白名单时校验 Referer 主机；留空则保持历史行为不校验。
+    if !状态.高德代理来源白名单.is_empty() {
+        let 来源主机 = 请求头
+            .get(header::REFERER)
+            .and_then(|值| 值.to_str().ok())
+            .and_then(提取主机)
+            .ok_or_else(|| 应用错误::禁止访问("地图服务请求来源无效".into()))?;
+        if !状态
+            .高德代理来源白名单
+            .iter()
+            .any(|允许| 允许.eq_ignore_ascii_case(&来源主机))
+        {
+            return Err(应用错误::禁止访问("地图服务请求来源不被允许".into()));
+        }
+    }
+    // 可选防护：配置了上限时按 IP 做每分钟限流。
+    if let Some(上限) = 状态.高德代理每分钟上限 {
+        if !状态.代理限流器.允许(连接信息.ip(), 上限) {
+            return Err(应用错误::限流("地图服务请求过于频繁，请稍后再试".into()));
+        }
     }
     let 安全密钥 = 状态
         .高德安全密钥
@@ -379,6 +404,29 @@ async fn 代理高德地图服务(
         .map_err(|_| 应用错误::内部错误(anyhow::anyhow!("构造高德地图响应失败")))
 }
 
+/// 从 Referer 提取主机（不含端口）。只做字符串解析，不引入额外依赖。
+fn 提取主机(referer: &str) -> Option<String> {
+    // 合法 Referer 必须带协议；无协议的裸串不视为有效来源。
+    let 去掉协议 = referer.split_once("://")?.1;
+    let 主机与端口 = 去掉协议.split('/').next()?;
+    if 主机与端口.is_empty() {
+        return None;
+    }
+    // 去掉端口（含 IPv6 方括号场景的兼容处理）
+    let 主机 = if let Some((左, _)) = 主机与端口.rsplit_once(':') {
+        if 主机与端口.starts_with('[') {
+            左.trim_end_matches(']')
+        } else if 左.chars().all(|c| c.is_ascii_digit()) {
+            主机与端口
+        } else {
+            左
+        }
+    } else {
+        主机与端口
+    };
+    (!主机.is_empty()).then(|| 主机.to_owned())
+}
+
 fn 有效的高德服务路径(路径: &str) -> bool {
     let 格式有效 = !路径.is_empty()
         && 路径
@@ -395,7 +443,16 @@ fn 有效的高德服务路径(路径: &str) -> bool {
 
 #[cfg(test)]
 mod 高德代理路径测试 {
-    use super::有效的高德服务路径;
+    use super::{提取主机, 有效的高德服务路径};
+
+    #[test]
+    fn referer主机提取支持带端口与不带端口() {
+        assert_eq!(提取主机("http://localhost:5173/app"), Some("localhost".into()));
+        assert_eq!(提取主机("https://example.com/a/b"), Some("example.com".into()));
+        assert_eq!(提取主机("http://192.168.1.102:5173/"), Some("192.168.1.102".into()));
+        assert_eq!(提取主机(""), None);
+        assert_eq!(提取主机("not a url"), None);
+    }
 
     #[test]
     fn 代理只接受固定主机可处理的安全路径片段() {

@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::{
     collections::{HashMap, VecDeque},
+    net::IpAddr,
     sync::{Arc, Mutex},
+    time::Instant,
 };
 use thiserror::Error;
 use tokio::sync::oneshot;
@@ -20,11 +22,40 @@ use uuid::Uuid;
 pub(crate) struct 应用状态 {
     pub(crate) 数据库: PgPool,
     pub(crate) 令牌密钥: String,
+    /// None = 签发无 exp 的长期令牌（兼容现状）；Some = 新令牌带 exp。
+    pub(crate) 访问令牌有效期秒: Option<usize>,
     pub(crate) 消息代理: 消息发布器,
     pub(crate) 高德客户端: reqwest::Client,
     pub(crate) 高德安全密钥: Option<String>,
     /// 高德 Web 服务 Key，仅后端使用，不下发到前端
     pub(crate) 高德服务密钥: Option<String>,
+    /// 高德代理 Referer 主机白名单；空 = 不校验（保持历史行为）。
+    pub(crate) 高德代理来源白名单: Vec<String>,
+    /// 高德代理每 IP 每分钟上限；None = 不限流（保持历史行为）。
+    pub(crate) 高德代理每分钟上限: Option<usize>,
+    pub(crate) 代理限流器: 代理限流器,
+}
+
+/// 固定窗口限流器：按 IP 统计一分钟内的请求数。仅在高德代理启用，
+/// 不配置上限时不会被调用，故不引入额外开销。
+#[derive(Clone, Default)]
+pub(crate) struct 代理限流器 {
+    窗口: Arc<Mutex<HashMap<IpAddr, (usize, Instant)>>>,
+}
+
+impl 代理限流器 {
+    /// 返回 true 表示允许本次请求，false 表示超过上限。
+    pub(crate) fn 允许(&self, ip: IpAddr, 上限: usize) -> bool {
+        const 窗口时长: std::time::Duration = std::time::Duration::from_secs(60);
+        let 现在 = Instant::now();
+        let mut 表 = self.窗口.lock().unwrap_or_else(|e| e.into_inner());
+        let 条目 = 表.entry(ip).or_insert((0, 现在));
+        if 现在.duration_since(条目.1) >= 窗口时长 {
+            *条目 = (0, 现在);
+        }
+        条目.0 += 1;
+        条目.0 <= 上限
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -45,6 +76,8 @@ pub(crate) enum 应用错误 {
     #[error("{0}")]
     冲突(String),
     #[error("{0}")]
+    限流(String),
+    #[error("{0}")]
     服务不可用(String),
     #[error("服务内部错误")]
     内部错误(#[from] anyhow::Error),
@@ -60,6 +93,7 @@ impl IntoResponse for 应用错误 {
             Self::禁止访问(消息) => (StatusCode::FORBIDDEN, 消息),
             Self::未找到(消息) => (StatusCode::NOT_FOUND, 消息),
             Self::冲突(消息) => (StatusCode::CONFLICT, 消息),
+            Self::限流(消息) => (StatusCode::TOO_MANY_REQUESTS, 消息),
             Self::服务不可用(消息) => (StatusCode::SERVICE_UNAVAILABLE, 消息),
             Self::内部错误(错误) => {
                 error!(错误 = %错误, "request failed");
@@ -298,6 +332,8 @@ pub(crate) struct 消息发布器 {
     pub(crate) 客户端: AsyncClient,
     pub(crate) 待发送队列: 待发布队列,
     pub(crate) 发布锁: Arc<tokio::sync::Mutex<()>>,
+    /// 发布侧也需要清理确认表（超时/失败/断线时），故与事件循环共享同一引用。
+    pub(crate) 发布确认表: 发布确认表,
 }
 
 #[cfg(test)]

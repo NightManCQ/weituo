@@ -69,7 +69,7 @@ const 搜索词 = ref('')
 const 筛选 = ref('all')
 const 当前用户 = ref<用户 | null>(null)
 
-const 图标目录 = '/static/lianxiren/icons/'
+const 图标目录 = '/static/qs_icons/lianxiren/'
 
 // 后端没有头像、也没有「群组图标」字段：按名称做一次稳定散列，给每个联系人或群组
 // 分配固定的图标与底色，避免整屏都是同一个灰色方块（设计稿里每行图标各不相同）。
@@ -579,7 +579,7 @@ function 结束滑动() { 上次序.value = -1 }
 			<!-- 搜索栏 + 筛选标签 -->
 			<view class="lxr_ding_qu">
 				<view class="lxr_sou_suo">
-					<image class="lxr_sou_suo_tu" src="/static/lianxiren/icons/search.svg" mode="aspectFit"></image>
+					<image class="lxr_sou_suo_tu" src="/static/qs_icons/lianxiren/search.svg" mode="aspectFit"></image>
 					<input
 						class="lxr_sou_suo_kuang"
 						v-model="搜索词"
@@ -587,7 +587,7 @@ function 结束滑动() { 上次序.value = -1 }
 						placeholder-class="lxr_zhan_wei"
 					/>
 					<view v-if="搜索词.length > 0" class="lxr_qing_chu" @click="清除搜索">
-						<image class="lxr_qing_chu_tu" src="/static/lianxiren/icons/cancel.svg" mode="aspectFit"></image>
+						<image class="lxr_qing_chu_tu" src="/static/qs_icons/lianxiren/cancel.svg" mode="aspectFit"></image>
 					</view>
 				</view>
 				<scroll-view class="lxr_shai_tiao" direction="horizontal" :show-scrollbar="false">
@@ -621,7 +621,7 @@ function 结束滑动() { 上次序.value = -1 }
 				<view class="lxr_kuai_hang" @click="看申请">
 					<view class="lxr_kuai_zuo">
 						<view class="lxr_kuai_yuan lxr_kuai_yuan_zi">
-							<image class="lxr_kuai_yuan_tu" src="/static/lianxiren/icons/contacts.svg" mode="aspectFit"></image>
+							<image class="lxr_kuai_yuan_tu" src="/static/qs_icons/lianxiren/contacts.svg" mode="aspectFit"></image>
 						</view>
 						<view class="lxr_kuai_wen">
 							<text class="lxr_kuai_ming">新的好友与协作请求</text>
@@ -636,7 +636,7 @@ function 结束滑动() { 上次序.value = -1 }
 				<view class="lxr_kuai_hang" @click="看群聊">
 					<view class="lxr_kuai_zuo">
 						<view class="lxr_kuai_yuan lxr_kuai_yuan_cheng">
-							<image class="lxr_kuai_yuan_tu" src="/static/lianxiren/icons/forum.svg" mode="aspectFit"></image>
+							<image class="lxr_kuai_yuan_tu" src="/static/qs_icons/lianxiren/forum.svg" mode="aspectFit"></image>
 						</view>
 						<view class="lxr_kuai_wen">
 							<text class="lxr_kuai_ming">群组协作大厅</text>
@@ -668,7 +668,7 @@ function 结束滑动() { 上次序.value = -1 }
 				>
 					<view class="lxr_zu_tou" :class="组.置顶 ? 'lxr_zu_tou_zhi' : ''">
 						<view class="lxr_zu_tou_zuo">
-							<image v-if="组.置顶" class="lxr_zu_xing" src="/static/lianxiren/icons/star.svg" mode="aspectFit"></image>
+							<image v-if="组.置顶" class="lxr_zu_xing" src="/static/qs_icons/lianxiren/star.svg" mode="aspectFit"></image>
 							<text class="lxr_zu_biao" :class="组.置顶 ? 'lxr_zu_biao_zhi' : 'lxr_zu_biao_zi_mu'">{{ 组.字母 }}</text>
 						</view>
 						<text class="lxr_zu_shu">{{ 组.计数 }}</text>
@@ -714,7 +714,7 @@ function 结束滑动() { 上次序.value = -1 }
 				<!-- 空状态：未登录 / 加载中 / 加载失败 / 无结果 共用同一块版式 -->
 				<view v-if="可见行数 == 0" class="lxr_kong">
 					<view class="lxr_kong_yuan">
-						<image class="lxr_kong_tu" src="/static/lianxiren/icons/person_search.svg" mode="aspectFit"></image>
+						<image class="lxr_kong_tu" src="/static/qs_icons/lianxiren/person_search.svg" mode="aspectFit"></image>
 					</view>
 					<text class="lxr_kong_ming">{{ 空态标题 }}</text>
 					<text class="lxr_kong_fu">{{ 空态说明 }}</text>
@@ -741,7 +741,7 @@ function 结束滑动() { 上次序.value = -1 }
 			</view>
 
 			<!-- 底栏占位：58px 固定底栏 + 16px 余量 + windowBottom -->
-			<view :style="{ height: (74 + 窗口底高) + 'px' }"></view>
+			<view :style="{ height: (96 + 窗口底高) + 'px' }"></view>
 		</view>
 
 		<!-- 居中 HUD 字母气泡：只在滑动/点字母时渲染，且不参与点击命中 -->
@@ -780,7 +780,7 @@ function 结束滑动() { 上次序.value = -1 }
 	flex-direction: column;
 	width: 100%;
 	min-height: 800px;
-	background-color: #0b1326;
+	background-color: #F4F6FB;
 }
 .lxr_nei_rong {
 	position: relative;
@@ -813,10 +813,10 @@ function 结束滑动() { 上次序.value = -1 }
 	width: 100%; height: 44px;
 	padding-left: 44px; padding-right: 40px;
 	border-radius: 9999px;
-	background-color: #131b2e;
-	color: #dae2fd; font-size: 14px;
+	background-color: #FFFFFF;
+	color: #1B2238; font-size: 14px;
 }
-.lxr_zhan_wei { color: #908fa0; font-size: 14px; }
+.lxr_zhan_wei { color: #939BAD; font-size: 14px; }
 .lxr_qing_chu {
 	position: absolute; right: 10px; z-index: 1;
 	display: flex; align-items: center; justify-content: center;
@@ -830,19 +830,19 @@ function 结束滑动() { 上次序.value = -1 }
 	display: flex; flex-direction: row; align-items: center;
 	padding-left: 14px; padding-right: 14px; padding-top: 6px; padding-bottom: 6px;
 	margin-right: 4px; border-radius: 9999px;
-	background-color: #131b2e;
+	background-color: #FFFFFF;
 }
-.lxr_shai_an_ji { background-color: #8083ff; }
+.lxr_shai_an_ji { background-color: #5B5BD6; }
 .lxr_shai_tu { width: 16px; height: 16px; margin-right: 6px; }
-.lxr_shai_zi { color: #c7c4d7; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
-.lxr_shai_zi_ji { color: #0d0096; }
+.lxr_shai_zi { color: #5A647E; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.lxr_shai_zi_ji { color: #FFFFFF; }
 .lxr_shai_shu {
 	margin-left: 6px;
 	padding-left: 6px; padding-right: 6px; padding-top: 1px; padding-bottom: 1px;
-	border-radius: 9999px; background-color: #2d3449;
-	color: #c7c4d7; font-size: 10px; line-height: 14px;
+	border-radius: 9999px; background-color: #EEF1F8;
+	color: #5A647E; font-size: 10px; line-height: 14px;
 }
-.lxr_shai_shu_ji { background-color: rgba(13, 0, 150, 0.15); color: #0d0096; }
+.lxr_shai_shu_ji { background-color: rgba(255, 255, 255, 0.24); color: #FFFFFF; }
 
 /* ---------- 常用联络功能 ---------- */
 .lxr_kuai_qu { display: flex; flex-direction: column; width: 100%; margin-top: 4px; }
@@ -850,10 +850,10 @@ function 结束滑动() { 上次序.value = -1 }
 	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
 	padding-left: 16px; padding-right: 16px; padding-top: 8px; padding-bottom: 8px;
 }
-.lxr_kuai_tou_zi { color: #908fa0; font-size: 10px; line-height: 14px; letter-spacing: 1px; }
+.lxr_kuai_tou_zi { color: #939BAD; font-size: 10px; line-height: 14px; letter-spacing: 1px; }
 .lxr_zai_xian { display: flex; flex-direction: row; align-items: center; }
-.lxr_zai_xian_dian { width: 6px; height: 6px; border-radius: 3px; background-color: #4edea3; margin-right: 4px; }
-.lxr_zai_xian_zi { color: #4edea3; font-size: 10px; line-height: 14px; }
+.lxr_zai_xian_dian { width: 6px; height: 6px; border-radius: 3px; background-color: #0C9A6E; margin-right: 4px; }
+.lxr_zai_xian_zi { color: #0C9A6E; font-size: 10px; line-height: 14px; }
 
 .lxr_kuai_hang {
 	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
@@ -864,21 +864,21 @@ function 结束滑动() { 上次序.value = -1 }
 	display: flex; align-items: center; justify-content: center;
 	width: 40px; height: 40px; border-radius: 20px; margin-right: 12px;
 }
-.lxr_kuai_yuan_zi { background-color: rgba(128, 131, 255, 0.20); }
+.lxr_kuai_yuan_zi { background-color: rgba(91, 91, 214, 0.12); }
 .lxr_kuai_yuan_cheng { background-color: rgba(202, 129, 0, 0.20); }
 .lxr_kuai_yuan_tu { width: 20px; height: 20px; }
 .lxr_kuai_wen { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
-.lxr_kuai_ming { color: #dae2fd; font-size: 14px; font-weight: 600; }
-.lxr_kuai_fu { color: #c7c4d7; font-size: 12px; margin-top: 2px; }
+.lxr_kuai_ming { color: #1B2238; font-size: 14px; font-weight: 600; }
+.lxr_kuai_fu { color: #5A647E; font-size: 12px; margin-top: 2px; }
 .lxr_kuai_you { display: flex; align-items: center; margin-left: 8px; }
 .lxr_xin_shen_qing {
 	padding-left: 8px; padding-right: 8px; padding-top: 2px; padding-bottom: 2px;
-	border-radius: 9999px; background-color: #00a572; color: #00311f;
+	border-radius: 9999px; background-color: #0C9A6E; color: #FFFFFF;
 	font-size: 10px; font-weight: 700;
 }
-.lxr_cha_kan { color: #c7c4d7; font-size: 12px; }
+.lxr_cha_kan { color: #5A647E; font-size: 12px; }
 
-.lxr_fen_ge { width: 100%; height: 8px; background-color: #060e20; margin-top: 4px; margin-bottom: 4px; }
+.lxr_fen_ge { width: 100%; height: 8px; background-color: #EEF1F8; margin-top: 4px; margin-bottom: 4px; }
 
 /* 刷新失败提示条：保留旧数据，只提示 + 重试 */
 .lxr_cuo_wu {
@@ -886,10 +886,10 @@ function 结束滑动() { 上次序.value = -1 }
 	margin-left: 16px; margin-right: 16px; margin-top: 4px; margin-bottom: 4px;
 	padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px;
 	border-radius: 12px;
-	background-color: rgba(255, 110, 110, 0.12);
+	background-color: rgba(209, 59, 59, 0.10);
 }
-.lxr_cuo_wu_zi { flex: 1; color: #ff9c9c; font-size: 12px; line-height: 16px; }
-.lxr_cuo_wu_an { color: #ffb95f; font-size: 12px; margin-left: 8px; }
+.lxr_cuo_wu_zi { flex: 1; color: #D13B3B; font-size: 12px; line-height: 16px; }
+.lxr_cuo_wu_an { color: #B96A06; font-size: 12px; margin-left: 8px; }
 
 /* ---------- 联系人目录 ---------- */
 .lxr_mu_lu { display: flex; flex-direction: column; width: 100%; padding-right: 28px; }
@@ -897,14 +897,14 @@ function 结束滑动() { 上次序.value = -1 }
 .lxr_zu_tou {
 	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
 	width: 100%; padding-left: 16px; padding-right: 16px; padding-top: 6px; padding-bottom: 6px;
-	background-color: #0b1326;
+	background-color: #F4F6FB;
 }
 .lxr_zu_tou_zhi { padding-top: 8px; padding-bottom: 8px; }
 .lxr_zu_tou_zuo { display: flex; flex-direction: row; align-items: center; }
 .lxr_zu_xing { width: 16px; height: 16px; margin-right: 6px; }
-.lxr_zu_biao_zhi { color: #c7c4d7; font-size: 10px; letter-spacing: 1px; }
-.lxr_zu_biao_zi_mu { color: #c0c1ff; font-size: 12px; font-weight: 700; }
-.lxr_zu_shu { color: #908fa0; font-size: 10px; }
+.lxr_zu_biao_zhi { color: #5A647E; font-size: 10px; letter-spacing: 1px; }
+.lxr_zu_biao_zi_mu { color: #5B5BD6; font-size: 12px; font-weight: 700; }
+.lxr_zu_shu { color: #939BAD; font-size: 10px; }
 
 .lxr_hang {
 	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
@@ -922,21 +922,21 @@ function 结束滑动() { 上次序.value = -1 }
 .lxr_tou_xiang_wen {
 	display: flex; align-items: center; justify-content: center;
 	width: 44px; height: 44px; border-radius: 22px;
-	background-color: #2d3449;
+	background-color: #EEF1F8;
 }
-.lxr_tou_xiang_zi { color: #c0c1ff; font-size: 16px; font-weight: 600; }
+.lxr_tou_xiang_zi { color: #5B5BD6; font-size: 16px; font-weight: 600; }
 .lxr_zai_xian_dian_xiao {
 	position: absolute; right: 0; bottom: 0;
 	width: 12px; height: 12px; border-radius: 6px;
-	border-width: 2px; border-style: solid; border-color: #0b1326;
+	border-width: 2px; border-style: solid; border-color: #F4F6FB;
 }
-.lxr_dian_lv { background-color: #4edea3; }
-.lxr_dian_hui { background-color: #2d3449; }
-.lxr_dian_cheng { background-color: #ffb95f; }
+.lxr_dian_lv { background-color: #0C9A6E; }
+.lxr_dian_hui { background-color: #EEF1F8; }
+.lxr_dian_cheng { background-color: #B96A06; }
 
 .lxr_hang_wen { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
 .lxr_ming_hang { display: flex; flex-direction: row; align-items: center; overflow: hidden; }
-.lxr_ming { color: #dae2fd; font-size: 18px; font-weight: 600; line-height: 24px; white-space: nowrap; }
+.lxr_ming { color: #1B2238; font-size: 18px; font-weight: 600; line-height: 24px; white-space: nowrap; }
 
 /* 徽章容器底色 */
 .lxr_hui_zhang {
@@ -944,42 +944,42 @@ function 结束滑动() { 上次序.value = -1 }
 	padding-left: 6px; padding-right: 6px; padding-top: 2px; padding-bottom: 2px;
 	margin-left: 8px; border-radius: 9999px;
 }
-.lxr_hui_bg_zi { background-color: rgba(128, 131, 255, 0.20); }
-.lxr_hui_bg_lv { background-color: rgba(78, 222, 163, 0.15); }
+.lxr_hui_bg_zi { background-color: rgba(91, 91, 214, 0.12); }
+.lxr_hui_bg_lv { background-color: rgba(12, 154, 110, 0.12); }
 .lxr_hui_bg_cheng { background-color: rgba(202, 129, 0, 0.20); }
-.lxr_hui_bg_hui { background-color: #222a3d; }
-.lxr_hui_bg_shen { background-color: #00a572; }
+.lxr_hui_bg_hui { background-color: #EEF1F8; }
+.lxr_hui_bg_shen { background-color: #0C9A6E; }
 .lxr_hui_tu { width: 10px; height: 10px; margin-right: 2px; }
 /* 徽章文字色 */
-.lxr_hui_zi { color: #c7c4d7; font-size: 10px; font-weight: 700; line-height: 14px; white-space: nowrap; }
-.lxr_hui_se_zi { color: #c0c1ff; }
-.lxr_hui_se_lv { color: #4edea3; }
-.lxr_hui_se_cheng { color: #ffb95f; }
-.lxr_hui_se_hui { color: #c7c4d7; }
-.lxr_hui_se_shen { color: #00311f; }
+.lxr_hui_zi { color: #5A647E; font-size: 10px; font-weight: 700; line-height: 14px; white-space: nowrap; }
+.lxr_hui_se_zi { color: #5B5BD6; }
+.lxr_hui_se_lv { color: #0C9A6E; }
+.lxr_hui_se_cheng { color: #B96A06; }
+.lxr_hui_se_hui { color: #5A647E; }
+.lxr_hui_se_shen { color: #FFFFFF; }
 
 /* 副标题：多段富文本横排，最后一段省略 */
 .lxr_fu_hang { display: flex; flex-direction: row; align-items: center; overflow: hidden; margin-top: 2px; }
-.lxr_fu_zi { color: #c7c4d7; font-size: 12px; line-height: 16px; white-space: nowrap; }
-.lxr_fu_lv { color: #4edea3; font-weight: 600; }
-.lxr_fu_bai { color: #dae2fd; }
+.lxr_fu_zi { color: #5A647E; font-size: 12px; line-height: 16px; white-space: nowrap; }
+.lxr_fu_lv { color: #0C9A6E; font-weight: 600; }
+.lxr_fu_bai { color: #1B2238; }
 .lxr_fu_yu { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 
 /* 行右侧状态标签 */
 .lxr_hang_you { display: flex; flex-direction: row; align-items: center; margin-left: 8px; }
-.lxr_you_zi { color: #c7c4d7; font-size: 10px; white-space: nowrap; }
+.lxr_you_zi { color: #5A647E; font-size: 10px; white-space: nowrap; }
 .lxr_you_pai_hui_cheng {
 	padding-left: 8px; padding-right: 8px; padding-top: 2px; padding-bottom: 2px;
-	border-radius: 9999px; background-color: #222a3d; color: #ffb95f;
+	border-radius: 9999px; background-color: #EEF1F8; color: #B96A06;
 }
 .lxr_you_pai_lv {
 	padding-left: 8px; padding-right: 8px; padding-top: 2px; padding-bottom: 2px;
-	border-radius: 9999px; background-color: rgba(78, 222, 163, 0.15); color: #4edea3;
+	border-radius: 9999px; background-color: rgba(12, 154, 110, 0.12); color: #0C9A6E;
 }
-.lxr_you_zi_hui { color: #908fa0; }
-.lxr_you_zi_dan { color: #6b6a78; }
-.lxr_you_zi_lv { color: #4edea3; font-weight: 700; }
-.lxr_you_zi_cheng { color: #ffb95f; }
+.lxr_you_zi_hui { color: #939BAD; }
+.lxr_you_zi_dan { color: #939BAD; }
+.lxr_you_zi_lv { color: #0C9A6E; font-weight: 700; }
+.lxr_you_zi_cheng { color: #B96A06; }
 
 /* ---------- 空状态 ---------- */
 .lxr_kong {
@@ -989,18 +989,18 @@ function 结束滑动() { 上次序.value = -1 }
 .lxr_kong_yuan {
 	display: flex; align-items: center; justify-content: center;
 	width: 64px; height: 64px; border-radius: 32px;
-	background-color: #222a3d; margin-bottom: 12px;
+	background-color: #EEF1F8; margin-bottom: 12px;
 }
 .lxr_kong_tu { width: 32px; height: 32px; }
-.lxr_kong_ming { color: #dae2fd; font-size: 18px; font-weight: 600; text-align: center; }
-.lxr_kong_fu { color: #c7c4d7; font-size: 12px; margin-top: 4px; text-align: center; line-height: 18px; }
+.lxr_kong_ming { color: #1B2238; font-size: 18px; font-weight: 600; text-align: center; }
+.lxr_kong_fu { color: #5A647E; font-size: 12px; margin-top: 4px; text-align: center; line-height: 18px; }
 .lxr_kong_an {
 	display: flex; align-items: center; justify-content: center;
 	margin-top: 16px; padding-left: 16px; padding-right: 16px;
 	padding-top: 8px; padding-bottom: 8px;
-	border-radius: 9999px; background-color: #8083ff;
+	border-radius: 9999px; background-color: #5B5BD6;
 }
-.lxr_kong_an_zi { color: #0d0096; font-size: 12px; }
+.lxr_kong_an_zi { color: #FFFFFF; font-size: 12px; }
 
 /* ---------- 底部统计 ---------- */
 .lxr_tong_ji {
@@ -1008,12 +1008,12 @@ function 结束滑动() { 上次序.value = -1 }
 	width: 100%; padding-top: 32px; padding-bottom: 32px; padding-left: 16px; padding-right: 16px;
 }
 .lxr_tong_ji_tou { display: flex; flex-direction: row; align-items: center; }
-.lxr_tong_ji_dian { width: 6px; height: 6px; border-radius: 3px; background-color: #4edea3; margin-right: 8px; }
-.lxr_tong_ji_zi { color: #908fa0; font-size: 10px; letter-spacing: 1px; }
-.lxr_tong_ji_fu { color: #c7c4d7; font-size: 12px; margin-top: 4px; text-align: center; }
+.lxr_tong_ji_dian { width: 6px; height: 6px; border-radius: 3px; background-color: #0C9A6E; margin-right: 8px; }
+.lxr_tong_ji_zi { color: #939BAD; font-size: 10px; letter-spacing: 1px; }
+.lxr_tong_ji_fu { color: #5A647E; font-size: 12px; margin-top: 4px; text-align: center; }
 .lxr_lian_jie_hang { display: flex; flex-direction: row; align-items: center; margin-top: 12px; }
-.lxr_lian_jie { color: #c0c1ff; font-size: 10px; }
-.lxr_lian_jie_ge { color: #6b6a78; font-size: 10px; margin-left: 16px; margin-right: 16px; }
+.lxr_lian_jie { color: #5B5BD6; font-size: 10px; }
+.lxr_lian_jie_ge { color: #939BAD; font-size: 10px; margin-left: 16px; margin-right: 16px; }
 
 /* ---------- 居中 HUD 字母气泡 ----------
  * 曾经是 top/left/right/bottom:0 的全屏 fixed 层 + opacity:0 隐藏，
@@ -1032,10 +1032,10 @@ function 结束滑动() { 上次序.value = -1 }
 .lxr_hud_ka {
 	display: flex; align-items: center; justify-content: center;
 	width: 80px; height: 80px; border-radius: 16px;
-	background-color: #222a3d;
-	border-width: 1px; border-style: solid; border-color: rgba(192, 193, 255, 0.30);
+	background-color: #EEF1F8;
+	border-width: 1px; border-style: solid; border-color: rgba(91, 91, 214, 0.14);
 }
-.lxr_hud_zi { color: #4edea3; font-size: 38px; }
+.lxr_hud_zi { color: #0C9A6E; font-size: 38px; }
 
 /* ---------- 右侧字母快速索引栏 ---------- */
 .lxr_zi_mu_lan {
@@ -1047,8 +1047,8 @@ function 结束滑动() { 上次序.value = -1 }
 	border-radius: 9999px;
 }
 .lxr_zi_mu_an { display: flex; align-items: center; justify-content: center; padding: 2px; }
-.lxr_zi_mu_zi { color: #908fa0; font-size: 10px; line-height: 12px; }
-.lxr_zi_mu_xing { color: #ffb95f; }
-.lxr_zi_mu_dan { color: #5b5a68; }
-.lxr_zi_mu_ji { color: #4edea3; font-weight: 700; }
+.lxr_zi_mu_zi { color: #939BAD; font-size: 10px; line-height: 12px; }
+.lxr_zi_mu_xing { color: #B96A06; }
+.lxr_zi_mu_dan { color: #939BAD; }
+.lxr_zi_mu_ji { color: #0C9A6E; font-weight: 700; }
 </style>

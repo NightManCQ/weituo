@@ -267,6 +267,7 @@ pub(super) async fn 查询任务列表(
 
 pub(super) async fn 查询我的已接任务(
     State(状态): State<应用状态>,
+    Query(查询条件): Query<任务列表查询>,
     请求: axum::http::Request<axum::body::Body>,
 ) -> Result<Json<Vec<任务视图>>, 应用错误> {
     let 用户 = 请求
@@ -274,15 +275,32 @@ pub(super) async fn 查询我的已接任务(
         .get::<当前用户>()
         .cloned()
         .ok_or_else(|| 应用错误::未授权("请先登录".into()))?;
-    let 记录集 = sqlx::query(任务记录查询(
-        r#"SELECT {任务视图字段}
-           FROM "任务"
-           WHERE "接单者编号" = $1
-           ORDER BY "更新时间" DESC, "任务编号" DESC"#,
-    ))
-    .bind(用户.编号)
-    .fetch_all(&状态.数据库)
-    .await?;
+    // 未传 limit 时保持历史行为（返回全部已接任务）；传了才按上限截断。
+    // 用两条固定 SQL 模板，避免动态拼接。
+    let 记录集 = if let Some(上限) = 查询条件.数量上限 {
+        let 上限 = 上限.clamp(1, 200);
+        sqlx::query(任务记录查询(
+            r#"SELECT {任务视图字段}
+               FROM "任务"
+               WHERE "接单者编号" = $1
+               ORDER BY "更新时间" DESC, "任务编号" DESC
+               LIMIT $2"#,
+        ))
+        .bind(用户.编号)
+        .bind(上限)
+        .fetch_all(&状态.数据库)
+        .await?
+    } else {
+        sqlx::query(任务记录查询(
+            r#"SELECT {任务视图字段}
+               FROM "任务"
+               WHERE "接单者编号" = $1
+               ORDER BY "更新时间" DESC, "任务编号" DESC"#,
+        ))
+        .bind(用户.编号)
+        .fetch_all(&状态.数据库)
+        .await?
+    };
     Ok(Json(记录集.iter().map(映射任务记录).collect()))
 }
 

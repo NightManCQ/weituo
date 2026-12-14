@@ -59,7 +59,7 @@ const 顶部占位 = computed(() : number => 64 + 状态栏高.value)
 const 底部占位 = computed(() : number => 104 + 窗口底高.value)
 const 悬浮底距 = computed(() : number => 96 + 窗口底高.value)
 
-const 图标 = '/static/shijie/icons/'
+const 图标 = '/static/qs_icons/shijie/'
 const 配图 = '/static/shijie/img/'
 const 光斑 = '/static/guang/'
 
@@ -488,7 +488,7 @@ const 精选列表 : 精选项[] = [
 	display: flex;
 	flex-direction: column;
 	width: 100%;
-	background-color: #0b1326;
+	background-color: #F4F6FB;
 }
 .sj_nei {
 	display: flex;
@@ -503,8 +503,8 @@ const 精选列表 : 精选项[] = [
 .sj_duan1 { padding-top: 4px; padding-left: 16px; padding-right: 16px; }
 .sj_duan2 { padding-left: 16px; padding-right: 16px; }
 .sj_duan4 { padding-bottom: 0px; }
-.sj_biao { color: #dae2fd; font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: -0.1px; }
-.sj_biao_fu { color: #908fa0; font-size: 10px; line-height: 14px; font-weight: 700; letter-spacing: 0.9px; }
+.sj_biao { color: #1B2238; font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: -0.1px; }
+.sj_biao_fu { color: #939BAD; font-size: 10px; line-height: 14px; font-weight: 700; letter-spacing: 0.9px; }
 .sj_biao_hang {
 	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
 	height: 24px; margin-bottom: 8px;
@@ -517,17 +517,17 @@ const 精选列表 : 精选项[] = [
 	width: 100%; height: 44px; margin-bottom: 8px;
 	border-radius: 12px;
 	background-color: rgba(34, 42, 61, 0.9);
-	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+	box-shadow: 0 1px 2px rgba(27, 34, 56, 0.04);
 }
 .sj_sou_tu { position: absolute; left: 14px; top: 12px; width: 20px; height: 20px; }
 .sj_sou_kuang {
 	width: 100%; height: 44px;
 	padding-left: 40px; padding-right: 40px;
-	color: #dae2fd; font-size: 14px; line-height: 20px;
+	color: #1B2238; font-size: 14px; line-height: 20px;
 	border-radius: 12px;
 	background-color: rgba(0, 0, 0, 0);
 }
-.sj_zhan_wei { color: #908fa0; font-size: 14px; line-height: 20px; }
+.sj_zhan_wei { color: #939BAD; font-size: 14px; line-height: 20px; }
 .sj_sou_you {
 	position: absolute; right: 12px; top: 13px;
 	display: flex; align-items: center; justify-content: center;
@@ -541,8 +541,9 @@ const 精选列表 : 精选项[] = [
 	width: 100%; height: 72px;
 	overflow: hidden;
 	border-radius: 16px;
-	background-image: linear-gradient(to right, #222a3d, #171f33, #222a3d);
-	box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18);
+	background-image: linear-gradient(110deg, #E6F6EE, #F4FAF7);
+	border-width: 1px; border-style: solid; border-color: #D5EFE2;
+	box-shadow: 0 4px 10px rgba(27, 34, 56, 0.07);
 }
 .sj_lei_guang { position: absolute; right: -32px; top: -32px; width: 128px; height: 128px; }
 .sj_lei_nei {
@@ -557,44 +558,44 @@ const 精选列表 : 精选项[] = [
 	display: flex; align-items: center; justify-content: center;
 	width: 44px; height: 44px; margin-right: 12px;
 	border-radius: 12px;
-	background-color: rgba(78, 222, 163, 0.1);
+	background-color: rgba(12, 154, 110, 0.08);
 }
 .sj_lei_bo {
 	position: absolute; left: 6px; top: 6px;
 	width: 32px; height: 32px; border-radius: 16px;
-	background-color: rgba(78, 222, 163, 0.25);
+	background-color: rgba(12, 154, 110, 0.18);
 }
 .sj_tu_24 { position: relative; z-index: 1; }
 .sj_lei_dian {
 	position: absolute; right: 4px; bottom: 4px;
 	width: 10px; height: 10px; border-radius: 5px;
-	background-color: #4edea3;
-	border-width: 2px; border-style: solid; border-color: #222a3d;
+	background-color: #0C9A6E;
+	border-width: 2px; border-style: solid; border-color: #FFFFFF;
 }
 .sj_lei_wen { display: flex; flex-direction: column; width: 210px; flex-shrink: 1; }
 .sj_lei_biao_hang { display: flex; flex-direction: row; align-items: center; height: 24px; }
-.sj_lei_biao { color: #dae2fd; font-size: 18px; line-height: 24px; font-weight: 600; }
+.sj_lei_biao { color: #1B2238; font-size: 18px; line-height: 24px; font-weight: 600; }
 .sj_live {
 	display: flex; align-items: center; justify-content: center;
 	height: 18px; margin-left: 8px;
 	padding-left: 6px; padding-right: 6px;
 	border-radius: 9999px;
-	background-color: rgba(0, 165, 114, 0.3);
+	background-color: rgba(12, 154, 110, 0.18);
 }
-.sj_live_zi { color: #4edea3; font-size: 10px; line-height: 14px; font-weight: 700; }
-.sj_lei_fu { color: #c7c4d7; font-size: 12px; line-height: 16px; }
+.sj_live_zi { color: #0C9A6E; font-size: 10px; line-height: 14px; font-weight: 700; }
+.sj_lei_fu { color: #5A647E; font-size: 12px; line-height: 16px; }
 .sj_lei_an {
 	display: flex; flex-direction: row; align-items: center; justify-content: center;
 	flex-shrink: 0;
 	height: 28px; margin-left: 8px;
 	padding-left: 10px; padding-right: 10px;
 	border-radius: 12px;
-	background-color: #00a572;
-	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+	background-color: #0C9A6E;
+	box-shadow: 0 1px 2px rgba(27, 34, 56, 0.05);
 	transition-property: transform; transition-duration: 150ms;
 }
 .sj_lei_an_ya { transform: scale(0.95); }
-.sj_lei_an_zi { color: #00311f; font-size: 12px; line-height: 16px; font-weight: 600; margin-right: 4px; }
+.sj_lei_an_zi { color: #FFFFFF; font-size: 12px; line-height: 16px; font-weight: 600; margin-right: 4px; }
 
 /* ---------- ② 快捷探索矩阵 ---------- */
 .sj_wang_ge {
@@ -613,8 +614,8 @@ const 精选列表 : 精选项[] = [
 	margin-bottom: 8px;
 	padding: 14px;
 	border-radius: 16px;
-	background-color: #222a3d;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+	background-color: #FFFFFF;
+	box-shadow: 0 1px 3px rgba(27, 34, 56, 0.06);
 }
 /* App 端不支持 :nth-child，末行用模板 :class 打标去掉下边距 */
 .sj_ju_ka_wei { margin-bottom: 0px; }
@@ -628,28 +629,28 @@ const 精选列表 : 精选项[] = [
 	display: flex; align-items: center; justify-content: center;
 	width: 40px; height: 40px; border-radius: 12px;
 }
-.sj_ju_tu_cheng { background-color: rgba(202, 129, 0, 0.25); }
-.sj_ju_tu_zi { background-color: rgba(128, 131, 255, 0.25); }
-.sj_ju_tu_lv { background-color: rgba(0, 165, 114, 0.25); }
-.sj_ju_tu_liang { background-color: #31394d; }
-.sj_ju_tu_huang { background-color: rgba(255, 185, 95, 0.2); }
+.sj_ju_tu_cheng { background-color: rgba(185, 106, 6, 0.12); }
+.sj_ju_tu_zi { background-color: rgba(91, 91, 214, 0.14); }
+.sj_ju_tu_lv { background-color: rgba(12, 154, 110, 0.14); }
+.sj_ju_tu_liang { background-color: #EEF1F8; }
+.sj_ju_tu_huang { background-color: rgba(185, 106, 6, 0.10); }
 .sj_ju_hui {
 	display: flex; align-items: center; justify-content: center;
 	height: 18px; padding-left: 8px; padding-right: 8px;
 	border-radius: 9999px;
 }
-.sj_hui_hong { background-color: #93000a; }
-.sj_hui_zi { background-color: rgba(192, 193, 255, 0.2); }
-.sj_hui_lv { background-color: rgba(0, 165, 114, 0.3); }
-.sj_hui_gao { background-color: #2d3449; padding-left: 6px; padding-right: 6px; }
+.sj_hui_hong { background-color: #FBE7E7; }
+.sj_hui_zi { background-color: rgba(91, 91, 214, 0.10); }
+.sj_hui_lv { background-color: rgba(12, 154, 110, 0.18); }
+.sj_hui_gao { background-color: #EEF1F8; padding-left: 6px; padding-right: 6px; }
 .sj_ju_hui_zi { font-size: 10px; line-height: 14px; font-weight: 700; }
-.sj_hui_hong_zi { color: #ffdad6; }
-.sj_hui_zi_zi { color: #e1e0ff; }
-.sj_hui_lv_zi { color: #6ffbbe; }
-.sj_hui_gao_zi { color: #c7c4d7; }
-.sj_hui_cheng_zi { color: #ffb95f; }
-.sj_ju_biao { position: relative; z-index: 1; color: #dae2fd; font-size: 18px; line-height: 24px; font-weight: 600; }
-.sj_ju_fu { position: relative; z-index: 1; color: #c7c4d7; font-size: 12px; line-height: 16px; margin-top: 2px; }
+.sj_hui_hong_zi { color: #D13B3B; }
+.sj_hui_zi_zi { color: #5B5BD6; }
+.sj_hui_lv_zi { color: #0C9A6E; }
+.sj_hui_gao_zi { color: #5A647E; }
+.sj_hui_cheng_zi { color: #B96A06; }
+.sj_ju_biao { position: relative; z-index: 1; color: #1B2238; font-size: 18px; line-height: 24px; font-weight: 600; }
+.sj_ju_fu { position: relative; z-index: 1; color: #5A647E; font-size: 12px; line-height: 16px; margin-top: 2px; }
 
 /* ---------- ③ 委托广场精选 ---------- */
 .sj_jing_biao_hang {
@@ -660,7 +661,7 @@ const 精选列表 : 精选项[] = [
 .sj_jing_biao_zuo { display: flex; flex-direction: row; align-items: center; }
 .sj_tu_20 { margin-right: 6px; }
 .sj_jing_geng { display: flex; flex-direction: row; align-items: center; }
-.sj_jing_geng_zi { color: #c0c1ff; font-size: 12px; line-height: 16px; font-weight: 600; }
+.sj_jing_geng_zi { color: #5B5BD6; font-size: 12px; line-height: 16px; font-weight: 600; }
 .sj_jing_gui { width: 100%; height: 196px; }
 .sj_jing_hang {
 	display: flex; flex-direction: row; align-items: stretch;
@@ -673,8 +674,8 @@ const 精选列表 : 精选项[] = [
 	margin-right: 16px;
 	padding: 16px;
 	border-radius: 16px;
-	background-color: #222a3d;
-	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+	background-color: #FFFFFF;
+	box-shadow: 0 4px 12px rgba(27, 34, 56, 0.08);
 }
 .sj_jing_shang { display: flex; flex-direction: column; }
 .sj_jing_ding_hang {
@@ -686,25 +687,25 @@ const 精选列表 : 精选项[] = [
 	height: 18px; padding-left: 8px; padding-right: 8px;
 	border-radius: 9999px;
 }
-.sj_biao_zi { background-color: rgba(192, 193, 255, 0.2); }
-.sj_biao_cheng { background-color: rgba(202, 129, 0, 0.3); }
-.sj_biao_liang { background-color: #31394d; }
+.sj_biao_zi { background-color: rgba(91, 91, 214, 0.10); }
+.sj_biao_cheng { background-color: rgba(185, 106, 6, 0.14); }
+.sj_biao_liang { background-color: #EEF1F8; }
 .sj_jing_biao_qian_zi { font-size: 10px; line-height: 14px; font-weight: 600; }
-.sj_biao_zi_zi { color: #e1e0ff; }
-.sj_biao_cheng_zi { color: #ffddb8; }
-.sj_biao_liang_zi { color: #c0c1ff; }
+.sj_biao_zi_zi { color: #5B5BD6; }
+.sj_biao_cheng_zi { color: #B96A06; }
+.sj_biao_liang_zi { color: #5B5BD6; }
 .sj_jing_you_shang { display: flex; flex-direction: row; align-items: center; }
 .sj_jing_you_zi { font-size: 10px; line-height: 14px; font-weight: 600; margin-left: 2px; }
-.sj_you_cheng { color: #ffb95f; }
-.sj_you_lv { color: #4edea3; }
-.sj_you_hui { color: #908fa0; }
+.sj_you_cheng { color: #B96A06; }
+.sj_you_lv { color: #0C9A6E; }
+.sj_you_hui { color: #939BAD; }
 .sj_jing_biao_ti {
-	color: #dae2fd; font-size: 18px; line-height: 24px; font-weight: 600;
+	color: #1B2238; font-size: 18px; line-height: 24px; font-weight: 600;
 	height: 24px; overflow: hidden;
 }
 .sj_jing_biao_ti_2 { height: 48px; }
 .sj_jing_miao {
-	color: #c7c4d7; font-size: 12px; line-height: 16px;
+	color: #5A647E; font-size: 12px; line-height: 16px;
 	height: 16px; margin-top: 6px; overflow: hidden;
 }
 .sj_jing_di {
@@ -712,19 +713,19 @@ const 精选列表 : 精选项[] = [
 	height: 28px; padding-top: 12px; margin-top: 16px;
 }
 .sj_jing_jia_hang { display: flex; flex-direction: row; align-items: flex-end; }
-.sj_jing_jia { color: #4edea3; font-size: 22px; line-height: 28px; font-weight: 800; }
-.sj_jing_pts { color: #4edea3; font-size: 10px; line-height: 14px; font-weight: 700; margin-left: 4px; }
+.sj_jing_jia { color: #0C9A6E; font-size: 22px; line-height: 28px; font-weight: 800; }
+.sj_jing_pts { color: #0C9A6E; font-size: 10px; line-height: 14px; font-weight: 700; margin-left: 4px; }
 .sj_jing_an {
 	display: flex; align-items: center; justify-content: center;
 	width: 73px; height: 28px; border-radius: 12px;
 }
-.sj_an_zhu { background-color: #c0c1ff; }
-.sj_an_lv { background-color: #00a572; }
-.sj_an_liang { background-color: #31394d; }
+.sj_an_zhu { background-color: #5B5BD6; }
+.sj_an_lv { background-color: #0C9A6E; }
+.sj_an_liang { background-color: #EEF1F8; }
 .sj_jing_an_zi { font-size: 12px; line-height: 16px; font-weight: 600; }
-.sj_an_zhu_zi { color: #1000a9; }
-.sj_an_lv_zi { color: #00311f; }
-.sj_an_liang_zi { color: #dae2fd; }
+.sj_an_zhu_zi { color: #FFFFFF; }
+.sj_an_lv_zi { color: #FFFFFF; }
+.sj_an_liang_zi { color: #1B2238; }
 
 /* ---------- ④ 圈子热帖 ---------- */
 .sj_re_biao_hang {
@@ -736,23 +737,23 @@ const 精选列表 : 精选项[] = [
 	display: flex; flex-direction: row; align-items: center;
 	height: 32px; padding: 4px;
 	border-radius: 9999px;
-	background-color: #222a3d;
+	background-color: #FFFFFF;
 }
 .sj_fen_an {
 	display: flex; align-items: center; justify-content: center;
 	width: 53px; height: 24px; border-radius: 9999px;
 }
-.sj_fen_an_ji { background-color: #c0c1ff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
-.sj_fen_zi { color: #c7c4d7; font-size: 12px; line-height: 16px; font-weight: 600; }
-.sj_fen_zi_ji { color: #1000a9; }
+.sj_fen_an_ji { background-color: #5B5BD6; box-shadow: 0 1px 2px rgba(27, 34, 56, 0.05); }
+.sj_fen_zi { color: #5A647E; font-size: 12px; line-height: 16px; font-weight: 600; }
+.sj_fen_zi_ji { color: #FFFFFF; }
 .sj_tie_lie { padding-left: 16px; padding-right: 16px; }
 .sj_tie {
 	display: flex; flex-direction: column;
 	width: 100%;
 	padding: 16px; margin-bottom: 16px;
 	border-radius: 16px;
-	background-color: #222a3d;
-	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+	background-color: #FFFFFF;
+	box-shadow: 0 4px 12px rgba(27, 34, 56, 0.08);
 }
 .sj_tie_wei { margin-bottom: 0px; }
 .sj_tie_tou_hang { display: flex; flex-direction: row; align-items: center; height: 44px; margin-bottom: 14px; }
@@ -761,32 +762,32 @@ const 精选列表 : 精选项[] = [
 .sj_zai_xian {
 	position: absolute; right: 0px; bottom: 0px;
 	width: 12px; height: 12px; border-radius: 6px;
-	background-color: #4edea3;
-	border-width: 2px; border-style: solid; border-color: #222a3d;
+	background-color: #0C9A6E;
+	border-width: 2px; border-style: solid; border-color: #FFFFFF;
 }
 .sj_tou_wen { display: flex; flex-direction: column; width: 254px; flex-shrink: 1; }
 .sj_tou_ming_hang { display: flex; flex-direction: row; align-items: center; height: 24px; }
-.sj_tou_ming { color: #dae2fd; font-size: 18px; line-height: 24px; font-weight: 600; }
+.sj_tou_ming { color: #1B2238; font-size: 18px; line-height: 24px; font-weight: 600; }
 .sj_tu_16 { margin-left: 6px; }
 .sj_dev {
 	display: flex; align-items: center; justify-content: center;
 	height: 14px; margin-left: 6px;
 	padding-left: 6px; padding-right: 6px; border-radius: 4px;
-	background-color: rgba(128, 131, 255, 0.3);
+	background-color: rgba(91, 91, 214, 0.16);
 }
-.sj_dev_zi { color: #e1e0ff; font-size: 10px; line-height: 14px; font-weight: 700; }
+.sj_dev_zi { color: #5B5BD6; font-size: 10px; line-height: 14px; font-weight: 700; }
 .sj_tou_fu_hang { display: flex; flex-direction: row; align-items: center; height: 16px; }
-.sj_tou_fu { color: #c7c4d7; font-size: 12px; line-height: 16px; margin-right: 8px; }
-.sj_tou_xin { color: #4edea3; font-size: 10px; line-height: 14px; font-weight: 700; }
-.sj_tou_shi { color: #908fa0; font-size: 10px; line-height: 14px; font-weight: 700; margin-left: auto; }
+.sj_tou_fu { color: #5A647E; font-size: 12px; line-height: 16px; margin-right: 8px; }
+.sj_tou_xin { color: #0C9A6E; font-size: 10px; line-height: 14px; font-weight: 700; }
+.sj_tou_shi { color: #939BAD; font-size: 10px; line-height: 14px; font-weight: 700; margin-left: auto; }
 .sj_zheng_wen {
 	width: 100%; height: 68px;
-	color: #dae2fd; font-size: 14px; line-height: 22px;
+	color: #1B2238; font-size: 14px; line-height: 22px;
 	margin-bottom: 14px; overflow: hidden;
 }
-.sj_zheng_zi { color: #dae2fd; font-size: 14px; line-height: 22px; }
-.sj_zheng_pts { color: #4edea3; font-size: 12px; line-height: 16px; font-weight: 700; }
-.sj_zheng_zi_lan { color: #c0c1ff; font-size: 14px; line-height: 22px; font-weight: 600; }
+.sj_zheng_zi { color: #1B2238; font-size: 14px; line-height: 22px; }
+.sj_zheng_pts { color: #0C9A6E; font-size: 12px; line-height: 16px; font-weight: 700; }
+.sj_zheng_zi_lan { color: #5B5BD6; font-size: 14px; line-height: 22px; font-weight: 600; }
 .sj_tu_wang {
 	display: flex; flex-direction: row; justify-content: space-between;
 	width: 100%; height: 179px;
@@ -796,41 +797,41 @@ const 精选列表 : 精选项[] = [
 	/* 同理按 49% 等分，430 下 ≈179px，间距 ≈8px，随屏宽自适应 */
 	width: 49%; height: 179px;
 	border-radius: 8px;
-	background-color: #171f33;
+	background-color: #F7F8FC;
 }
 .sj_guan_lian {
 	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
 	width: 100%; height: 38px; margin-bottom: 14px;
 	padding: 10px;
 	border-radius: 12px;
-	background-color: #171f33;
+	background-color: #F7F8FC;
 }
 .sj_guan_zuo { display: flex; flex-direction: row; align-items: center; width: 250px; flex-shrink: 1; }
-.sj_guan_zi { color: #dae2fd; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 8px; overflow: hidden; }
+.sj_guan_zi { color: #1B2238; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 8px; overflow: hidden; }
 .sj_guan_hui {
 	display: flex; align-items: center; justify-content: center;
 	height: 18px; padding-left: 8px; padding-right: 8px;
 	border-radius: 9999px;
-	background-color: rgba(0, 165, 114, 0.3);
+	background-color: rgba(12, 154, 110, 0.18);
 }
-.sj_guan_hui_zi { color: #4edea3; font-size: 10px; line-height: 14px; font-weight: 700; }
+.sj_guan_hui_zi { color: #0C9A6E; font-size: 10px; line-height: 14px; font-weight: 700; }
 .sj_cao_zuo {
 	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
 	width: 100%; height: 32px; padding-top: 8px;
 }
 .sj_cao_an { display: flex; flex-direction: row; align-items: center; height: 24px; }
-.sj_cao_zi { color: #c7c4d7; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 4px; }
-.sj_cao_zi_cuo { color: #ffb4ab; }
+.sj_cao_zi { color: #5A647E; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 4px; }
+.sj_cao_zi_cuo { color: #D13B3B; }
 .sj_shang_an {
 	display: flex; flex-direction: row; align-items: center; justify-content: center;
 	width: 102px; height: 24px;
 	padding-left: 10px; padding-right: 10px;
 	border-radius: 9999px;
-	background-color: rgba(202, 129, 0, 0.2);
+	background-color: rgba(185, 106, 6, 0.10);
 }
-.sj_shang_an_yi { background-color: #00a572; }
-.sj_shang_zi { color: #ffb95f; font-size: 10px; line-height: 14px; font-weight: 700; margin-left: 4px; }
-.sj_shang_zi_yi { color: #00311f; }
+.sj_shang_an_yi { background-color: #0C9A6E; }
+.sj_shang_zi { color: #B96A06; font-size: 10px; line-height: 14px; font-weight: 700; margin-left: 4px; }
+.sj_shang_zi_yi { color: #FFFFFF; }
 .sj_biao_qian_hang {
 	display: flex; flex-direction: row; align-items: center;
 	width: 100%; height: 28px; margin-bottom: 14px;
@@ -840,17 +841,17 @@ const 精选列表 : 精选项[] = [
 	height: 24px; margin-right: 8px;
 	padding-left: 10px; padding-right: 10px;
 	border-radius: 9999px;
-	background-color: #171f33;
+	background-color: #F7F8FC;
 }
-.sj_di_dian_zi { color: #dae2fd; font-size: 10px; line-height: 14px; font-weight: 600; margin-left: 4px; }
+.sj_di_dian_zi { color: #1B2238; font-size: 10px; line-height: 14px; font-weight: 600; margin-left: 4px; }
 .sj_hua_ti {
 	display: flex; align-items: center; justify-content: center;
 	height: 24px; margin-right: 8px;
 	padding-left: 8px; padding-right: 8px;
 	border-radius: 9999px;
-	background-color: #2d3449;
+	background-color: #EEF1F8;
 }
-.sj_hua_ti_zi { color: #c0c1ff; font-size: 10px; line-height: 14px; font-weight: 600; }
+.sj_hua_ti_zi { color: #5B5BD6; font-size: 10px; line-height: 14px; font-weight: 600; }
 .sj_cao_zuo2 {
 	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
 	width: 100%; height: 38px; padding-top: 8px;
@@ -860,11 +861,11 @@ const 精选列表 : 精选项[] = [
 	width: 123px; height: 30px;
 	padding-left: 12px; padding-right: 12px;
 	border-radius: 12px;
-	background-color: #00a572;
+	background-color: #0C9A6E;
 }
-.sj_bao_an_yi { background-color: #31394d; }
-.sj_bao_zi { color: #00311f; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 4px; }
-.sj_bao_zi_yi { color: #4edea3; }
+.sj_bao_an_yi { background-color: #EEF1F8; }
+.sj_bao_zi { color: #FFFFFF; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 4px; }
+.sj_bao_zi_yi { color: #0C9A6E; }
 .sj_you_cao { display: flex; flex-direction: row; align-items: center; }
 .sj_cao_an_jian { margin-left: 16px; }
 
@@ -877,10 +878,10 @@ const 精选列表 : 精选项[] = [
 	width: 131px; height: 48px;
 	padding-left: 16px; padding-right: 16px;
 	border-radius: 9999px;
-	background-image: linear-gradient(to right, #8083ff, #494bd6);
-	box-shadow: 0 8px 24px -2px rgba(128, 131, 255, 0.4);
+	background-image: linear-gradient(120deg, #6E6EE8, #4C4CC0);
+	box-shadow: 0 8px 24px -2px rgba(91, 91, 214, 0.30);
 }
-.sj_fab_zi { color: #1000a9; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 6px; }
+.sj_fab_zi { color: #FFFFFF; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 6px; }
 
 /* ---------- 轻提示 ---------- */
 .sj_toast_lan {
@@ -891,8 +892,8 @@ const 精选列表 : 精选项[] = [
 	display: flex; flex-direction: row; align-items: center;
 	height: 36px; padding-left: 16px; padding-right: 16px;
 	border-radius: 12px;
-	background-color: #2d3449;
-	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+	background-color: #EEF1F8;
+	box-shadow: 0 8px 24px rgba(27, 34, 56, 0.14);
 }
-.sj_toast_zi { color: #dae2fd; font-size: 14px; line-height: 20px; margin-left: 8px; }
+.sj_toast_zi { color: #1B2238; font-size: 14px; line-height: 20px; margin-left: 8px; }
 </style>

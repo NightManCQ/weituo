@@ -10,7 +10,7 @@ use std::{
     collections::{HashMap, VecDeque},
     env,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     sync::oneshot,
@@ -114,8 +114,8 @@ async fn 处理过期任务(数据库: &PgPool) -> Result<()> {
             let 群组编号: Option<Uuid> = 记录.get("群组编号");
             let 原任务状态: String = 记录.get("任务状态");
             let 主题 = 构造任务事件主题(群组编号, 发布者编号);
-            crate::接口::积分::退款委托报酬(&mut 事务, 任务编号, None, None).await?;
             let 事件编号 = Uuid::new_v4();
+            // 先确认状态确实流转为「已过期」，成功后再退款，避免状态未变更却已退款。
             let 更新结果 = sqlx::query(
                 r#"UPDATE "任务"
                    SET "任务状态" = '已过期', "版本号" = "版本号" + 1, "更新时间" = now()
@@ -127,6 +127,7 @@ async fn 处理过期任务(数据库: &PgPool) -> Result<()> {
             if 更新结果.rows_affected() == 0 {
                 continue;
             }
+            crate::接口::积分::退款委托报酬(&mut 事务, 任务编号, None, None).await?;
             sqlx::query(
                 r#"INSERT INTO "任务事件"
                    ("事件编号", "任务编号", "操作者编号", "事件类型", "原状态", "新状态")
@@ -218,27 +219,41 @@ pub(crate) async fn 连接消息代理() -> Result<消息发布器> {
     tokio::spawn(async move {
         loop {
             match 事件循环.poll().await {
-                Ok(Event::Incoming(Packet::ConnAck(_))) => info!("MQTT connected"),
+                Ok(Event::Incoming(Packet::ConnAck(_))) => {
+                    info!("MQTT connected");
+                    // 重连后旧会话的 packet_id 已失效：清理所有接收方已放弃的残留确认项，
+                    // 避免陈旧条目与新 packet_id 错位配对。
+                    事件确认表
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .retain(|_, (_, 发送者)| !发送者.is_closed());
+                }
                 Ok(Event::Incoming(Packet::PubAck(ack))) => {
                     if let Some((事件编号, 发送者)) = 事件确认表
                         .lock()
-                        .expect("MQTT acknowledgement lock poisoned")
+                        .unwrap_or_else(|e| e.into_inner())
                         .remove(&ack.pkid)
                     {
-                        info!(%事件编号, packet_id = ack.pkid, "MQTT QoS 1 event delivery acknowledged");
-                        let _ = 发送者.send(());
+                        if !发送者.is_closed() {
+                            info!(%事件编号, packet_id = ack.pkid, "MQTT QoS 1 event delivery acknowledged");
+                            let _ = 发送者.send(());
+                        }
                     }
                 }
                 Ok(Event::Outgoing(Outgoing::Publish(packet_id))) => {
                     if let Some(待确认项) = 待处理事件队列
                         .lock()
-                        .expect("MQTT pending queue lock poisoned")
+                        .unwrap_or_else(|e| e.into_inner())
                         .pop_front()
                     {
-                        事件确认表
-                            .lock()
-                            .expect("MQTT acknowledgement lock poisoned")
-                            .insert(packet_id, 待确认项);
+                        // 若取出的是接收方已放弃的陈旧项，不再登记到确认表，
+                        // 防止它占用 packet_id 导致后续确认错配。
+                        if !待确认项.1.is_closed() {
+                            事件确认表
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .insert(packet_id, 待确认项);
+                        }
                     }
                 }
                 Ok(_) => {}
@@ -253,10 +268,25 @@ pub(crate) async fn 连接消息代理() -> Result<消息发布器> {
         客户端,
         待发送队列,
         发布锁: Arc::new(tokio::sync::Mutex::new(())),
+        发布确认表: 等待确认表,
     })
 }
 
 impl 消息发布器 {
+    /// 清理某事件在「待发送队列」与「发布确认表」中的所有残留条目。
+    /// 发布失败或 PubAck 超时后必须调用，否则陈旧条目会占用 packet_id 造成后续错配，
+    /// 且 oneshot::Sender 会永久滞留在确认表中。
+    fn 清理事件残留(&self, 事件编号: Uuid) {
+        self.待发送队列
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|(pending_id, _)| *pending_id != 事件编号);
+        self.发布确认表
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|_, (pending_id, _)| *pending_id != 事件编号);
+    }
+
     pub(crate) async fn 确认发布消息(
         &self,
         事件编号: Uuid,
@@ -267,7 +297,7 @@ impl 消息发布器 {
         let (发送者, receiver) = oneshot::channel();
         self.待发送队列
             .lock()
-            .expect("MQTT pending queue lock poisoned")
+            .unwrap_or_else(|e| e.into_inner())
             .push_back((事件编号, 发送者));
 
         if let Err(err) = self
@@ -280,27 +310,57 @@ impl 消息发布器 {
             )
             .await
         {
-            self.待发送队列
-                .lock()
-                .expect("MQTT pending queue lock poisoned")
-                .retain(|(pending_id, _)| *pending_id != 事件编号);
+            self.清理事件残留(事件编号);
             return Err(err.into());
         }
 
-        match timeout(Duration::from_secs(15), receiver).await {
+        let 结果 = match timeout(Duration::from_secs(15), receiver).await {
             Ok(Ok(())) => Ok(()),
             Ok(Err(_)) => Err(anyhow::anyhow!("MQTT QoS 1 acknowledgement channel closed")),
             Err(_) => Err(anyhow::anyhow!("MQTT QoS 1 acknowledgement timed out")),
+        };
+        if 结果.is_err() {
+            // 注意：超时或通道关闭时，事件可能刚被登记进确认表，此处统一清理两侧。
+            self.清理事件残留(事件编号);
         }
+        结果
     }
+}
+
+/// 发件箱扫描节拍（秒）。
+///
+/// 说明：apalis 的 `Persisted` 在 fetch 到空批后会把 waker 挂起，只有两种情况会
+/// 重新拉取——① 心跳定时器到期；② 收到 LISTEN/NOTIFY 推送。心跳间隔默认 30 秒，
+/// 因此在没有 pubsub 的老配置下，扫描任务实际是「每 30 秒成批处理一次」，
+/// 生产侧每 2 秒入队就会持续顶到背压阈值并刷告警。
+/// 这里把「入队间隔」与「心跳周期」统一到同一节拍：空队列时最迟一个节拍就会被
+/// 重新拉取，既不让告警重现，也不会像以前那样堆积无用任务行。
+fn 发件箱扫描间隔() -> Duration {
+    let 秒 = env::var("OUTBOX_SCAN_SECONDS")
+        .ok()
+        .and_then(|值| 值.trim().parse::<u64>().ok())
+        .filter(|秒| (1..=60).contains(秒))
+        .unwrap_or(2);
+    Duration::from_secs(秒)
 }
 
 async fn 运行工作循环(数据库: PgPool, 消息代理: 消息发布器) -> Result<()> {
     PostgresStorage::<()>::setup(&数据库)
         .await
         .context("Apalis storage setup failed")?;
+    let 扫描间隔 = 发件箱扫描间隔();
+    // 孤儿判定窗口固定约 5 分钟，不随心跳变密而缩短，避免慢任务被误判为失联。
+    let 漏跳次数 = (300 / 扫描间隔.as_secs().max(1)).max(2) as usize;
     let 存储后端 = PostgresStorage::<发件箱任务>::new(&数据库)
-        .with_config(apalis_postgres::Config::default().queue("renwu-outbox"));
+        .with_config(
+            apalis_postgres::Config::default()
+                .queue("renwu-outbox")
+                .heartbeat_interval(扫描间隔)
+                .missed_heartbeats(漏跳次数),
+        )
+        // 广播唤醒：apalis.jobs 的 AFTER INSERT 触发器会 pg_notify 到
+        // apalis::job::insert，订阅后入队即可唤醒 worker，无需等下一个节拍。
+        .with_pubsub();
     let 状态 = 工作者状态 {
         数据库: 数据库.clone(),
         消息代理,
@@ -312,18 +372,53 @@ async fn 运行工作循环(数据库: PgPool, 消息代理: 消息发布器) ->
         .build(处理发件箱任务);
     let mut 入队存储 = PostgresStorage::<发件箱任务>::new(&数据库)
         .with_config(apalis_postgres::Config::default().queue("renwu-outbox"));
+    // 入队去重：队列中已有待处理扫描任务时不再重复 push，避免单批处理超过
+    // 调度间隔导致队列无限增长。阈值留有余量，正常消费速度下不会积压。
+    const 最大待处理扫描数: usize = 3;
+    // 告警节流：持续饱和时最多每 30 秒提示一次，其余轮次只计数，避免刷屏。
+    const 告警间隔: Duration = Duration::from_secs(30);
     tokio::spawn(async move {
+        let mut 上次告警: Option<Instant> = None;
+        let mut 抑制次数: u64 = 0;
         loop {
-            let 后台任务 = TaskBuilder::new(发件箱任务 {
-                事件编号: Uuid::nil(),
-            })
-            .build();
-            if let Err(err) = 入队存储.push_task(后台任务).await {
-                error!(error = %err, "failed to enqueue outbox scan");
+            match 入队存储
+                .list_tasks(&Filter {
+                    status: Some(Status::Pending),
+                    page: 1,
+                    page_size: Some(最大待处理扫描数 as u32 + 1),
+                })
+                .await
+            {
+                Ok(待处理) if 待处理.len() > 最大待处理扫描数 => {
+                    if 上次告警.is_none_or(|时刻: Instant| 时刻.elapsed() >= 告警间隔) {
+                        warn!(
+                            已有 = 待处理.len(),
+                            已抑制轮次 = 抑制次数,
+                            "outbox scan queue saturated; skipping enqueue"
+                        );
+                        上次告警 = Some(Instant::now());
+                        抑制次数 = 0;
+                    } else {
+                        抑制次数 += 1;
+                    }
+                }
+                Ok(_) => {
+                    let 后台任务 = TaskBuilder::new(发件箱任务 {
+                        事件编号: Uuid::nil(),
+                    })
+                    .build();
+                    if let Err(err) = 入队存储.push_task(后台任务).await {
+                        error!(error = %err, "failed to enqueue outbox scan");
+                    }
+                }
+                Err(err) => {
+                    error!(error = %err, "failed to inspect outbox scan queue");
+                }
             }
-            sleep(Duration::from_secs(2)).await;
+            sleep(扫描间隔).await;
         }
     });
+    info!(节拍秒 = 扫描间隔.as_secs(), "outbox worker started");
     工作者.run().await.context("Apalis worker stopped")?;
     Ok(())
 }
