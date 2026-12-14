@@ -1,7 +1,7 @@
 /**
  * 本地数据库模块（Android 走原生 SQLite，Web 走 SQLite 官方 WASM）
  *
- * 模块名保留英文 sqllite，对外接口全部使用中文，与 common/实时.ts 的风格保持一致。
+ * 对外接口全部使用中文，与 common/实时.ts 的风格保持一致。
  *
  * 职责：
  * 1. 打开本机数据库 im_renwu.db，并建好业务表（当前只有 会话表）；

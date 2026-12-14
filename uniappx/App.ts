@@ -1,6 +1,6 @@
 import { 初始化会话列表和实时消息 } from "./pages/xiaoxi/会话列表";
 import { 刷新联系人列表 } from "./pages/lianxiren/联系人列表";
-import { 准备数据库 } from "./common/sqllite";
+import { 准备数据库 } from "./common/数据库";
 
 export async function 应用初始化() {
   初始化会话列表和实时消息();
