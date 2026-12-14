@@ -511,12 +511,6 @@
 <style>
 	/* 设计稿字体：Plus Jakarta Sans（正文/标题）、Space Grotesk（标签）。
 	   按字重分别落地为本地 ttf，web 与 App 都能用，不依赖 Google Fonts 外链。 */
-@font-face { font-family: 'PJS400'; src: url('/static/hui_hua/fonts/PlusJakartaSans-400.ttf'); }
-@font-face { font-family: 'PJS600'; src: url('/static/hui_hua/fonts/PlusJakartaSans-600.ttf'); }
-@font-face { font-family: 'PJS700'; src: url('/static/hui_hua/fonts/PlusJakartaSans-700.ttf'); }
-@font-face { font-family: 'PJS800'; src: url('/static/hui_hua/fonts/PlusJakartaSans-800.ttf'); }
-@font-face { font-family: 'SG600'; src: url('/static/hui_hua/fonts/SpaceGrotesk-600.ttf'); }
-@font-face { font-family: 'SG700'; src: url('/static/hui_hua/fonts/SpaceGrotesk-700.ttf'); }
 
 	/* 文本样式必须写在 text 自身（uni-app x 不继承父 view 的字体），按设计稿逐类指定 */
 	.hh_hud_ming, .hh_ming, .hh_zhai_yao,

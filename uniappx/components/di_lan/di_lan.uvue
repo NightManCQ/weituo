@@ -144,8 +144,6 @@ function 去我的() {
 
 <style>
 /* 组件里的 text 不继承页面字体，Space Grotesk 要在组件内再注册一次 */
-@font-face { font-family: 'SG600'; src: url('/static/hui_hua/fonts/SpaceGrotesk-600.ttf'); }
-@font-face { font-family: 'SG700'; src: url('/static/hui_hua/fonts/SpaceGrotesk-700.ttf'); }
 
 .dl_zi, .dl_jiao { font-family: 'SG600'; }
 

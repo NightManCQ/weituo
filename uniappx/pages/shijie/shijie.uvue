@@ -465,12 +465,6 @@ const 精选列表 : 精选项[] = [
 
 <style>
 /* 设计稿字体：Plus Jakarta Sans（标题/正文）、Space Grotesk（标签/按钮） */
-@font-face { font-family: 'PJS400'; src: url('/static/hui_hua/fonts/PlusJakartaSans-400.ttf'); }
-@font-face { font-family: 'PJS600'; src: url('/static/hui_hua/fonts/PlusJakartaSans-600.ttf'); }
-@font-face { font-family: 'PJS700'; src: url('/static/hui_hua/fonts/PlusJakartaSans-700.ttf'); }
-@font-face { font-family: 'PJS800'; src: url('/static/hui_hua/fonts/PlusJakartaSans-800.ttf'); }
-@font-face { font-family: 'SG600'; src: url('/static/hui_hua/fonts/SpaceGrotesk-600.ttf'); }
-@font-face { font-family: 'SG700'; src: url('/static/hui_hua/fonts/SpaceGrotesk-700.ttf'); }
 
 .sj_biao, .sj_ju_biao, .sj_jing_biao_ti, .sj_tou_ming, .sj_lei_biao, .sj_fab_zi { font-family: 'PJS600'; }
 .sj_sou_kuang, .sj_zhan_wei, .sj_lei_fu, .sj_ju_fu, .sj_jing_miao, .sj_zheng_zi, .sj_zheng_wen, .sj_tou_fu { font-family: 'PJS400'; }

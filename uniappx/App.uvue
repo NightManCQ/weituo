@@ -68,6 +68,14 @@
 </script>
 
 <style>
+	/* ---------- 全局字体（原各页面重复声明，集中于此） ---------- */
+	@font-face { font-family: 'PJS400'; src: url('/static/hui_hua/fonts/PlusJakartaSans-400.ttf'); }
+	@font-face { font-family: 'PJS500'; src: url('/static/hui_hua/fonts/PlusJakartaSans-500.ttf'); }
+	@font-face { font-family: 'PJS600'; src: url('/static/hui_hua/fonts/PlusJakartaSans-600.ttf'); }
+	@font-face { font-family: 'PJS700'; src: url('/static/hui_hua/fonts/PlusJakartaSans-700.ttf'); }
+	@font-face { font-family: 'PJS800'; src: url('/static/hui_hua/fonts/PlusJakartaSans-800.ttf'); }
+	@font-face { font-family: 'SG600'; src: url('/static/hui_hua/fonts/SpaceGrotesk-600.ttf'); }
+	@font-face { font-family: 'SG700'; src: url('/static/hui_hua/fonts/SpaceGrotesk-700.ttf'); }
 	.ye_mian {
 		padding: 8px;
 	}
@@ -139,9 +147,6 @@
 		font-size: 14px;
 	}
 
-	.duo_xing_shu_ru_kuang {
-		min-height: 110px;
-	}
 
 	.zhu_yao_an_niu,
 	.ci_yao_an_niu {
@@ -165,10 +170,6 @@
 		color: #087e67;
 	}
 
-	.xiao_hao {
-		min-height: 32px;
-		font-size: 12px;
-	}
 
 	.wen_ben_an_niu {
 		margin: 4px 0;
@@ -193,38 +194,12 @@
 		flex-wrap: wrap;
 	}
 
-	.liang_duan_dui_qi {
-		justify-content: space-between;
-	}
 
-	.zhan_kai {
-		flex: 1;
-		min-width: 0;
-	}
 
 	.biao_ji,
-	.fen_lei_biao_qian {
-		padding: 5px 9px;
-		border-radius: 14px;
-		/* background-color: #e7f4ef; */
-		color: #087e67;
-		font-size: 12px;
-	}
 
-	.fen_lei_biao_qian {
-		border: 1px solid #c9e0d7;
-	}
 
-	.ka_pian_di_bu {
-		margin-top: 12px;
-	}
 
-	.lie_biao_hang {
-		justify-content: space-between;
-		min-height: 50px;
-		padding: 9px 2px;
-		border-bottom: 1px solid #edf1ef;
-	}
 
 	.jian_tou {
 		color: #7c8986;
@@ -252,19 +227,7 @@
 		text-align: center;
 	}
 
-	.di_zhi_xin_xi {
-		display: flex;
-		flex-direction: column;
-		margin: 8px 0;
-		padding: 12px;
-		border: 1px solid #e8edeb;
-		border-radius: 9px;
-	}
 
-	.liao_tian_ye {
-		display: flex;
-		flex-direction: column;
-	}
 
 	.xiao_xi_lie_biao {
 		height: 360px;
@@ -289,7 +252,4 @@
 		padding-bottom: 10px;
 	}
 
-	.bian_ji_shu_ru_kuang {
-		margin: 0;
-	}
 </style>

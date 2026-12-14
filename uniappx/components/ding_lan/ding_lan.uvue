@@ -84,12 +84,6 @@ function 返回() {
 
 <style>
 /* 组件里也有 text，uni-app x 不继承父 view 字体，字体得在组件内再注册一次 */
-@font-face { font-family: 'PJS400'; src: url('/static/hui_hua/fonts/PlusJakartaSans-400.ttf'); }
-@font-face { font-family: 'PJS600'; src: url('/static/hui_hua/fonts/PlusJakartaSans-600.ttf'); }
-@font-face { font-family: 'PJS700'; src: url('/static/hui_hua/fonts/PlusJakartaSans-700.ttf'); }
-@font-face { font-family: 'PJS800'; src: url('/static/hui_hua/fonts/PlusJakartaSans-800.ttf'); }
-@font-face { font-family: 'SG600'; src: url('/static/hui_hua/fonts/SpaceGrotesk-600.ttf'); }
-@font-face { font-family: 'SG700'; src: url('/static/hui_hua/fonts/SpaceGrotesk-700.ttf'); }
 
 .dl_ye_biao_ti, .dl_pin_pai_zhu { font-family: 'PJS400'; }
 .dl_pin_pai, .dl_pin_pai_fu { font-family: 'SG600'; }

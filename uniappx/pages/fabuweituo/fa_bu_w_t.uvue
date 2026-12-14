@@ -975,12 +975,6 @@ const 坞底距 = computed(() : number => 窗口底高.value)
 <style>
 	/* 设计稿字体：Plus Jakarta Sans（标题/正文）、Space Grotesk（标签/按钮）。
 	   按字重落地为本地 ttf，web 与 App 都不依赖 Google Fonts 外链。 */
-@font-face { font-family: 'PJS400'; src: url('/static/hui_hua/fonts/PlusJakartaSans-400.ttf'); }
-@font-face { font-family: 'PJS600'; src: url('/static/hui_hua/fonts/PlusJakartaSans-600.ttf'); }
-@font-face { font-family: 'PJS700'; src: url('/static/hui_hua/fonts/PlusJakartaSans-700.ttf'); }
-@font-face { font-family: 'PJS800'; src: url('/static/hui_hua/fonts/PlusJakartaSans-800.ttf'); }
-@font-face { font-family: 'SG600'; src: url('/static/hui_hua/fonts/SpaceGrotesk-600.ttf'); }
-@font-face { font-family: 'SG700'; src: url('/static/hui_hua/fonts/SpaceGrotesk-700.ttf'); }
 
 	/* uni-app x 的 text 不继承父 view 字体，每类文字单独指定 */
 	.fb_mo_biao_zhu, .fb_mo_ka_biao, .fb_fen_biao, .fb_qian_shu, .fb_tan_biao {

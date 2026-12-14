@@ -883,12 +883,6 @@ onHide(() => {
 <style>
 /* 设计稿字体：Plus Jakarta Sans（正文/标题）、Space Grotesk（标签）。
    按字重落地为本地 ttf，web 与 App 都不依赖 Google Fonts 外链。 */
-@font-face { font-family: 'PJS400'; src: url('/static/hui_hua/fonts/PlusJakartaSans-400.ttf'); }
-@font-face { font-family: 'PJS500'; src: url('/static/hui_hua/fonts/PlusJakartaSans-500.ttf'); }
-@font-face { font-family: 'PJS600'; src: url('/static/hui_hua/fonts/PlusJakartaSans-600.ttf'); }
-@font-face { font-family: 'PJS700'; src: url('/static/hui_hua/fonts/PlusJakartaSans-700.ttf'); }
-@font-face { font-family: 'SG600'; src: url('/static/hui_hua/fonts/SpaceGrotesk-600.ttf'); }
-@font-face { font-family: 'SG700'; src: url('/static/hui_hua/fonts/SpaceGrotesk-700.ttf'); }
 
 /* 字体在 uni-app x 里不继承，逐类声明避免回退到系统字体 */
 .dh_ming, .dh_zheng_wen, .dh_xi_tong_zi, .dh_hao_ping, .dh_fen_ge,

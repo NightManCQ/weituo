@@ -766,10 +766,6 @@ function 结束滑动() { 上次序.value = -1 }
 
 <style>
 /* 设计稿字体：Plus Jakarta Sans（正文）、Space Grotesk（标签），全部本地 ttf */
-@font-face { font-family: 'PJS400'; src: url('/static/hui_hua/fonts/PlusJakartaSans-400.ttf'); }
-@font-face { font-family: 'PJS600'; src: url('/static/hui_hua/fonts/PlusJakartaSans-600.ttf'); }
-@font-face { font-family: 'SG600'; src: url('/static/hui_hua/fonts/SpaceGrotesk-600.ttf'); }
-@font-face { font-family: 'SG700'; src: url('/static/hui_hua/fonts/SpaceGrotesk-700.ttf'); }
 
 .lxr_sou_suo_kuang, .lxr_kuai_fu, .lxr_fu_zi, .lxr_kong_fu, .lxr_tong_ji_fu { font-family: 'PJS400'; }
 .lxr_kuai_ming, .lxr_ming, .lxr_kong_ming { font-family: 'PJS600'; }

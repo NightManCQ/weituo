@@ -973,12 +973,6 @@
 <style>
 	/* 设计稿字体：Plus Jakarta Sans（正文/标题）、Space Grotesk（标签）。
 	   按字重落地为本地 ttf，web 与 App 都不依赖 Google Fonts 外链。 */
-@font-face { font-family: 'PJS400'; src: url('/static/hui_hua/fonts/PlusJakartaSans-400.ttf'); }
-@font-face { font-family: 'PJS600'; src: url('/static/hui_hua/fonts/PlusJakartaSans-600.ttf'); }
-@font-face { font-family: 'PJS700'; src: url('/static/hui_hua/fonts/PlusJakartaSans-700.ttf'); }
-@font-face { font-family: 'PJS800'; src: url('/static/hui_hua/fonts/PlusJakartaSans-800.ttf'); }
-@font-face { font-family: 'SG600'; src: url('/static/hui_hua/fonts/SpaceGrotesk-600.ttf'); }
-@font-face { font-family: 'SG700'; src: url('/static/hui_hua/fonts/SpaceGrotesk-700.ttf'); }
 
 	/* uni-app x 的 text 不继承父 view 字体，每个文字类都要单独指定 */
 	.wt_biao_ti, .wt_xiao_biao_ti, .wt_bao_biao, .wt_zheng_wen,

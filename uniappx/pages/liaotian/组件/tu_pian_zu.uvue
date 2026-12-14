@@ -50,9 +50,6 @@ function 点图(序号 : number) {
 
 <style>
 /* 组件内也有 text，uni-app x 不继承父 view 字体，字体得在组件内再注册一次 */
-@font-face { font-family: 'PJS400'; src: url('/static/hui_hua/fonts/PlusJakartaSans-400.ttf'); }
-@font-face { font-family: 'PJS500'; src: url('/static/hui_hua/fonts/PlusJakartaSans-500.ttf'); }
-@font-face { font-family: 'SG700'; src: url('/static/hui_hua/fonts/SpaceGrotesk-700.ttf'); }
 
 /* ---------- 外框：w-full rounded-xl overflow-hidden shadow-md bg-surface-container-low p-1.5 ---------- */
 .tpz {
