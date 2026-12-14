@@ -5,7 +5,7 @@ import type { 好友消息, 群消息, 用户 } from '../../common/leixing'
 import { 创建编号, 发送请求, 读取当前用户 } from '../../common/wangluo'
 import { 订阅实时事件 } from '../../common/实时'
 import type { 实时事件 } from '../../common/实时'
-import { 清零会话新消息条数 } from '../xiaoxi/会话列表'
+import { 清零会话新消息条数, 设置当前打开会话, 清除当前打开会话 } from '../xiaoxi/会话列表'
 import { 格式化日期标签, 格式化消息时间, 消息日期键 } from '../xiaoxi/时间'
 import WeiTuoJinDuKa from './组件/wei_tuo_jin_du_ka.uvue'
 import WenJianKa from './组件/wen_jian_ka.uvue'
@@ -353,10 +353,12 @@ function 添加好友消息(消息 : 好友消息) {
 function 处理好友实时事件(事件 : 实时事件) {
 	if (事件.事件类型 != '私聊消息已创建' || 事件.数据 == null) return
 	const 数据 = 事件.数据
-	const 联系人编号 = 数据['联系人编号'] ?? 数据['contact_user_id']
-	if (会话类型.value != '好友' || !当前用户.value || 联系人编号 != 业务编号.value) return
-	const 消息编号 = 数据['消息编号'] ?? 数据['message_id']
 	const 消息会话编号 = 数据['会话编号'] ?? 数据['conversation_id'] ?? 事件.会话编号
+	// 私聊走 c/会话编号 会话级主题：按会话编号过滤即可，不再依赖「联系人编号」，
+	// 也不再限制发送者必须是对方——自己发的消息在别的端同样要渲染。
+	if (会话类型.value != '好友' || !当前用户.value) return
+	if (typeof 消息会话编号 != 'string' || 消息会话编号 != 会话编号.value) return
+	const 消息编号 = 数据['消息编号'] ?? 数据['message_id']
 	const 发送者编号 = 数据['发送者编号'] ?? 数据['sender_id']
 	const 发送者昵称 = 数据['发送者昵称'] ?? 数据['sender_nickname']
 	const 客户端消息编号 = 数据['客户端消息编号'] ?? 数据['client_message_id']
@@ -364,7 +366,6 @@ function 处理好友实时事件(事件 : 实时事件) {
 	const 创建时间 = 数据['创建时间'] ?? 数据['created_at']
 	if (
 		typeof 消息编号 != 'string' ||
-		typeof 消息会话编号 != 'string' ||
 		typeof 发送者编号 != 'string' ||
 		typeof 发送者昵称 != 'string' ||
 		typeof 客户端消息编号 != 'string' ||
@@ -374,7 +375,6 @@ function 处理好友实时事件(事件 : 实时事件) {
 		console.error('好友私聊 MQTT 事件缺少消息字段', 事件.原始事件)
 		return
 	}
-	if (发送者编号 != 当前用户.value.用户编号 && 发送者编号 != 业务编号.value) return
 	添加好友消息({
 		消息编号,
 		会话编号: 消息会话编号,
@@ -493,8 +493,8 @@ async function 发送() {
 			const 消息 = await 发送请求<好友消息>(`/my/friends/${encodeURIComponent(业务编号.value)}/messages`, {
 				method: 'POST',
 				data: {
-					client_message_id: 待发送消息.客户端消息编号,
-					content: 待发送消息.正文,
+					客户端消息编号: 待发送消息.客户端消息编号,
+					消息正文: 待发送消息.正文,
 				} as UTSJSONObject,
 			})
 			添加好友消息(消息)
@@ -642,11 +642,16 @@ onLoad((参数) => {
 	业务编号.value = 参数['bian_hao'] as string || ''
 	群消息列表.value = []
 	好友消息列表.value = []
-	if (会话编号.value) 清零会话新消息条数(会话编号.value)
+	if (会话编号.value) {
+		清零会话新消息条数(会话编号.value)
+		// 在会话页内收到的消息直接渲染，不计未读（会话列表据此判断是否 +1）
+		设置当前打开会话(会话编号.value)
+	}
 })
 onShow(() => {
 	// 从登录页返回时 onLoad 不会再触发，这里补一次用户读取（旧版只在 onLoad 读）
 	当前用户.value = 读取当前用户()
+	if (会话编号.value) 设置当前打开会话(会话编号.value)
 	if (取消订阅 == null) {
 		取消订阅 = 订阅实时事件((事件) => {
 			if (会话类型.value == '好友') 处理好友实时事件(事件)
@@ -658,6 +663,7 @@ onShow(() => {
 onHide(() => {
 	取消订阅?.()
 	取消订阅 = null
+	if (会话编号.value) 清除当前打开会话(会话编号.value)
 	// 离开页面时收掉发送后的聚焦兜底，避免在别的页面被抢焦点
 	停止保持聚焦()
 })

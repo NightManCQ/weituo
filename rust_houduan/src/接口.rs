@@ -47,6 +47,7 @@ pub(crate) async fn 启动(状态: 应用状态, 配置: 运行配置) -> Result
         .route("/_AMapService/{*path}", get(代理高德地图服务))
         .route("/api/v1/auth/register", post(认证::注册用户))
         .route("/api/v1/auth/login", post(认证::登录用户))
+        .route("/api/v1/auth/mqtt-token", post(认证::刷新消息令牌))
         .route("/api/v1/map/reverse-geocode", get(地图::逆向地理编码))
         .route("/api/v1/map/nearby-addresses", get(地图::周边地址))
         .route("/api/v1/groups", post(群聊::创建群组))

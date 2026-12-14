@@ -31,7 +31,7 @@ import { 读取当前用户 } from '../../common/wangluo'
  */
 type 标签名 = '消息' | '联系人' | '世界' | '我的'
 
-const 当前标签 = ref<标签名>('世界')
+const 当前标签 = ref<标签名>('消息')
 
 // setup 同步取一次，避免 onLoad 之后才赋值导致首帧顶栏 padding / 底栏偏移不对
 const 系统信息 : any = uni.getSystemInfoSync()

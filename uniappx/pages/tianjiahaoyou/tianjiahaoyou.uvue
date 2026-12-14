@@ -39,7 +39,7 @@ async function 搜索用户() {
   正在搜索.value = true
   try {
     const 用户列表 = await 发送请求<用户搜索结果[]>(
-      `/my/friends/search?login_name=${encodeURIComponent(登录名)}`,
+      `/my/friends/search?${encodeURIComponent('登录名')}=${encodeURIComponent(登录名)}`,
     )
     if (当前搜索序号 != 搜索序号) return
     搜索结果.value = 用户列表[0] ?? null

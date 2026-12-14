@@ -51,8 +51,8 @@ export function 发送好友申请(目标用户编号 : string, 附言 : string)
  return 发送请求('/my/friend-requests', {
    method: 'POST',
    data: {
-     target_user_id: 目标用户编号,
-     message: 附言,
+     目标用户编号: 目标用户编号,
+     申请附言: 附言,
    } as UTSJSONObject,
  })
 }

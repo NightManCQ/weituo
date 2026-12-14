@@ -1,5 +1,5 @@
-import { 获取令牌, 读取当前用户 } from "./wangluo";
-import { 读取MQTT地址 } from "./本地存储";
+import { 获取令牌, 读取当前用户, 发送请求 } from "./wangluo";
+import { 存储令牌, 读取MQTT地址 } from "./本地存储";
 import { 会话列表, 新增或刷新会话, 更新会话最近消息 } from "../pages/xiaoxi/会话列表";
 import { 使用全局变量, 用户信息 } from "../状态/全局.ts";
 import type { 用户 } from "./leixing";
@@ -65,7 +65,7 @@ emqxMqtt.注册事件监听("message", (数据: MQTT事件数据) => {
   if (typeof 数据.主题 != "string") return;
   try {
     const 原始事件 = 解析MQTT载荷(数据.载荷 ?? 数据.二进制载荷);
-    console.log("---------------mqtt事件", 原始事件);
+    console.log("---------------mqtt事件",数据, 原始事件);
 
     if (原始事件 == null) return;
     const 事件类型值 = 读取记录值(原始事件, ["事件类型", "event_type"]);
@@ -92,10 +92,10 @@ emqxMqtt.注册事件监听("message", (数据: MQTT事件数据) => {
     if (事件类型 == "私聊消息已创建") {
       const 消息正文 = 读取记录值(事件数据, ["消息正文", "message_body"]);
       const 创建时间 = 读取记录值(事件数据, ["创建时间", "created_at", "发生时间"]);
-      const 私聊会话编号 = 读取记录值(事件数据, ["会话编号", "conversation_id"]);
-      const 发送者编号 = 读取记录值(事件数据, ["发送者编号", "sender_user_id"]);
-      const 当前用户编号 = 当前用户?.用户编号 || 用户信息.value.用户编号;
-      if (发送者编号 != 当前用户编号 && typeof 私聊会话编号 == "string" && typeof 消息正文 == "string") {
+      const 私聊会话编号 = 读取记录值(事件数据, ["会话编号", "conversation_id"]) ?? 会话编号;
+      // c/主题是会话级主题：发送方自己也会收到一份，用来在别的端/会话列表侧同步，
+      // 未读是否 +1 由 更新会话最近消息 按「是否停留在这个会话页」判断。
+      if (typeof 私聊会话编号 == "string" && typeof 消息正文 == "string") {
         更新会话最近消息(私聊会话编号, 消息正文, typeof 创建时间 == "string" ? 创建时间 : new Date().toISOString(), 数据.主题);
       }
     }
@@ -134,7 +134,6 @@ emqxMqtt.注册事件监听("message", (数据: MQTT事件数据) => {
           成员数: null,
           申请人登录名: typeof 申请人登录名 == "string" ? 申请人登录名 : null,
           申请附言: typeof 申请附言 == "string" ? 申请附言 : null,
-          MQTT主题: `u/${当前用户编号}`,
         });
       }
     }
@@ -157,7 +156,6 @@ emqxMqtt.注册事件监听("message", (数据: MQTT事件数据) => {
           会话状态: "待接受",
           成员数: null,
           邀请人编号: typeof 邀请人编号 == "string" ? 邀请人编号 : null,
-          MQTT主题: `u/${当前用户编号}`,
         });
       }
     }
@@ -261,5 +259,33 @@ export async function 断开实时消息() {
     await emqxMqtt.断开连接();
   } catch (原因) {
     console.error("断开 MQTT 实时连接失败", 原因);
+  }
+}
+
+type 消息凭据 = {
+  访问令牌: string;
+  消息地址: string;
+};
+
+/**
+ * 换取一份带最新订阅权限的访问令牌并重连。
+ *
+ * EMQX 的订阅权限来自 JWT 的 acl 声明，登录时只签发一次快照：
+ * 刚同意好友申请（新 c/会话编号）或刚加入群组（新 q/群组编号）时，
+ * 旧令牌里没有新主题，直接订阅会被 Broker 拒绝。
+ * 因此新增会话后必须换令牌重连，重连时会按最新会话列表重新订阅。
+ */
+export async function 刷新消息访问权限(): Promise<boolean> {
+  const 用户 = 当前用户 ?? 读取当前用户();
+  if (用户 == null || !获取令牌()) return false;
+  try {
+    const 凭据 = await 发送请求<消息凭据>("/auth/mqtt-token", { method: "POST" });
+    if (typeof 凭据.访问令牌 != "string" || 凭据.访问令牌 == "") return false;
+    存储令牌(凭据.访问令牌);
+    await 连接实时消息(用户);
+    return true;
+  } catch (原因) {
+    console.error("刷新消息订阅凭据失败", 原因);
+    return false;
   }
 }

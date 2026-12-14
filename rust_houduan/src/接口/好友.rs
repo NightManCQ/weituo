@@ -133,23 +133,24 @@ pub(super) struct 好友聊天会话视图 {
 
 #[derive(Deserialize)]
 pub(super) struct 用户搜索条件 {
-    #[serde(rename = "login_name")]
+    #[serde(rename = "登录名", alias = "login_name")]
     登录名: String,
 }
 
 #[derive(Deserialize)]
 pub(super) struct 好友申请请求 {
-    #[serde(rename = "target_user_id")]
+    /// 参数名与 好友_申请.目标用户编号 一致；target_user_id 仅作旧客户端兼容
+    #[serde(rename = "目标用户编号", alias = "target_user_id")]
     目标用户编号: Uuid,
-    #[serde(rename = "message", default)]
+    #[serde(rename = "申请附言", alias = "message", default)]
     申请附言: String,
 }
 
 #[derive(Deserialize)]
 pub(super) struct 私聊消息请求 {
-    #[serde(alias = "client_message_id")]
+    #[serde(rename = "客户端消息编号", alias = "client_message_id")]
     客户端消息编号: String,
-    #[serde(alias = "content")]
+    #[serde(rename = "消息正文", alias = "content")]
     消息正文: String,
 }
 
@@ -540,13 +541,27 @@ pub(super) async fn 创建好友申请(
     Ok(Json(serde_json::json!({"消息": "好友申请已发送"})))
 }
 
+#[derive(Serialize)]
+pub(super) struct 同意好友申请响应 {
+    pub(super) 消息: &'static str,
+    /// 好友_会话.会话编号，客户端据此订阅 c/会话编号 并打开私聊页
+    pub(super) 会话编号: Uuid,
+    pub(super) 好友编号: Uuid,
+}
+
 pub(super) async fn 同意好友申请(
     State(状态): State<应用状态>,
     Path(申请编号): Path<Uuid>,
     请求: axum::http::Request<axum::body::Body>,
-) -> Result<Json<serde_json::Value>, 应用错误> {
-    处理好友申请(&状态.数据库, 当前用户编号(&请求)?, 申请编号, true).await?;
-    Ok(Json(serde_json::json!({"消息": "已添加好友"})))
+) -> Result<Json<同意好友申请响应>, 应用错误> {
+    let (会话编号, 好友编号) = 处理好友申请(&状态.数据库, 当前用户编号(&请求)?, 申请编号, true)
+        .await?
+        .ok_or_else(|| 应用错误::内部错误(anyhow::anyhow!("同意好友申请后缺少会话编号")))?;
+    Ok(Json(同意好友申请响应 {
+        消息: "已添加好友",
+        会话编号,
+        好友编号,
+    }))
 }
 
 pub(super) async fn 拒绝好友申请(
@@ -554,16 +569,17 @@ pub(super) async fn 拒绝好友申请(
     Path(申请编号): Path<Uuid>,
     请求: axum::http::Request<axum::body::Body>,
 ) -> Result<Json<serde_json::Value>, 应用错误> {
-    处理好友申请(&状态.数据库, 当前用户编号(&请求)?, 申请编号, false).await?;
+    let _ = 处理好友申请(&状态.数据库, 当前用户编号(&请求)?, 申请编号, false).await?;
     Ok(Json(serde_json::json!({"消息": "已拒绝好友申请"})))
 }
 
+/// 同意时返回 (好友_会话.会话编号, 申请人编号)；拒绝返回 None。
 async fn 处理好友申请(
     数据库: &PgPool,
     当前编号: Uuid,
     申请编号: Uuid,
     同意: bool,
-) -> Result<(), 应用错误> {
+) -> Result<Option<(Uuid, Uuid)>, 应用错误> {
     let mut 事务 = 数据库.begin().await?;
     let 申请记录 = sqlx::query(
         r#"SELECT "申请人编号", "目标用户编号", "申请状态"
@@ -582,6 +598,7 @@ async fn 处理好友申请(
         return Err(应用错误::冲突("该好友申请已处理".into()));
     }
 
+    let mut 处理结果 = None;
     if 同意 {
         let 用户对 = 好友编号对(当前编号, 申请人编号);
         sqlx::query(
@@ -592,16 +609,19 @@ async fn 处理好友申请(
         .bind(用户对.1)
         .execute(&mut *事务)
         .await?;
-        sqlx::query(
+        let 会话 = sqlx::query(
             r#"INSERT INTO "好友_会话" ("会话编号", "用户甲编号", "用户乙编号")
                VALUES ($1, $2, $3)
-               ON CONFLICT ("用户甲编号", "用户乙编号") DO NOTHING"#,
+               ON CONFLICT ("用户甲编号", "用户乙编号")
+               DO UPDATE SET "用户甲编号" = EXCLUDED."用户甲编号"
+               RETURNING "会话编号""#,
         )
         .bind(Uuid::new_v4())
         .bind(用户对.0)
         .bind(用户对.1)
-        .execute(&mut *事务)
+        .fetch_one(&mut *事务)
         .await?;
+        处理结果 = Some((会话.get("会话编号"), 申请人编号));
     }
     sqlx::query(
         r#"UPDATE "好友_申请"
@@ -613,7 +633,7 @@ async fn 处理好友申请(
     .execute(&mut *事务)
     .await?;
     事务.commit().await?;
-    Ok(())
+    Ok(处理结果)
 }
 
 pub(super) async fn 删除好友(
@@ -771,8 +791,8 @@ pub(super) async fn 发送私聊消息(
     .await?
     .ok_or_else(|| 应用错误::禁止访问("只有正常账号之间的好友可以发送私聊".into()))?;
     let 发送者昵称: String = 好友状态.get("发送者昵称");
-    let 好友昵称: String = 好友状态.get("好友昵称");
-    let mut 待发布事件编号 = Vec::with_capacity(2);
+    let _好友昵称: String = 好友状态.get("好友昵称");
+    let mut 待发布事件编号 = None;
     let 会话编号: Uuid = sqlx::query(
         r#"INSERT INTO "好友_会话" ("会话编号", "用户甲编号", "用户乙编号")
            VALUES ($1, $2, $3)
@@ -810,55 +830,40 @@ pub(super) async fn 发送私聊消息(
         ));
     }
     if 记录.get::<Uuid, _>("消息编号") == 新消息编号 {
-        for 通知用户编号 in [当前编号, 好友编号] {
-            let 事件编号 = Uuid::new_v4();
-            let 联系人编号 = if 通知用户编号 == 当前编号 {
-                好友编号
-            } else {
-                当前编号
-            };
-            let 联系人昵称 = if 通知用户编号 == 当前编号 {
-                好友昵称.clone()
-            } else {
-                发送者昵称.clone()
-            };
-            let 事件 = serde_json::json!({
-                "事件编号": 事件编号,
-                "事件类型": "私聊消息已创建",
-                "结构版本": 1,
-                "发生时间": Utc::now(),
+        // 私聊只投递一份：主题 c/会话编号，收发双方（含各自多端）订阅同一主题。
+        // 发送方自己的消息由 HTTP 响应回显，客户端按 客户端消息编号 去重。
+        let 事件编号 = Uuid::new_v4();
+        let 事件 = serde_json::json!({
+            "事件编号": 事件编号,
+            "事件类型": "私聊消息已创建",
+            "结构版本": 1,
+            "发生时间": Utc::now(),
+            "会话编号": 会话编号,
+            "数据": {
+                "消息编号": 记录.get::<Uuid, _>("消息编号"),
                 "会话编号": 会话编号,
-                "通知用户编号": 通知用户编号,
-                "数据": {
-                    "消息编号": 记录.get::<Uuid, _>("消息编号"),
-                    "会话编号": 会话编号,
-                    "联系人编号": 联系人编号,
-                    "联系人昵称": 联系人昵称,
-                    "发送者编号": 当前编号,
-                    "发送者昵称": 发送者昵称,
-                    "客户端消息编号": 记录.get::<String, _>("客户端消息编号"),
-                    "消息正文": 记录.get::<String, _>("消息正文"),
-                    "创建时间": 记录.get::<DateTime<Utc>, _>("创建时间")
-                }
-            });
-            sqlx::query(
-                r#"INSERT INTO "事务发件箱" ("事件编号", "事件类型", "主题", "事件内容")
-                   VALUES ($1, '私聊消息已创建', $2, $3)"#,
-            )
-            .bind(事件编号)
-            .bind(构造用户通知主题(通知用户编号))
-            .bind(事件)
-            .execute(&mut *事务)
-            .await?;
-            待发布事件编号.push(事件编号);
-        }
+                "发送者编号": 当前编号,
+                "发送者昵称": 发送者昵称,
+                "客户端消息编号": 记录.get::<String, _>("客户端消息编号"),
+                "消息正文": 记录.get::<String, _>("消息正文"),
+                "创建时间": 记录.get::<DateTime<Utc>, _>("创建时间")
+            }
+        });
+        sqlx::query(
+            r#"INSERT INTO "事务发件箱" ("事件编号", "事件类型", "主题", "事件内容")
+               VALUES ($1, '私聊消息已创建', $2, $3)"#,
+        )
+        .bind(事件编号)
+        .bind(构造会话消息主题(会话编号))
+        .bind(事件)
+        .execute(&mut *事务)
+        .await?;
+        待发布事件编号 = Some(事件编号);
     }
     事务.commit().await?;
     let 数据库 = 状态.数据库.clone();
     let 消息代理 = 状态.消息代理.clone();
-    for 事件编号 in 待发布事件编号 {
-        let 数据库 = 数据库.clone();
-        let 消息代理 = 消息代理.clone();
+    if let Some(事件编号) = 待发布事件编号 {
         tokio::spawn(async move {
             if let Err(错误) =
                 crate::工作者::发布单个发件箱事件(&数据库, &消息代理, 事件编号).await

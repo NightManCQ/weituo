@@ -6,7 +6,8 @@
 	// 本页由首页 pages/shou_ye/shou_ye 用 v-if 当组件挂载，自身不再渲染底栏。
 	// 委托广场 / 发布委托已改为独立页面，快捷入口直接页面级跳转，不再抛 change-tab。
 
-	import type { 用户, 消息会话 } from '../../common/leixing'
+	import type { 用户, 消息会话, 同意好友申请结果 } from '../../common/leixing'
+	import { 刷新消息访问权限 } from '../../common/实时'
 	import { 格式化会话时间 } from './时间'
 	import {
 		会话列表 as 真实会话列表,
@@ -226,22 +227,37 @@
 		正在处理键.value = 键
 		try {
 			if (类型 == '好友验证') {
-				await 发送请求(`/my/friend-requests/${encodeURIComponent(会话.会话编号)}/${操作}`, {
-					method: 'POST',
-				})
+				if (操作 == 'accept') {
+					// 返回 好友_会话.会话编号：客户端要用它订阅 c/会话编号 并打开私聊页，
+					// 不能像旧版那样前端拼 `私聊-${关联编号}`（不是数据库里的会话编号）。
+					const 结果 = await 发送请求<同意好友申请结果>(`/my/friend-requests/${encodeURIComponent(会话.会话编号)}/accept`, {
+						method: 'POST',
+					})
+					转换好友验证为好友会话(会话.会话编号, 结果.会话编号)
+					// 新会话的 c/主题不在登录时签发的 ACL 里，先换令牌重连再订阅
+					await 刷新消息访问权限()
+					uni.navigateTo({
+						url: `/pages/liaotian/dui_hua?hui_hua=${encodeURIComponent(结果.会话编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(结果.好友编号)}`,
+					})
+				} else {
+					await 发送请求(`/my/friend-requests/${encodeURIComponent(会话.会话编号)}/reject`, {
+						method: 'POST',
+					})
+					移除会话(会话.会话编号, '好友验证')
+				}
 			} else {
 				await 发送请求(`/group-invitations/${encodeURIComponent(会话.会话编号)}/${操作}`, {
 					method: 'POST',
 				})
-			}
-			if (类型 == '好友验证' && 操作 == 'accept') 转换好友验证为好友会话(会话.会话编号)
-			if (类型 == '好友验证' && 操作 == 'reject') 移除会话(会话.会话编号, '好友验证')
-
-
-			if (操作 == 'accept' && 类型 == '群邀请') {
-				uni.navigateTo({
-					url: `/pages/liaotian/liaotian?hui_hua=${encodeURIComponent(会话.关联编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话.关联编号)}`,
-				})
+				if (操作 == 'accept') {
+					// 入群后要订阅 q/群组编号，同样需要重新签发令牌
+					await 刷新消息访问权限()
+					uni.navigateTo({
+						url: `/pages/liaotian/liaotian?hui_hua=${encodeURIComponent(会话.关联编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话.关联编号)}`,
+					})
+				} else {
+					移除会话(会话.会话编号, '群邀请')
+				}
 			}
 		} catch (原因) {
 			uni.showToast({

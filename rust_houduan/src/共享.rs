@@ -233,6 +233,12 @@ pub(crate) fn 构造用户通知主题(用户编号: Uuid) -> String {
     format!("u/{用户编号}")
 }
 
+/// 私聊消息主题：c/会话编号，数据源为 好友_会话.会话编号。
+/// 收发双方订阅同一个主题，多端登录时各端都能收到，不依赖「按用户双发」。
+pub(crate) fn 构造会话消息主题(会话编号: Uuid) -> String {
+    format!("c/{会话编号}")
+}
+
 pub(crate) fn 构造任务事件主题(
     关联群组编号: Option<Uuid>, 发布者编号: Uuid
 ) -> String {
@@ -244,7 +250,7 @@ pub(crate) fn 构造任务事件主题(
 
 #[cfg(test)]
 mod mqtt_主题测试 {
-    use super::{构造任务事件主题, 构造用户通知主题};
+    use super::{构造会话消息主题, 构造任务事件主题, 构造用户通知主题};
     use uuid::Uuid;
 
     #[test]
@@ -262,6 +268,12 @@ mod mqtt_主题测试 {
     fn 用户通知主题使用稳定的用户编号() {
         let 用户编号 = Uuid::new_v4();
         assert_eq!(构造用户通知主题(用户编号), format!("u/{用户编号}"));
+    }
+
+    #[test]
+    fn 私聊消息主题使用好友会话编号() {
+        let 会话编号 = Uuid::new_v4();
+        assert_eq!(构造会话消息主题(会话编号), format!("c/{会话编号}"));
     }
 }
 

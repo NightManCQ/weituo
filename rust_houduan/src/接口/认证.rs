@@ -12,6 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
+use serde::Serialize;
 use sqlx::Row;
 use tracing::error;
 use uuid::Uuid;
@@ -128,16 +129,55 @@ async fn 查询用户消息主题(
     .bind(用户编号)
     .fetch_all(数据库)
     .await?;
+    let 会话编号列表: Vec<Uuid> = sqlx::query_scalar(
+        r#"SELECT "会话编号"
+           FROM "好友_会话"
+           WHERE "用户甲编号" = $1 OR "用户乙编号" = $1
+           ORDER BY "会话编号""#,
+    )
+    .bind(用户编号)
+    .fetch_all(数据库)
+    .await?;
     let mut 主题列表 = 群组编号列表
         .into_iter()
         .map(|群组编号| format!("q/{群组编号}"))
         .collect::<Vec<_>>();
+    主题列表.extend(
+        会话编号列表
+            .into_iter()
+            .map(构造会话消息主题),
+    );
     主题列表.push(构造用户通知主题(用户编号));
     Ok(主题列表)
 }
 
 fn 获取消息地址() -> String {
     env::var("MQTT_PUBLIC_URL").unwrap_or_else(|_| "ws://localhost:9001/mqtt".into())
+}
+
+#[derive(Serialize)]
+pub(super) struct 消息凭据响应 {
+    pub(super) 访问令牌: String,
+    pub(super) 消息地址: String,
+}
+
+/// 重新签发带最新订阅权限的访问令牌。
+/// EMQX 的订阅权限取自 JWT 的 acl 声明，登录时是一次性快照；
+/// 新建好友会话（c/主题）或加入群组（q/主题）后必须换令牌重连才能订阅。
+pub(super) async fn 刷新消息令牌(
+    State(状态): State<应用状态>,
+    请求: axum::http::Request<axum::body::Body>,
+) -> Result<Json<消息凭据响应>, 应用错误> {
+    let 用户编号 = 请求
+        .extensions()
+        .get::<当前用户>()
+        .map(|用户| 用户.编号)
+        .ok_or_else(|| 应用错误::未授权("请先登录".into()))?;
+    let 主题列表 = 查询用户消息主题(&状态.数据库, 用户编号).await?;
+    Ok(Json(消息凭据响应 {
+        访问令牌: 签发访问令牌(用户编号, &状态.令牌密钥, 主题列表)?,
+        消息地址: 获取消息地址(),
+    }))
 }
 
 pub(super) async fn 注册用户(

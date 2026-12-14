@@ -171,6 +171,13 @@ export type 好友消息 = {
   创建时间: string
 }
 
+/** POST /my/friend-requests/{申请编号}/accept 的返回：会话编号来自 好友_会话 表 */
+export type 同意好友申请结果 = {
+  消息: string
+  会话编号: string
+  好友编号: string
+}
+
 export type 积分账户 = {
   可用积分: number
   冻结积分: number
