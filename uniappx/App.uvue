@@ -1,5 +1,4 @@
 <script setup>
-	import { 准备数据库 } from './common/sqllite'
 	import { 使用全局变量 } from "./状态/全局.ts"
 	import { 应用初始化 } from './App.ts'
 
