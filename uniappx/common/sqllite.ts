@@ -21,7 +21,7 @@
  *   保存会话(...) / 查询会话列表(...)  // 之后全程同步，两端通用
  */
 
-import type { 消息会话 } from './leixing'
+import type { 消息会话 } from './类型'
 
 // #ifdef APP-ANDROID || WEB 
 import {

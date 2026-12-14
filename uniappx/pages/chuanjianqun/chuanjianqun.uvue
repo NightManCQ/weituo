@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
-import type { 用户 } from '../../common/leixing'
-import { 发送请求, 读取当前用户 } from '../../common/wangluo'
+import type { 用户 } from '../../common/类型'
+import { 发送请求, 读取当前用户 } from '../../common/网络'
 
 const 当前用户 = ref<用户 | null>(null)
 const 群名称 = ref('')

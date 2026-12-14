@@ -1,7 +1,7 @@
 <script setup lang="ts">
 	import { onUnmounted, ref } from 'vue'
-	import type { 用户 } from '../../common/leixing'
-	import { 发送请求 } from '../../common/wangluo'
+	import type { 用户 } from '../../common/类型'
+	import { 发送请求 } from '../../common/网络'
 	import { 连接实时消息 } from '../../common/实时'
 	import { 刷新会话列表 } from '../xiaoxi/会话列表'
 	import { 存储MQTT地址, 存储令牌, 存储用户信息 } from '../../common/本地存储'

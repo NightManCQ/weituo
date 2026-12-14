@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onLoad, onReady } from '@dcloudio/uni-app'
 import { computed, getCurrentInstance, ref } from 'vue'
-import type { 周边地址, 任务位置 } from '../../common/leixing'
-import { 查询周边地址, 解析坐标地址 } from '../../common/wangluo'
+import type { 周边地址, 任务位置 } from '../../common/类型'
+import { 查询周边地址, 解析坐标地址 } from '../../common/网络'
 import { 存储委托位置 } from '../../common/本地存储'
 
 // 底部列表的一行：周边模式下地图中心点本身也算一行，键固定，其余行用高德 POI 编号

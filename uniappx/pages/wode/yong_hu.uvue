@@ -1,8 +1,8 @@
 <script setup lang="ts">
 	import { onShow } from '@dcloudio/uni-app'
 	import { computed, onMounted, ref } from 'vue'
-	import type { 积分账户, 积分流水, 用户 } from '../../common/leixing'
-	import { 发送请求, 读取当前用户, 获取API地址 } from '../../common/wangluo'
+	import type { 积分账户, 积分流水, 用户 } from '../../common/类型'
+	import { 发送请求, 读取当前用户, 获取API地址 } from '../../common/网络'
 	import { 断开实时消息 } from '../../common/实时'
 	import { 刷新联系人列表 } from '../lianxiren/联系人列表'
 	import {

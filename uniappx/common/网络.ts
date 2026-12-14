@@ -1,4 +1,4 @@
-import type { 任务, 任务位置, 周边地址结果, 用户 } from './leixing'
+import type { 任务, 任务位置, 周边地址结果, 用户 } from './类型'
 import {
 	读取API地址,
 	读取令牌,

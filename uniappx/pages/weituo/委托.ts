@@ -1,5 +1,5 @@
-import type { 任务, 任务投标 } from '../../common/leixing'
-import { 创建编号, 发送请求 } from '../../common/wangluo'
+import type { 任务, 任务投标 } from '../../common/类型'
+import { 创建编号, 发送请求 } from '../../common/网络'
 
 // 投标截止判断：没有设置投标截止时间也算已截止，避免过期委托还能投标。
 // 委托广场和委托详情两个入口共用同一套判断，避免两边阈值不一致。

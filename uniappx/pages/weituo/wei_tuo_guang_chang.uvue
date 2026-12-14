@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
-import type { 积分账户, 任务, 用户, 用户详细信息 } from '../../common/leixing'
-import { 发送请求, 读取当前用户 } from '../../common/wangluo'
+import type { 积分账户, 任务, 用户, 用户详细信息 } from '../../common/类型'
+import { 发送请求, 读取当前用户 } from '../../common/网络'
 // 分类推断与头像散列和委托详情页共用，避免列表与详情的分类对不上
 import { 推断分类, 推断分类名, 取头像 } from './分类'
 

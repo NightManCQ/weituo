@@ -1,8 +1,8 @@
 <script setup lang="ts">
 	import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 	import { computed, ref } from 'vue'
-	import type { 任务, 任务投标, 任务位置, 用户, 用户详细信息 } from '../../common/leixing'
-	import { 发送请求, 读取当前用户 } from '../../common/wangluo'
+	import type { 任务, 任务投标, 任务位置, 用户, 用户详细信息 } from '../../common/类型'
+	import { 发送请求, 读取当前用户 } from '../../common/网络'
 	import { 格式化日期 } from '../xiaoxi/时间'
 	import { 投标已截止, 撤回委托投标, 提交委托投标, 查找我的投标, 选择委托投标 } from './委托'
 	import { 推断分类名, 取头像 } from './分类'

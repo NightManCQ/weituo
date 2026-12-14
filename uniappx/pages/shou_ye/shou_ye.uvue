@@ -6,7 +6,7 @@ import TongXuLu from '../lianxiren/tong_xu_lu.uvue'
 import ShiJie from '../shijie/shijie.uvue'
 import YongHu from '../wode/yong_hu.uvue'
 import { 会话列表 as 真实会话列表 } from '../xiaoxi/会话列表'
-import { 读取当前用户 } from '../../common/wangluo'
+import { 读取当前用户 } from '../../common/网络'
 
 /**
  * 首页（pages.json 第一项，应用默认打开页）。

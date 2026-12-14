@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
-import type { 用户 } from '../../common/leixing'
-import { 发送请求, 读取当前用户 } from '../../common/wangluo'
+import type { 用户 } from '../../common/类型'
+import { 发送请求, 读取当前用户 } from '../../common/网络'
 import { 发送好友申请 } from '../lianxiren/联系人列表'
 
 type 好友状态 = '已是好友' | '待你处理' | '已发送申请' | '可添加'

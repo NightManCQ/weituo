@@ -1,7 +1,7 @@
 import { ref } from "vue";
-import { 获取令牌, 读取当前用户, 发送请求 } from "../../common/wangluo";
+import { 获取令牌, 读取当前用户, 发送请求 } from "../../common/网络";
 import { 连接实时消息 } from "../../common/实时";
-import type { 消息会话 } from "../../common/leixing";
+import type { 消息会话 } from "../../common/类型";
 
 // 会话列表只保存后端 GET /my/message-conversations 的真实数据。
 // 之前这里内联了一批设计稿假会话（含写死的 u/、q/ 主题），会混进 MQTT 订阅列表，

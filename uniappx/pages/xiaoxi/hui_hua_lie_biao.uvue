@@ -1,12 +1,12 @@
 <script setup lang="ts">
 	import { onShow } from '@dcloudio/uni-app'
 	import { onMounted, onUnmounted, ref, watch } from 'vue'
-	import { 读取当前用户, 发送请求 } from '../../common/wangluo'
+	import { 读取当前用户, 发送请求 } from '../../common/网络'
 
 	// 本页由首页 pages/shou_ye/shou_ye 用 v-if 当组件挂载，自身不再渲染底栏。
 	// 委托广场 / 发布委托已改为独立页面，快捷入口直接页面级跳转，不再抛 change-tab。
 
-	import type { 用户, 消息会话, 同意好友申请结果 } from '../../common/leixing'
+	import type { 用户, 消息会话, 同意好友申请结果 } from '../../common/类型'
 	import { 刷新消息访问权限 } from '../../common/实时'
 	import { 格式化会话时间 } from './时间'
 	import {

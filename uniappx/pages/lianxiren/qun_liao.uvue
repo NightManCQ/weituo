@@ -1,8 +1,8 @@
 <script setup lang="ts">
 	import { onLoad } from '@dcloudio/uni-app'
 	import { ref } from 'vue'
-	import type { 群聊详细信息 } from '../../common/leixing'
-	import { 发送请求 } from '../../common/wangluo'
+	import type { 群聊详细信息 } from '../../common/类型'
+	import { 发送请求 } from '../../common/网络'
 
 	const 群聊信息 = ref<群聊详细信息 | null>(null)
 	const 正在加载 = ref(false)

@@ -1,6 +1,6 @@
 import { ref } from 'vue'
-import { 获取令牌, 读取当前用户, 发送请求 } from '../../common/wangluo'
-import type { 联系人列表数据 } from '../../common/leixing'
+import { 获取令牌, 读取当前用户, 发送请求 } from '../../common/网络'
+import type { 联系人列表数据 } from '../../common/类型'
 
 export const 联系人列表 = ref<联系人列表数据>({
   数据: [],
