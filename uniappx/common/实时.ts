@@ -1,6 +1,6 @@
 import { 获取令牌, 读取当前用户, 发送请求 } from "./wangluo";
 import { 存储令牌, 读取MQTT地址 } from "./本地存储";
-import { 会话列表, 新增或刷新会话, 更新会话最近消息 } from "../pages/xiaoxi/会话列表";
+import { 会话列表, 新增或刷新会话, 应用会话实时消息 } from "../pages/xiaoxi/会话列表";
 import { 使用全局变量, 用户信息 } from "../状态/全局.ts";
 import type { 用户 } from "./leixing";
 import type { MQTT事件数据, 实时事件, 实时监听器 } from "./实时.类型";
@@ -94,9 +94,9 @@ emqxMqtt.注册事件监听("message", (数据: MQTT事件数据) => {
       const 创建时间 = 读取记录值(事件数据, ["创建时间", "created_at", "发生时间"]);
       const 私聊会话编号 = 读取记录值(事件数据, ["会话编号", "conversation_id"]) ?? 会话编号;
       // c/主题是会话级主题：发送方自己也会收到一份，用来在别的端/会话列表侧同步，
-      // 未读是否 +1 由 更新会话最近消息 按「是否停留在这个会话页」判断。
+      // 未读是否 +1 由 应用会话实时消息 按「是否停留在这个会话页」判断。
       if (typeof 私聊会话编号 == "string" && typeof 消息正文 == "string") {
-        更新会话最近消息(私聊会话编号, 消息正文, typeof 创建时间 == "string" ? 创建时间 : new Date().toISOString(), 数据.主题);
+        应用会话实时消息(私聊会话编号, 消息正文, typeof 创建时间 == "string" ? 创建时间 : new Date().toISOString(), 数据.主题);
       }
     }
 
@@ -104,10 +104,10 @@ emqxMqtt.注册事件监听("message", (数据: MQTT事件数据) => {
       const 消息正文 = 读取记录值(事件数据, ["消息正文", "message_body"]);
       const 创建时间 = 读取记录值(事件数据, ["创建时间", "created_at", "发生时间"]);
       const 群组编号 = 读取记录值(事件数据, ["群组编号", "group_id"]);
-      const 发送者编号 = 读取记录值(事件数据, ["发送者编号", "sender_user_id"]);
-      const 当前用户编号 = 当前用户?.用户编号 || 用户信息.value.用户编号;
-      if (发送者编号 != 当前用户编号 && typeof 消息正文 == "string") {
-        更新会话最近消息(typeof 群组编号 == "string" ? 群组编号 : "", 消息正文, typeof 创建时间 == "string" ? 创建时间 : new Date().toISOString(), 数据.主题);
+      // 自己发的群消息也要更新会话列表（多端登录时另一台设备只靠 q/ 主题才能看到最新一条），
+      // 重复投递/乱序由 应用会话实时消息 的时间戳比较挡掉。
+      if (typeof 消息正文 == "string") {
+        应用会话实时消息(typeof 群组编号 == "string" ? 群组编号 : "", 消息正文, typeof 创建时间 == "string" ? 创建时间 : new Date().toISOString(), 数据.主题);
       }
     }
 

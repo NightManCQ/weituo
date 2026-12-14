@@ -16,6 +16,37 @@ let 正在加载的请求: Promise<消息会话[]> | null = null;
 // 由聊天页 onLoad/onShow 设置、onHide 清除。
 let 当前打开会话编号 = "";
 
+// 兜底补拉的节流：MQTT 消息可能成批到达，不能每条都打一次 HTTP
+let 上次兜底刷新 = 0;
+let 兜底刷新任务: Promise<void> | null = null;
+// 兜底补拉期间收到消息的会话：拉回来的列表里它们至少要显示 1 条未读
+const 待补未读编号 = new Set<string>();
+
+// ---------------- 会话列表变更通知 ----------------
+// 页面不能只靠 computed 派生：uni-app x 原生端对「ref 数组整体替换 -> computed 派生数组」
+// 这条链不一定重算，卡片里的 最近消息/未读 就停在旧值。
+// 这里改成显式通知：数据一变就回调，页面自己重建一份列表并整表赋值。
+type 会话列表监听器 = () => void;
+const 会话列表监听器集合 = new Set<会话列表监听器>();
+
+export function 监听会话列表变化(回调: 会话列表监听器): () => void {
+  会话列表监听器集合.add(回调);
+  return () => {
+    会话列表监听器集合.delete(回调);
+  };
+}
+
+function 通知会话列表变化(): void {
+  会话列表监听器集合.forEach((回调) => {
+    try {
+      回调();
+    } catch (原因) {
+      console.error("会话列表变更监听失败", 原因);
+    }
+  });
+}
+
+
 export function 设置当前打开会话(会话编号: string): void {
   当前打开会话编号 = 会话编号;
 }
@@ -24,60 +55,159 @@ export function 清除当前打开会话(会话编号?: string): void {
   if (会话编号 == null || 当前打开会话编号 == 会话编号) 当前打开会话编号 = "";
 }
 
+/** 会话键：类型 + 编号 才是唯一，不同表里的 uuid 撞车时不至于串行 */
+function 会话键(会话: 消息会话): string {
+  return `${会话.会话类型}:${会话.会话编号}`;
+}
+
+function 比较最近消息时间(左侧: 消息会话, 右侧: 消息会话): number {
+  const 左侧时间 = new Date(左侧.最近消息时间).getTime();
+  const 右侧时间 = new Date(右侧.最近消息时间).getTime();
+  const 左侧有效 = !Number.isNaN(左侧时间);
+  const 右侧有效 = !Number.isNaN(右侧时间);
+  if (!左侧有效) return 右侧有效 ? 1 : 0;
+  if (!右侧有效) return -1;
+  return 右侧时间 - 左侧时间;
+}
+
+function 排序会话列表(列表: 消息会话[]): 消息会话[] {
+  return 列表.slice().sort(比较最近消息时间);
+}
+
+/**
+ * 查找会话。
+ * 只按 会话编号 命中（群聊/委托的 会话编号 就是 群组编号），
+ * 不再拿 关联编号 兜底：好友验证/群邀请的 关联编号 是申请人/群组编号，
+ * 会让一条群消息错刷到邀请卡片上。MQTT主题 只在没给编号时用。
+ */
+function 查找会话索引(会话编号: string, MQTT主题: string = ""): number {
+  if (会话编号 != "") {
+    const 索引 = 会话列表.value.findIndex((会话) => 会话.会话编号 == 会话编号);
+    if (索引 >= 0) return 索引;
+  }
+  if (MQTT主题 != "") {
+    return 会话列表.value.findIndex((会话) => 会话.MQTT主题 != null && 会话.MQTT主题 == MQTT主题);
+  }
+  return -1;
+}
+
+/**
+ * 收到实时消息后更新会话的「最近消息」。
+ *
+ * 必须整条替换 + 整表替换：uni-app x 里对数组元素内部字段赋值不一定触发视图刷新，
+ * 直接 `会话.最近消息 = x` 会出现「数据变了、列表没动」。
+ *
+ * 返回 false 的两种情况：会话不在列表（调用方要去补拉）、事件时间不比现有新（重投/乱序）。
+ */
 export function 更新会话最近消息(
   会话编号: string,
   最近消息: string,
   最近消息时间: string,
-  MQTT主题?: string,
+  MQTT主题: string = "",
 ): boolean {
-  const 会话 = 会话列表.value.find((项目) =>
-    项目.会话编号 == 会话编号 ||
-    项目.MQTT主题 == MQTT主题 ||
-    项目.关联编号 == 会话编号,
-  );
-  if (!会话) return false;
+  const 索引 = 查找会话索引(会话编号, MQTT主题);
+  if (索引 < 0) return false;
 
-  // QoS 1 重投或乱序事件会带旧时间戳：比会话现有时间更旧就不覆盖，避免未读数被重复累加
-  const 新时间 = 最近消息时间 || new Date().toISOString();
-  if (会话.最近消息时间 != "") {
-    if (new Date(新时间).getTime() <= new Date(会话.最近消息时间).getTime()) return false;
-  }
+  const 原会话 = 会话列表.value[索引];
+  const 新时间 = 最近消息时间 != "" ? 最近消息时间 : new Date().toISOString();
+  const 原时间值 = new Date(原会话.最近消息时间).getTime();
+  const 新时间值 = new Date(新时间).getTime();
+  // QoS 1 重投或乱序事件会带旧时间戳：不比现有时间新就不覆盖，避免未读数被重复累加
+  if (!Number.isNaN(原时间值) && !Number.isNaN(新时间值) && 新时间值 <= 原时间值) return false;
 
-  会话.最近消息 = 最近消息;
-  会话.最近消息时间 = 新时间;
-  会话.新消息条数 = 会话.会话编号 == 当前打开会话编号 ? 0 : (会话.新消息条数 || 0) + 1;
-  会话列表.value = [...会话列表.value].sort((左侧, 右侧) =>
-    (new Date(右侧.最近消息时间).getTime() || 0) - (new Date(左侧.最近消息时间).getTime() || 0),
-  );
+  const 在会话页内 = 原会话.会话编号 == 当前打开会话编号;
+  const 新列表 = 会话列表.value.slice();
+  新列表[索引] = {
+    ...原会话,
+    最近消息,
+    最近消息时间: 新时间,
+    新消息条数: 在会话页内 ? 0 : (原会话.新消息条数 ?? 0) + 1,
+  };
+  会话列表.value = 排序会话列表(新列表);
+  通知会话列表变化();
   return true;
 }
 
+/**
+ * 收到实时消息（私聊/群聊）的统一入口，由 common/实时.ts 调用。
+ *
+ * 以前只调 更新会话最近消息：会话不在列表里（刚登录还没拉到列表、首次收到某个会话的消息、
+ * 刚同意好友申请还没刷新）就直接丢弃，会话列表永远不出这条新消息。
+ * 这里补上兜底：找不到会话就补拉一次 GET /my/message-conversations。
+ */
+export function 应用会话实时消息(
+  会话编号: string,
+  消息正文: string,
+  创建时间: string,
+  MQTT主题: string = "",
+): void {
+  // 先判存在性再更新：update 返回 false 有两种原因（会话不在列表、事件比现有更旧），
+  // 只有前者才需要补拉；重投/乱序的老事件不能白白打一次 HTTP，还会吃掉节流窗口。
+  const 索引 = 查找会话索引(会话编号, MQTT主题);
+  console.log("[会话列表] 实时消息", 会话编号, MQTT主题, "命中索引=", 索引, "列表长度=", 会话列表.value.length);
+  if (索引 >= 0) {
+    更新会话最近消息(会话编号, 消息正文, 创建时间, MQTT主题);
+    return;
+  }
+  按需补拉会话列表(会话编号);
+}
+
+function 按需补拉会话列表(会话编号: string): void {
+  if (会话编号 != "" && 会话编号 != 当前打开会话编号 && !待补未读编号.has(会话编号)) {
+    待补未读编号.add(会话编号);
+  }
+  if (兜底刷新任务 != null) return;
+  const 现在 = Date.now();
+  if (现在 - 上次兜底刷新 < 2000) return;
+  上次兜底刷新 = 现在;
+  兜底刷新任务 = 刷新会话列表()
+    .then(() => {})
+    .catch((原因) => {
+      console.error("会话列表兜底刷新失败", 原因);
+    })
+    .then(() => {
+      兜底刷新任务 = null;
+    });
+}
+
 export function 清零会话新消息条数(会话编号: string): void {
-  const 会话 = 会话列表.value.find((项目) =>
-    项目.会话编号 == 会话编号 ||
-    项目.关联编号 == 会话编号 ||
-    项目.MQTT主题 == `q/${会话编号}`,
-  );
-  if (会话) 会话.新消息条数 = 0;
+  const 索引 = 查找会话索引(会话编号, `q/${会话编号}`);
+  if (索引 < 0) return;
+  if ((会话列表.value[索引].新消息条数 ?? 0) == 0) return;
+  const 新列表 = 会话列表.value.slice();
+  新列表[索引] = { ...新列表[索引], 新消息条数: 0 };
+  会话列表.value = 新列表;
+  通知会话列表变化();
+}
+
+export function 全部清零会话新消息条数(): void {
+  if (会话列表.value.length == 0) return;
+  会话列表.value = 会话列表.value.map((会话) => ({ ...会话, 新消息条数: 0 }));
+  通知会话列表变化();
 }
 
 export function 新增或刷新会话(会话: 消息会话): void {
-  const 索引 = 会话列表.value.findIndex((项目) =>
-    项目.会话编号 == 会话.会话编号 &&
-    项目.会话类型 == 会话.会话类型,
-  );
+  const 键 = 会话键(会话);
+  const 索引 = 会话列表.value.findIndex((项目) => 会话键(项目) == 键);
   if (索引 < 0) {
     会话列表.value = [会话, ...会话列表.value];
+    通知会话列表变化();
     return;
   }
-  会话列表.value[索引] = { ...会话列表.value[索引], ...会话 };
+  const 新列表 = 会话列表.value.slice();
+  新列表[索引] = { ...新列表[索引], ...会话 };
+  会话列表.value = 新列表;
+  通知会话列表变化();
 }
 
 export function 移除会话(会话编号: string, 会话类型?: string): void {
-  会话列表.value = 会话列表.value.filter((会话) =>
+  const 过滤后 = 会话列表.value.filter((会话) =>
     会话.会话编号 != 会话编号 ||
     (会话类型 != null && 会话.会话类型 != 会话类型),
   );
+  if (过滤后.length == 会话列表.value.length) return;
+  会话列表.value = 过滤后;
+  通知会话列表变化();
 }
 
 /**
@@ -108,8 +238,15 @@ export function 转换好友验证为好友会话(申请编号: string, 会话�
     好友会话,
     ...会话列表.value.filter((会话, 索引) => 索引 != 验证会话索引),
   ];
+  通知会话列表变化();
 }
 
+/**
+ * 拉取真实会话列表。
+ *
+ * 后端不返回未读条数，刷新时必须把本地已累计的 新消息条数 按会话键带过去，
+ * 否则「收到消息 → 兜底刷新」会把刚亮起来的角标清掉。
+ */
 export function 刷新会话列表(): Promise<消息会话[]> {
   if (!获取令牌() || !读取当前用户()) {
     会话列表.value = [];
@@ -122,9 +259,10 @@ export function 刷新会话列表(): Promise<消息会话[]> {
   会话列表正在加载.value = true;
   正在加载的请求 = 发送请求<消息会话[]>("/my/message-conversations")
     .then((列表) => {
-      会话列表.value = 列表;
+      会话列表.value = 合并本地未读(列表, 会话列表.value);
       会话列表加载错误.value = "";
-      return 列表;
+      通知会话列表变化();
+      return 会话列表.value;
     })
     .catch((原因) => {
       会话列表加载错误.value = 原因 instanceof Error ? 原因.message : "会话列表加载失败";
@@ -135,6 +273,19 @@ export function 刷新会话列表(): Promise<消息会话[]> {
       会话列表正在加载.value = false;
     });
   return 正在加载的请求;
+}
+
+function 合并本地未读(新列表: 消息会话[], 旧列表: 消息会话[]): 消息会话[] {
+  const 旧未读 = new Map<string, number>();
+  旧列表.forEach((会话) => 旧未读.set(会话键(会话), 会话.新消息条数 ?? 0));
+  const 合并后 = 新列表.map((会话) => {
+    let 条数 = 旧未读.get(会话键(会话)) ?? 0;
+    if (待补未读编号.has(会话.会话编号)) 条数 = Math.max(条数, 1);
+    if (会话.会话编号 == 当前打开会话编号) 条数 = 0;
+    return { ...会话, 新消息条数: 条数 };
+  });
+  待补未读编号.clear();
+  return 排序会话列表(合并后);
 }
 
 export async function 初始化会话列表和实时消息(): Promise<void> {

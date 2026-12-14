@@ -3,6 +3,7 @@
 	import type { 用户 } from '../../common/leixing'
 	import { 发送请求 } from '../../common/wangluo'
 	import { 连接实时消息 } from '../../common/实时'
+	import { 刷新会话列表 } from '../xiaoxi/会话列表'
 	import { 存储MQTT地址, 存储令牌, 存储用户信息 } from '../../common/本地存储'
 
 	// 设计稿「登录注册.html」的 1:1 迁移版。
@@ -175,6 +176,13 @@
 			存储令牌(结果.访问令牌)
 			存储MQTT地址(结果.消息地址)
 			存储用户信息(结果.用户)
+			// 必须先拿到会话列表再连 MQTT：订阅主题是按 会话列表[].MQTT主题 算出来的，
+			// 列表为空时只会订阅 u/自己，c/会话编号 一条都没订，私聊消息根本收不到。
+			try {
+				await 刷新会话列表()
+			} catch (原因) {
+				console.error('登录后刷新会话列表失败', 原因)
+			}
 			await 连接实时消息(结果.用户)
 			if (是否注册) {
 				// 注册成功后直接用同一组凭据填好密码登录表单，

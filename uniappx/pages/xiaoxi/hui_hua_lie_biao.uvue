@@ -1,6 +1,6 @@
 <script setup lang="ts">
 	import { onShow } from '@dcloudio/uni-app'
-	import { computed, onMounted, ref } from 'vue'
+	import { onMounted, onUnmounted, ref, watch } from 'vue'
 	import { 读取当前用户, 发送请求 } from '../../common/wangluo'
 
 	// 本页由首页 pages/shou_ye/shou_ye 用 v-if 当组件挂载，自身不再渲染底栏。
@@ -15,7 +15,9 @@
 		会话列表加载错误 as 加载错误,
 		移除会话,
 		转换好友验证为好友会话,
-		清零会话新消息条数,
+		全部清零会话新消息条数,
+		刷新会话列表,
+		监听会话列表变化,
 	} from './会话列表'
 
 	// 设计稿「会话列表.html」的深色 UI 保留不变，会话数据由 xiaoxi.uvue（旧版消息列表）迁入：
@@ -25,6 +27,7 @@
 
 	type 会话项 = {
 		键 : string
+		渲染键 : string
 		头像类型 : '好友' | '群聊' | '系统'
 		头像 : string
 		头像文字 : string
@@ -103,6 +106,9 @@
 
 		return {
 			键: `${类型}:${会话.会话编号}`,
+			// 渲染键带上 最近消息/时间/未读：uni-app x 原生端 v-for 在 :key 不变时会复用旧节点，
+			// 卡片里的 <text class="hh_zhai_yao"> 就停在旧摘要。键里带内容，内容一变就重建这一行。
+			渲染键: `${类型}:${会话.会话编号}#${会话.最近消息时间}#${条数}#${摘要.slice(0, 12)}`,
 			头像类型: 头像类型,
 			头像: '',
 			头像文字: 头像文字,
@@ -122,37 +128,63 @@
 		}
 	}
 
-	// 未登录时不展示任何会话（与旧版一致）；搜索框有输入时按名称/摘要/类型过滤。
-	const 会话列表 = computed<会话项[]>(() => {
+	// 卡片数据不用 computed 派生：uni-app x 原生端对「ref 数组整体替换 → computed 派生数组」
+	// 这条链不一定重算，MQTT 收到消息后 <text class="hh_zhai_yao"> 会一直停在旧摘要。
+	// 改成由 监听会话列表变化 显式触发重建，整表替换给 ref，原生端必然重渲染。
+	const 会话项列表 = ref<会话项[]>([])
+	let 取消会话列表监听 : (() => void) | null = null
+
+	function 重建会话项列表() {
 		if (当前用户.value == null) {
-			const 空列表 : 会话项[] = []
-			return 空列表
+			会话项列表.value = []
+			return
 		}
 		const 关键词 = 搜索词.value.trim().toLowerCase()
-		return 真实会话列表.value.slice()
-			.sort(按时间倒序)
-			.filter((会话) => {
-				if (关键词 == '') return true
-				return 会话.会话名称.toLowerCase().indexOf(关键词) >= 0 ||
-					(会话.最近消息 ?? '').toLowerCase().indexOf(关键词) >= 0 ||
-					String(会话.会话类型).indexOf(关键词) >= 0
-			})
-			.map((会话) => 转换会话项(会话))
-	})
-
-	// 底栏角标由首页从 会话列表 统一汇总，本页不再渲染 di_lan。
+		const 结果 : 会话项[] = []
+		真实会话列表.value.slice().sort(按时间倒序).forEach((会话) => {
+			if (关键词 != '') {
+				const 命中名称 = 会话.会话名称.toLowerCase().indexOf(关键词) >= 0
+				const 命中摘要 = (会话.最近消息 ?? '').toLowerCase().indexOf(关键词) >= 0
+				const 命中类型 = String(会话.会话类型).indexOf(关键词) >= 0
+				if (!命中名称 && !命中摘要 && !命中类型) return
+			}
+			结果.push(转换会话项(会话))
+		})
+		// 整表赋值 + 全新对象：不依赖框架对「元素字段变更」的细粒度追踪
+		会话项列表.value = 结果
+	}
 
 	// 旧版 onShow 只读取当前用户；顺手触发一次刷新（模块内已有并发去重与未登录短路）。
 	// 首页 v-if 切换标签时组件会重新挂载但不触发页面 onShow，所以补一个 onMounted。
+	// 每次进消息页都拉一次：MQTT 断线期间的增量更新收不到，只靠本地列表会永远显示旧消息。
 	let 上次初始化 = 0
 	function 初始化页面() {
 		const 现在 = Date.now()
 		if (现在 - 上次初始化 < 400) return
 		上次初始化 = 现在
 		当前用户.value = 读取当前用户()
+		重建会话项列表()
+		刷新会话列表().catch((原因) => {
+			console.error('刷新会话列表失败', 原因)
+		})
 	}
 	onShow(初始化页面)
-	onMounted(初始化页面)
+	onMounted(() => {
+		if (取消会话列表监听 == null) {
+			取消会话列表监听 = 监听会话列表变化(() => {
+				重建会话项列表()
+			})
+		}
+		初始化页面()
+	})
+	onUnmounted(() => {
+		取消会话列表监听?.()
+		取消会话列表监听 = null
+	})
+	// 搜索框过滤也走同一套重建，避免 computed 与监听两套逻辑并存
+	watch(搜索词, () => {
+		重建会话项列表()
+	})
 
 	// 迁移自旧版 xiaoxi.uvue 的「打开会话」：按会话类型拼 liaotian 页面参数。
 	function 打开会话(会话 : 消息会话) {
@@ -270,8 +302,9 @@
 	}
 
 	// 「全部已读」按钮原本只是弹 toast，接上真实数据后真正清零未读。
+	// 整表替换一次，不能逐条改字段：uni-app x 里元素内部字段赋值不一定刷新视图。
 	function 全部标记已读() {
-		真实会话列表.value.forEach((会话) => 清零会话新消息条数(会话.会话编号))
+		全部清零会话新消息条数()
 		uni.showToast({ title: '已全部标记为已读', icon: 'none' })
 	}
 
@@ -363,7 +396,7 @@
 			<!-- 会话列表 -->
 			<view class="hh_qu hh_lie_biao_qu">
 				<view class="hh_lie_biao_tou">
-					<text class="hh_lie_biao_biao_ti">会话列表 ({{ 会话列表.length }})</text>
+					<text class="hh_lie_biao_biao_ti">会话列表 ({{ 会话项列表.length }})</text>
 					<view class="hh_yi_du" @click="全部标记已读">
 						<image class="hh_yi_du_tu" src="/static/hui_hua/icons/i_done_all.svg" mode="aspectFit"></image>
 						<text class="hh_yi_du_zi">全部已读</text>
@@ -382,13 +415,13 @@
 						<text class="hh_deng_lu_zi">前往登录</text>
 					</view>
 				</view>
-				<view v-else-if="会话列表.length == 0" class="hh_kong_zhuang_tai">
+				<view v-else-if="会话项列表.length == 0" class="hh_kong_zhuang_tai">
 					<text class="hh_kong_zi">{{ 正在加载 ? '正在同步会话…' : (搜索词 != '' ? '没有匹配的会话' : '还没有会话') }}</text>
 				</view>
 
 				<view
-					v-for="会话 in 会话列表"
-					:key="会话.键"
+					v-for="会话 in 会话项列表"
+					:key="会话.渲染键"
 					:data-key="会话.键"
 					class="hh_ka"
 					:class="[会话.深色 ? 'hh_ka_di' : '', 按下键 == 会话.键 ? 'hh_ka_an_xia' : '']"
