@@ -132,7 +132,7 @@ pub(super) async fn 查询我的消息会话(
                       NULL::timestamptz AS "过期时间",
                       applicant."登录名" AS "申请人登录名",
                       a."申请附言" AS "申请附言"
-               FROM "好友申请" a
+               FROM "好友_申请" a
                JOIN "用户" applicant ON applicant."用户编号" = a."申请人编号"
                WHERE a."目标用户编号" = $1
                  AND a."申请状态" = '待处理'
@@ -156,8 +156,8 @@ pub(super) async fn 查询我的消息会话(
                       NULL::timestamptz AS "过期时间",
                       NULL::text AS "申请人登录名",
                       NULL::text AS "申请附言"
-               FROM "私聊会话" s
-               JOIN "好友关系" f
+               FROM "好友_会话" s
+               JOIN "好友_关系" f
                  ON f."用户甲编号" = s."用户甲编号"
                 AND f."用户乙编号" = s."用户乙编号"
                JOIN "用户" contact ON contact."用户编号" = CASE
@@ -166,7 +166,7 @@ pub(super) async fn 查询我的消息会话(
                END
                LEFT JOIN LATERAL (
                    SELECT message."消息正文", message."创建时间"
-                   FROM "私聊消息" message
+                   FROM "好友_消息" message
                    WHERE message."会话编号" = s."会话编号"
                    ORDER BY message."创建时间" DESC, message."消息编号" DESC
                    LIMIT 1

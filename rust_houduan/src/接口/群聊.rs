@@ -377,7 +377,7 @@ pub(super) async fn 邀请群成员(
         return Err(应用错误::未找到("用户不存在或已停用".into()));
     }
     let 已是好友 = sqlx::query(
-        r#"SELECT 1 FROM "好友关系"
+        r#"SELECT 1 FROM "好友_关系"
            WHERE "用户甲编号" = LEAST($1::uuid, $2::uuid)
              AND "用户乙编号" = GREATEST($1::uuid, $2::uuid)"#,
     )

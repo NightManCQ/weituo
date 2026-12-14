@@ -36,7 +36,7 @@ pub(super) async fn 查询用户详细信息(
     let 记录 = sqlx::query(
         r#"SELECT u."用户编号", u."登录名", u."昵称", u."账号状态", u."创建时间",
                   EXISTS (
-                      SELECT 1 FROM "好友关系" f
+                      SELECT 1 FROM "好友_关系" f
                       WHERE (f."用户甲编号" = $1 AND f."用户乙编号" = u."用户编号")
                          OR (f."用户乙编号" = $1 AND f."用户甲编号" = u."用户编号")
                   ) AS "是否好友"
@@ -199,7 +199,7 @@ pub(super) async fn 查询我的好友(
     let 当前编号 = 当前用户编号(&请求)?;
     let 记录集 = sqlx::query(
         r#"SELECT u."用户编号", u."登录名", u."昵称", f."建立时间"
-           FROM "好友关系" f
+           FROM "好友_关系" f
            JOIN "用户" u ON u."用户编号" = CASE
                WHEN f."用户甲编号" = $1 THEN f."用户乙编号"
                ELSE f."用户甲编号"
@@ -230,7 +230,7 @@ pub(super) async fn 查询联系人列表(
     let 当前编号 = 当前用户编号(&请求)?;
     let 好友记录集 = sqlx::query(
         r#"SELECT u."用户编号", u."登录名", u."昵称", f."建立时间"
-           FROM "好友关系" f
+           FROM "好友_关系" f
            JOIN "用户" u ON u."用户编号" = CASE
                WHEN f."用户甲编号" = $1 THEN f."用户乙编号"
                ELSE f."用户甲编号"
@@ -325,8 +325,8 @@ pub(super) async fn 查询好友聊天会话(
                   contact."昵称" AS "联系人昵称",
                   latest."消息正文" AS "最近消息",
                   latest."创建时间" AS "最近消息时间"
-           FROM "私聊会话" s
-           JOIN "好友关系" f
+           FROM "好友_会话" s
+           JOIN "好友_关系" f
              ON f."用户甲编号" = s."用户甲编号"
             AND f."用户乙编号" = s."用户乙编号"
            JOIN "用户" contact
@@ -336,7 +336,7 @@ pub(super) async fn 查询好友聊天会话(
              END
            LEFT JOIN LATERAL (
                SELECT "消息正文", "创建时间"
-               FROM "私聊消息"
+               FROM "好友_消息"
                WHERE "会话编号" = s."会话编号"
                ORDER BY "创建时间" DESC, "消息编号" DESC
                LIMIT 1
@@ -379,18 +379,18 @@ pub(super) async fn 搜索用户(
         r#"SELECT u."用户编号", u."登录名", u."昵称",
                   CASE
                     WHEN EXISTS (
-                        SELECT 1 FROM "好友关系" f
+                        SELECT 1 FROM "好友_关系" f
                         WHERE (f."用户甲编号" = $1 AND f."用户乙编号" = u."用户编号")
                            OR (f."用户乙编号" = $1 AND f."用户甲编号" = u."用户编号")
                     ) THEN '已是好友'
                     WHEN EXISTS (
-                        SELECT 1 FROM "好友申请" a
+                        SELECT 1 FROM "好友_申请" a
                         WHERE a."申请状态" = '待处理'
                           AND a."申请人编号" = u."用户编号"
                           AND a."目标用户编号" = $1
                     ) THEN '待你处理'
                     WHEN EXISTS (
-                        SELECT 1 FROM "好友申请" a
+                        SELECT 1 FROM "好友_申请" a
                         WHERE a."申请状态" = '待处理'
                           AND a."申请人编号" = $1
                           AND a."目标用户编号" = u."用户编号"
@@ -447,7 +447,7 @@ pub(super) async fn 创建好友申请(
     }
     let (用户甲, 用户乙) = 好友编号对(当前编号, 申请.目标用户编号);
     let 已是好友 = sqlx::query(
-        r#"SELECT 1 FROM "好友关系"
+        r#"SELECT 1 FROM "好友_关系"
            WHERE "用户甲编号" = $1 AND "用户乙编号" = $2"#,
     )
     .bind(用户甲)
@@ -458,7 +458,7 @@ pub(super) async fn 创建好友申请(
         return Err(应用错误::冲突("你们已经是好友".into()));
     }
     let 对方申请 = sqlx::query(
-        r#"SELECT 1 FROM "好友申请"
+        r#"SELECT 1 FROM "好友_申请"
            WHERE "申请人编号" = $1 AND "目标用户编号" = $2
              AND "申请状态" = '待处理'"#,
     )
@@ -475,7 +475,7 @@ pub(super) async fn 创建好友申请(
     let 申请编号 = Uuid::new_v4();
     let mut 事务 = 状态.数据库.begin().await?;
     let 插入结果 = sqlx::query(
-        r#"INSERT INTO "好友申请"
+        r#"INSERT INTO "好友_申请"
            ("申请编号", "申请人编号", "目标用户编号", "申请附言")
            VALUES ($1, $2, $3, $4)"#,
     )
@@ -567,7 +567,7 @@ async fn 处理好友申请(
     let mut 事务 = 数据库.begin().await?;
     let 申请记录 = sqlx::query(
         r#"SELECT "申请人编号", "目标用户编号", "申请状态"
-           FROM "好友申请"
+           FROM "好友_申请"
            WHERE "申请编号" = $1 AND "目标用户编号" = $2
            FOR UPDATE"#,
     )
@@ -585,7 +585,7 @@ async fn 处理好友申请(
     if 同意 {
         let 用户对 = 好友编号对(当前编号, 申请人编号);
         sqlx::query(
-            r#"INSERT INTO "好友关系" ("用户甲编号", "用户乙编号")
+            r#"INSERT INTO "好友_关系" ("用户甲编号", "用户乙编号")
                VALUES ($1, $2) ON CONFLICT DO NOTHING"#,
         )
         .bind(用户对.0)
@@ -593,7 +593,7 @@ async fn 处理好友申请(
         .execute(&mut *事务)
         .await?;
         sqlx::query(
-            r#"INSERT INTO "私聊会话" ("会话编号", "用户甲编号", "用户乙编号")
+            r#"INSERT INTO "好友_会话" ("会话编号", "用户甲编号", "用户乙编号")
                VALUES ($1, $2, $3)
                ON CONFLICT ("用户甲编号", "用户乙编号") DO NOTHING"#,
         )
@@ -604,7 +604,7 @@ async fn 处理好友申请(
         .await?;
     }
     sqlx::query(
-        r#"UPDATE "好友申请"
+        r#"UPDATE "好友_申请"
            SET "申请状态" = $2, "处理时间" = now()
            WHERE "申请编号" = $1"#,
     )
@@ -627,7 +627,7 @@ pub(super) async fn 删除好友(
     }
     let 用户对 = 好友编号对(当前编号, 好友编号);
     let 结果 = sqlx::query(
-        r#"DELETE FROM "好友关系"
+        r#"DELETE FROM "好友_关系"
            WHERE "用户甲编号" = $1 AND "用户乙编号" = $2"#,
     )
     .bind(用户对.0)
@@ -648,7 +648,7 @@ pub(super) async fn 查询私聊消息(
 ) -> Result<Json<Vec<私聊消息视图>>, 应用错误> {
     let 当前编号 = 当前用户编号(&请求)?;
     let 会话编号: Uuid = if let Some(会话) = sqlx::query(
-        r#"SELECT "会话编号", "用户甲编号", "用户乙编号" FROM "私聊会话"
+        r#"SELECT "会话编号", "用户甲编号", "用户乙编号" FROM "好友_会话"
            WHERE "会话编号" = $1 AND ("用户甲编号" = $2 OR "用户乙编号" = $2)"#,
     )
     .bind(好友编号)
@@ -663,7 +663,7 @@ pub(super) async fn 查询私聊消息(
         }
         let (用户甲, 用户乙) = 好友编号对(当前编号, 好友编号);
         let 会话 = sqlx::query(
-            r#"SELECT "会话编号" FROM "私聊会话"
+            r#"SELECT "会话编号" FROM "好友_会话"
                WHERE "用户甲编号" = $1 AND "用户乙编号" = $2"#,
         )
         .bind(用户甲)
@@ -674,7 +674,7 @@ pub(super) async fn 查询私聊消息(
             会话.get("会话编号")
         } else {
             let 是好友 = sqlx::query(
-                r#"SELECT 1 FROM "好友关系"
+                r#"SELECT 1 FROM "好友_关系"
                WHERE "用户甲编号" = $1 AND "用户乙编号" = $2"#,
             )
             .bind(用户甲)
@@ -685,7 +685,7 @@ pub(super) async fn 查询私聊消息(
                 return Err(应用错误::禁止访问("你们还不是好友".into()));
             }
             sqlx::query(
-                r#"INSERT INTO "私聊会话" ("会话编号", "用户甲编号", "用户乙编号")
+                r#"INSERT INTO "好友_会话" ("会话编号", "用户甲编号", "用户乙编号")
                VALUES ($1, $2, $3)
                ON CONFLICT ("用户甲编号", "用户乙编号")
                DO UPDATE SET "用户甲编号" = EXCLUDED."用户甲编号"
@@ -704,7 +704,7 @@ pub(super) async fn 查询私聊消息(
         r#"SELECT m."消息编号", m."会话编号", m."发送者编号", u."昵称",
                   m."客户端消息编号", m."消息正文", m."创建时间"
            FROM (
-               SELECT * FROM "私聊消息"
+               SELECT * FROM "好友_消息"
                WHERE "会话编号" = $1
                ORDER BY "创建时间" DESC, "消息编号" DESC
                LIMIT $2
@@ -757,7 +757,7 @@ pub(super) async fn 发送私聊消息(
     let 好友状态 = sqlx::query(
         r#"SELECT sender."昵称" AS "发送者昵称",
                   recipient."昵称" AS "好友昵称"
-           FROM "好友关系" f
+           FROM "好友_关系" f
            JOIN "用户" sender ON sender."用户编号" = $1 AND sender."账号状态" = '正常'
            JOIN "用户" recipient ON recipient."用户编号" = $2 AND recipient."账号状态" = '正常'
            WHERE f."用户甲编号" = $3 AND f."用户乙编号" = $4
@@ -774,7 +774,7 @@ pub(super) async fn 发送私聊消息(
     let 好友昵称: String = 好友状态.get("好友昵称");
     let mut 待发布事件编号 = Vec::with_capacity(2);
     let 会话编号: Uuid = sqlx::query(
-        r#"INSERT INTO "私聊会话" ("会话编号", "用户甲编号", "用户乙编号")
+        r#"INSERT INTO "好友_会话" ("会话编号", "用户甲编号", "用户乙编号")
            VALUES ($1, $2, $3)
            ON CONFLICT ("用户甲编号", "用户乙编号")
            DO UPDATE SET "用户甲编号" = EXCLUDED."用户甲编号"
@@ -789,7 +789,7 @@ pub(super) async fn 发送私聊消息(
 
     let 新消息编号 = Uuid::new_v4();
     let 记录 = sqlx::query(
-        r#"INSERT INTO "私聊消息"
+        r#"INSERT INTO "好友_消息"
            ("消息编号", "会话编号", "发送者编号", "客户端消息编号", "消息正文")
            VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT ("会话编号", "发送者编号", "客户端消息编号") DO UPDATE

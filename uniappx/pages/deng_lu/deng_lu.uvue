@@ -40,7 +40,8 @@
 	const 账号 = ref('changqing')
 	const 密码 = ref('1234567890')
 	const 注册账号 = ref('')
-	const 注册验证码 = ref('')
+	const 注册密码 = ref('')
+	const 确认密码 = ref('')
 	const 昵称 = ref('')
 	const 邀请码 = ref('')
 
@@ -67,9 +68,10 @@
 	let 倒计时器 = 0
 	function 发送验证码() {
 		if (倒计时.value > 0) return
-		const 号码 = 模式.value == 'register' ? 注册账号.value.trim() : 手机号.value.trim()
+		// 注册已改为用户名 + 密码，不再依赖短信验证码；这里只服务短信登录
+		const 号码 = 手机号.value.trim()
 		if (号码.length == 0) {
-			显示提示('请先填写手机号 / 账号', '/static/deng_lu/icons/cancel_outline.svg')
+			显示提示('请先填写手机号', '/static/deng_lu/icons/cancel_outline.svg')
 			return
 		}
 		倒计时.value = 60
@@ -140,10 +142,10 @@
 	}
 
 	// ---------- 认证 ----------
-	// 后端（rust_houduan /auth/login、/auth/register）只支持登录名 + 密码，
-	// 没有短信验证码接口。短信登录与注册没有密码输入框，这里用「标识 + 固定前缀」
-	// 派生一个稳定密码，保证同一手机号 / 账号每次都能登录；接入真实短信 OTP 后
-	// 应把这段替换成服务端校验，并把验证码字段透传给后端。
+	// 注册已改为「用户名 + 密码」，直接走后端 /auth/register（login_name/password/nickname），
+	// 注册成功后用同一组凭据即可从「账号密码登录」再次登录。
+	// 短信登录仍是演示态：后端没有 OTP 接口，用「标识 + 固定前缀」派生一个稳定密码，
+	// 保证同一手机号每次都能登录；接入真实短信 OTP 后应改成服务端校验。
 	function 派生密码(标识 : string) : string {
 		return 'LQHUB@' + 标识
 	}
@@ -174,7 +176,13 @@
 			存储MQTT地址(结果.消息地址)
 			存储用户信息(结果.用户)
 			await 连接实时消息(结果.用户)
-			// 登录后立刻同步会话列表，避免切到消息页还停留在未登录状态
+			if (是否注册) {
+				// 注册成功后直接用同一组凭据填好密码登录表单，
+				// 令牌失效或用户主动退出时，可立即用「用户名 + 密码」重新登录
+				账号.value = 登录名
+				密码.value = 密码值
+				登录方式.value = 'pwd'
+			}
 			显示提示(是否注册 ? '注册成功，已为你登录' : '登录成功，欢迎回来')
 			setTimeout(() => { 返回上一页() }, 600)
 		} catch (原因) {
@@ -224,20 +232,25 @@
 			return
 		}
 		const 名 = 注册账号.value.trim()
-		if (名.length < 3) {
-			显示提示('注册账号至少 3 个字符', '/static/deng_lu/icons/cancel_outline.svg')
+		if (名.length < 3 || 名.length > 64) {
+			显示提示('用户名需为 3-64 个字符', '/static/deng_lu/icons/cancel_outline.svg')
 			return
 		}
-		if (注册验证码.value.length < 4) {
-			显示提示('请输入 6 位短信验证码', '/static/deng_lu/icons/cancel_outline.svg')
+		const 密码值 = 注册密码.value
+		if (密码值.length < 10 || 密码值.length > 128) {
+			显示提示('密码需为 10-128 个字符', '/static/deng_lu/icons/cancel_outline.svg')
+			return
+		}
+		if (确认密码.value != 密码值) {
+			显示提示('两次输入的密码不一致', '/static/deng_lu/icons/cancel_outline.svg')
 			return
 		}
 		const 名昵称 = 昵称.value.trim()
-		if (名昵称.length == 0) {
-			显示提示('请设置探险家昵称', '/static/deng_lu/icons/cancel_outline.svg')
+		if (名昵称.length == 0 || 名昵称.length > 40) {
+			显示提示('昵称需为 1-40 个字符', '/static/deng_lu/icons/cancel_outline.svg')
 			return
 		}
-		await 提交认证(名, 派生密码(名), 名昵称, true)
+		await 提交认证(名, 密码值, 名昵称, true)
 	}
 </script>
 
@@ -494,13 +507,16 @@
 					<view v-else class="dl_deng_lu">
 						<!-- 4. 注册视图 -->
 						<view class="dl_zi_duan dl_zi_duan_shou">
-							<text class="dl_zi_duan_ming dl_zi_duan_ming_dan">注册手机号 / 账号</text>
+							<view class="dl_zi_duan_tou">
+								<text class="dl_zi_duan_ming dl_zi_duan_ming_dan">用户名</text>
+								<text class="dl_zi_duan_hui">3-64 字符 · 用于登录</text>
+							</view>
 							<view class="dl_shu_ru_hang">
-								<image class="dl_tu_18 dl_hang_tu" src="/static/deng_lu/icons/smartphone_outline.svg" mode="aspectFit"></image>
+								<image class="dl_tu_18 dl_hang_tu" src="/static/deng_lu/icons/person_outline.svg" mode="aspectFit"></image>
 								<input
 									class="dl_shu_ru"
 									v-model="注册账号"
-									placeholder="请输入待绑定的手机号码"
+									placeholder="请输入用户名 / 登录名"
 									placeholder-class="dl_zhan_wei"
 									maxlength="64"
 								/>
@@ -508,20 +524,42 @@
 						</view>
 
 						<view class="dl_zi_duan">
-							<text class="dl_zi_duan_ming dl_zi_duan_ming_dan">短信验证码</text>
+							<view class="dl_zi_duan_tou">
+								<text class="dl_zi_duan_ming dl_zi_duan_ming_dan">设置登录密码</text>
+								<text class="dl_zi_duan_hui">10-128 字符</text>
+							</view>
 							<view class="dl_shu_ru_hang">
-								<image class="dl_tu_18 dl_hang_tu" src="/static/deng_lu/icons/code_outline.svg" mode="aspectFit"></image>
+								<image class="dl_tu_18 dl_hang_tu" src="/static/deng_lu/icons/lock_outline.svg" mode="aspectFit"></image>
 								<input
-									class="dl_shu_ru dl_shu_ru_ma"
-									v-model="注册验证码"
-									type="number"
-									placeholder="6位数字验证码"
+									class="dl_shu_ru"
+									v-model="注册密码"
+									:password="!显示密码"
+									placeholder="请输入登录密码"
 									placeholder-class="dl_zhan_wei"
-									maxlength="6"
+									maxlength="128"
 								/>
-								<view class="dl_ma_an dl_ma_an_lv" :class="倒计时 > 0 ? 'dl_ma_an_jin' : ''" @click="发送验证码">
-									<text class="dl_ma_an_zi dl_ma_an_zi_lv">{{ 倒计时 > 0 ? `${倒计时}s 重试` : '发送验证码' }}</text>
+								<view class="dl_qing_chu" @click="切换密码可见">
+									<image
+										class="dl_tu_18"
+										:src="显示密码 ? '/static/deng_lu/icons/eye_off_outline.svg' : '/static/deng_lu/icons/eye_outline.svg'"
+										mode="aspectFit"
+									></image>
 								</view>
+							</view>
+						</view>
+
+						<view class="dl_zi_duan">
+							<text class="dl_zi_duan_ming dl_zi_duan_ming_dan">确认登录密码</text>
+							<view class="dl_shu_ru_hang">
+								<image class="dl_tu_18 dl_hang_tu" src="/static/deng_lu/icons/lock_outline.svg" mode="aspectFit"></image>
+								<input
+									class="dl_shu_ru"
+									v-model="确认密码"
+									:password="!显示密码"
+									placeholder="请再次输入登录密码"
+									placeholder-class="dl_zhan_wei"
+									maxlength="128"
+								/>
 							</view>
 						</view>
 
