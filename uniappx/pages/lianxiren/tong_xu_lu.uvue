@@ -3,7 +3,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
 import type { 好友联系人, 群聊联系人, 用户 } from '../../common/类型'
 import { 读取当前用户 } from '../../common/网络'
-import { 会话列表 as 真实会话列表 } from '../xiaoxi/会话列表'
+import { 会话列表 as 真实会话列表 } from '../../状态/会话列表'
 import { 格式化会话时间 } from '../xiaoxi/时间'
 import {
 	联系人列表 as 真实联系人列表,

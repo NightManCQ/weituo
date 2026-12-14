@@ -2,7 +2,7 @@
 	import { ref } from 'vue'
 	import { 发送请求 } from '../../common/网络'
 	import type { 消息会话, 同意好友申请结果 } from '../../common/类型'
-	import {  移除会话, 转换好友验证为好友会话 } from './会话列表'
+	import {  移除会话, 转换好友验证为好友会话 } from '../../状态/会话列表'
 	import { 刷新消息访问权限 } from '../../common/实时'
 
 	const 属性 = defineProps<{ 会话 : 消息会话 }>()

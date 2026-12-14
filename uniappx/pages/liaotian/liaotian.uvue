@@ -6,7 +6,7 @@
 	import { 订阅实时事件 } from '../../common/实时'
 	import type { 实时事件 } from '../../common/实时'
 	import { 使用全局变量 } from "../../状态/全局.ts"
-	import { 清零会话新消息条数, 设置当前打开会话, 清除当前打开会话 } from '../xiaoxi/会话列表'
+	import { 清零会话新消息条数, 设置当前打开会话, 清除当前打开会话 } from '../../状态/会话列表'
 	import { 格式化日期标签, 格式化消息时间, 消息日期键 } from '../xiaoxi/时间'
 
 	const 当前用户 = ref<用户 | null>(null)

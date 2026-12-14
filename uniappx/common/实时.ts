@@ -1,6 +1,6 @@
 import { 获取令牌, 读取当前用户, 发送请求 } from "./网络";
 import { 存储令牌, 读取MQTT地址 } from "./本地存储";
-import { 会话列表, 新增或刷新会话, 应用会话实时消息 } from "../pages/xiaoxi/会话列表";
+import { 会话列表, 新增或刷新会话, 应用会话实时消息 } from "../状态/会话列表";
 import { 使用全局变量, 用户信息 } from "../状态/全局.ts";
 import type { 用户 } from "./类型";
 import type { MQTT事件数据, 实时事件, 实时监听器 } from "./实时.类型";

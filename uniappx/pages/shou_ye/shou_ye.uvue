@@ -5,7 +5,7 @@ import HuiHuaLieBiao from '../xiaoxi/hui_hua_lie_biao.uvue'
 import TongXuLu from '../lianxiren/tong_xu_lu.uvue'
 import ShiJie from '../shijie/shijie.uvue'
 import YongHu from '../wode/yong_hu.uvue'
-import { 会话列表 as 真实会话列表 } from '../xiaoxi/会话列表'
+import { 会话列表 as 真实会话列表 } from '../../状态/会话列表'
 import { 读取当前用户 } from '../../common/网络'
 
 /**
