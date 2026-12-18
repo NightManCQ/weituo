@@ -1,6 +1,5 @@
 import type { 任务, 任务位置, 周边地址结果, 用户 } from './类型'
 import {
-	读取API地址,
 	读取令牌,
 	读取用户信息,
 	读取委托位置 as 读取存储委托位置,
@@ -8,8 +7,7 @@ import {
 	移除委托位置,
 	存储用户信息,
 } from './本地存储'
-
-const 默认API地址 = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'
+import { API地址 } from '../状态/全局'
 
 type 请求选项 = {
 	method ?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -33,8 +31,7 @@ export function 获取令牌() : string {
 }
 
 export function 获取API地址() : string {
-	const 配置地址 = 读取API地址()
-	return (配置地址 || 默认API地址).replace(/\/+$/, '')
+	return API地址.value.replace(/\/+$/, '')
 }
 
 export function 读取当前用户() : 用户 | null {
@@ -94,14 +91,19 @@ function 执行请求<T>(路径 : string, 选项 : 请求选项 = {}) : Promise<
 			success: (响应) => {
 				const 内容 = 响应.data as UTSJSONObject | null
 				if (响应.statusCode < 200 || 响应.statusCode >= 300) {
-					if (响应.statusCode == 401) {
+					// 登录/注册接口的 401 是账号密码错误，不是登录态失效：
+					// 直接展示后端返回的 消息，也不能清掉本地登录信息
+					const 是认证接口 = 路径 == '/auth/login' || 路径 == '/auth/register'
+					if (响应.statusCode == 401 && !是认证接口) {
 						移除登录信息()
 					}
-					const 消息 = 响应.statusCode == 401
-						? '登录状态已失效，请重新登录'
-						: 内容 != null && typeof 内容['消息'] == 'string'
-							? 内容['消息'] as string
-							: `请求失败 (${响应.statusCode})`
+					const 后端消息 = 内容 != null && typeof 内容['消息'] == 'string' ? 内容['消息'] as string : ''
+					let 消息 = `请求失败 (${响应.statusCode})`
+					if (响应.statusCode == 401 && !是认证接口) {
+						消息 = '登录状态已失效，请重新登录'
+					} else if (后端消息.length > 0) {
+						消息 = 后端消息
+					}
 					reject(new 请求错误(消息, 响应.statusCode))
 					return
 				}

@@ -40,9 +40,9 @@ pub(super) async fn 验证可选身份(
                                   COALESCE(array_agg(r."角色名称") FILTER (
                                       WHERE r."角色编号" IS NOT NULL
                                   ), ARRAY[]::text[]) AS "角色名称"
-                           FROM "用户" u
-                           LEFT JOIN "用户角色" ur ON ur."用户编号" = u."用户编号"
-                           LEFT JOIN "角色" r ON r."角色编号" = ur."角色编号"
+                           FROM "系统_用户" u
+                           LEFT JOIN "系统用户角色" ur ON ur."用户编号" = u."用户编号"
+                           LEFT JOIN "系统_角色" r ON r."角色编号" = ur."角色编号"
                            WHERE u."用户编号" = $1 AND u."账号状态" = '正常'
                            GROUP BY u."用户编号""#,
                     )
@@ -116,6 +116,16 @@ fn 签发访问令牌(
         &EncodingKey::from_secret(密钥.as_bytes()),
     )
     .map_err(|e| 应用错误::内部错误(e.into()))
+}
+
+/// 用 Argon2 生成密码摘要。每次调用都使用新的随机盐值，
+/// 因此主账号与共生账号密码相同，库里的摘要也不会相同。
+fn 生成密码摘要(密码: &str) -> Result<String, 应用错误> {
+    let 盐值 = SaltString::generate(&mut OsRng);
+    Argon2::default()
+        .hash_password(密码.as_bytes(), &盐值)
+        .map(|摘要| 摘要.to_string())
+        .map_err(|e| 应用错误::内部错误(anyhow::anyhow!(e.to_string())))
 }
 
 async fn 查询用户消息主题(
@@ -205,15 +215,17 @@ pub(super) async fn 注册用户(
             "登录名需为 3-64 个字符，密码需为 10-128 字节，昵称需为 1-40 个字符".into(),
         ));
     }
-    let 盐值 = SaltString::generate(&mut OsRng);
-    let 密码摘要 = Argon2::default()
-        .hash_password(事件内容.密码.as_bytes(), &盐值)
-        .map_err(|e| 应用错误::内部错误(anyhow::anyhow!(e.to_string())))?
-        .to_string();
+    let 密码摘要 = 生成密码摘要(&事件内容.密码)?;
+    // 共生账号与主账号共用同一事务：任一方入库失败都整体回滚，不会出现只注册了一半的账号。
+    // 共生账号登录名为主账号登录名加 `_im`（cqq -> cqq_im），密码与主账号完全一致。
+    let 共生登录名 = format!("{登录用户}_im");
+    let 共生昵称 = format!("{昵称}_im");
+    let 共生密码摘要 = 生成密码摘要(&事件内容.密码)?;
     let 编号 = Uuid::new_v4();
+    let 共生编号 = Uuid::new_v4();
     let mut 事务 = 状态.数据库.begin().await?;
     let 记录 = sqlx::query(
-        r#"INSERT INTO "用户" ("用户编号", "登录名", "密码摘要", "昵称")
+        r#"INSERT INTO "系统_用户" ("用户编号", "登录名", "密码摘要", "昵称")
            VALUES ($1, $2, $3, $4)
            RETURNING "用户编号", "登录名", "昵称""#,
     )
@@ -234,13 +246,44 @@ pub(super) async fn 注册用户(
         }
     })?;
     sqlx::query(
-        r#"INSERT INTO "用户角色" ("用户编号", "角色编号")
-           SELECT $1, "角色编号" FROM "角色" WHERE "角色名称" = '普通用户'"#,
+        r#"INSERT INTO "系统用户角色" ("用户编号", "角色编号")
+           SELECT $1, "角色编号" FROM "系统_角色" WHERE "角色名称" = '普通用户'"#,
     )
     .bind(编号)
     .execute(&mut *事务)
     .await?;
     crate::接口::积分::确保用户积分账户(&mut 事务, 编号).await?;
+
+    // 共生账号：登录名加 `_im`、密码与主账号相同，同样授予普通用户角色与积分账户。
+    sqlx::query(
+        r#"INSERT INTO "系统_用户" ("用户编号", "登录名", "密码摘要", "昵称")
+           VALUES ($1, $2, $3, $4)"#,
+    )
+    .bind(共生编号)
+    .bind(&共生登录名)
+    .bind(&共生密码摘要)
+    .bind(&共生昵称)
+    .execute(&mut *事务)
+    .await
+    .map_err(|err| {
+        if err
+            .as_database_error()
+            .is_some_and(|数据库| 数据库.code().as_deref() == Some("23505"))
+        {
+            应用错误::冲突("共生账号登录名已被使用".into())
+        } else {
+            应用错误::内部错误(err.into())
+        }
+    })?;
+    sqlx::query(
+        r#"INSERT INTO "系统用户角色" ("用户编号", "角色编号")
+           SELECT $1, "角色编号" FROM "系统_角色" WHERE "角色名称" = '普通用户'"#,
+    )
+    .bind(共生编号)
+    .execute(&mut *事务)
+    .await?;
+    crate::接口::积分::确保用户积分账户(&mut 事务, 共生编号).await?;
+
     事务.commit().await?;
     let 用户 = 用户视图 {
         用户编号: 记录.get("用户编号"),
@@ -271,7 +314,7 @@ pub(super) async fn 登录用户(
 ) -> Result<Json<认证响应>, 应用错误> {
     let 记录 = sqlx::query(
         r#"SELECT "用户编号", "登录名", "密码摘要", "昵称"
-           FROM "用户" WHERE "登录名" = $1 AND "账号状态" = '正常'"#,
+           FROM "系统_用户" WHERE "登录名" = $1 AND "账号状态" = '正常'"#,
     )
     .bind(事件内容.登录名.trim())
     .fetch_optional(&状态.数据库)
@@ -308,7 +351,7 @@ pub(super) async fn 登录用户(
 
 #[cfg(test)]
 mod 访问令牌测试 {
-    use super::签发访问令牌;
+    use super::{生成密码摘要, 签发访问令牌};
     use crate::共享::令牌声明;
     use jsonwebtoken::{DecodingKey, Validation, decode};
     use uuid::Uuid;
@@ -373,5 +416,28 @@ mod 访问令牌测试 {
             &校验规则
         )
         .is_err());
+    }
+
+    #[test]
+    fn 共生账号与主账号密码相同但摘要不同() {
+        use argon2::{
+            Argon2,
+            password_hash::{PasswordHash, PasswordVerifier},
+        };
+
+        let 密码 = "1234567890";
+        let 主账号摘要 = 生成密码摘要(密码).expect("主账号摘要应能生成");
+        let 共生账号摘要 = 生成密码摘要(密码).expect("共生账号摘要应能生成");
+
+        // 盐值不同，摘要必然不同；但两份摘要都能用同一个密码校验通过。
+        assert_ne!(主账号摘要, 共生账号摘要);
+        for 摘要 in [&主账号摘要, &共生账号摘要] {
+            let 已解析 = PasswordHash::new(摘要).expect("摘要应可解析");
+            assert!(
+                Argon2::default()
+                    .verify_password(密码.as_bytes(), &已解析)
+                    .is_ok()
+            );
+        }
     }
 }

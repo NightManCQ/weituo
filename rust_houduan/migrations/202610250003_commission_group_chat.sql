@@ -1,20 +1,20 @@
 ALTER TABLE "群_群组"
-    ADD COLUMN "关联任务编号" uuid REFERENCES "任务" ("任务编号");
+    ADD COLUMN "关联任务编号" uuid REFERENCES "委托" ("任务编号");
 
-CREATE UNIQUE INDEX "群_群组_关联任务唯一_idx"
+CREATE UNIQUE INDEX "群_群组_关联委托唯一_idx"
     ON "群_群组" ("关联任务编号")
     WHERE "关联任务编号" IS NOT NULL;
 
-WITH 已接单任务 AS (
+WITH 已接单委托 AS (
     SELECT t."任务编号", t."发布者编号", t."接单者编号", t."标题"
-    FROM "任务" t
+    FROM "委托" t
     WHERE t."接单者编号" IS NOT NULL
 ),
 新建委托群 AS (
     INSERT INTO "群_群组"
         ("群组编号", "群组名称", "群主编号", "关联任务编号")
     SELECT gen_random_uuid(), left(t."标题", 80), t."发布者编号", t."任务编号"
-    FROM 已接单任务 t
+    FROM 已接单委托 t
     RETURNING "群组编号", "群主编号", "关联任务编号"
 )
 INSERT INTO "群_成员"
@@ -24,7 +24,7 @@ FROM 新建委托群 g
 UNION ALL
 SELECT gen_random_uuid(), g."群组编号", t."接单者编号", '成员', 1
 FROM 新建委托群 g
-JOIN 已接单任务 t ON t."任务编号" = g."关联任务编号";
+JOIN 已接单委托 t ON t."任务编号" = g."关联任务编号";
 
 INSERT INTO "群_消息"
     ("消息编号", "群组编号", "群内序号", "发送者编号",

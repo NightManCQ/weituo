@@ -42,5 +42,8 @@
 
 
 
+项目kpi
 
+1. 后端项目C:\Users\cq\Documents\gong_zuo\jiaz_kz\renwu_xitong\rust_houduan以性能为核心设计点. 以尽可能少的成本做更多的事情.
+2. 前端项目C:\Users\cq\Documents\gong_zuo\jiaz_kz\renwu_xitong\uniappx, 以用户感知友好为核心kpi, 不允许页面卡顿\无响应\无操作等一切极端边界下仍然保持优先响应用户操作. 尽可能少消耗成本, 接口能少调用就少调用.
 

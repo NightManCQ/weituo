@@ -19,9 +19,9 @@ ALTER TABLE "群_群组"
         CHECK ("群组状态" IN ('正常', '已解散', '已归档')),
     ADD COLUMN "归档时间" timestamptz;
 
-WITH 缺失关联群的任务 AS (
+WITH 缺失关联群的委托 AS (
     SELECT t."任务编号", t."发布者编号", t."标题"
-    FROM "任务" t
+    FROM "委托" t
     WHERE NOT EXISTS (
         SELECT 1
         FROM "群_群组" g
@@ -31,7 +31,7 @@ WITH 缺失关联群的任务 AS (
 INSERT INTO "群_群组"
     ("群组编号", "群组名称", "群主编号", "关联任务编号")
 SELECT gen_random_uuid(), left("标题", 80), "发布者编号", "任务编号"
-FROM 缺失关联群的任务;
+FROM 缺失关联群的委托;
 
 INSERT INTO "群_成员"
     ("成员编号", "群组编号", "用户编号", "成员角色", "可见起始序号")
@@ -50,7 +50,7 @@ UPDATE "群_群组" g
 SET "群组状态" = '已归档',
     "归档时间" = COALESCE(t."更新时间", now()),
     "更新时间" = now()
-FROM "任务" t
+FROM "委托" t
 WHERE g."关联任务编号" = t."任务编号"
   AND t."任务状态" = '已完成'
   AND g."群组状态" = '正常';

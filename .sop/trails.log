@@ -1,0 +1,19 @@
+# SOP.md v0.3 只追加时间衰减路由日志（跨项目共享信号）
+# 格式：YYYY-MM-DD | <+|-|x|~|!> | <target_id> | <简明原因>（~ 需带 until:YYYY-MM-DD 和/或 req:<条件>）
+# 请用 sop-md trail 追加，不要手写：
+#   python -m sop_md trail + <target_id> "已验证正常"
+#   python -m sop_md trail ~ <target_id> "接口限流" --until YYYY-MM-DD --req quota_reset
+#   python -m sop_md trail x <target_id> "目标被永久封禁/限制（须 human_signoff 确认后才可写 x）"
+#
+# 压缩策略（软上限 150 条，无需守护进程）：
+#   超过 150 条时把陈旧行追加到 archive/trails-YYYY.log（冷审计，常规读取跳过），
+#   丢弃已过期 ~ 与超过 30 天的 !，按目标频次折叠重复的 +/-，始终保留有效的 x 否决。
+#
+# 当前尚无真实运行结果记录。首次实际运行后用 sop-md trail 写入，不要预先编造条目。
+2026-12-18 | + | unit-ui-design-align | overflow:auto 两处已改 scroll-view，全仓非法值归零，web 页面 HTTP 200
+2026-12-18 | + | unit-ui-design-align | 气泡 max-width 与消息列 gap 已对齐设计稿，Web 实测 321px 不再溢出，App 间距规则移出 WEB 条件块
+2026-12-18 | + | unit-ui-design-align | App圆角改内联style绑定，gap规则移入基础规则，40px标记实测确认内联style生效
+2026-12-19 | + | unit-ui-design-align | 登录页1:1重写+全局未登录跳转：440x956同视口实测卡片/表单/协议位置一致
+2026-12-19 | + | unit-ui-design-align | 群聊信息页1:1迁移：7种状态与6个弹窗440x956实测布局/字号/圆角/提示一致；修群公告换行与H5嵌套v-for刷新，通讯录群聊入口跳转验证通过
+2026-12-19 | + | unit-dev-up | 群聊消息链路实测通过：邀请加群后 GET/POST /api/v1/groups/{id}/messages 收发正常，worker 发布 q/{群组编号}，H5 端 MQTT SUBACK 成功并实时收到群聊消息已创建事件
+2026-12-19 | ! | unit-dev-up | 群聊未读条数不跨刷新保留：/my/message-conversations 对群聊只返回 MQTT主题 不返回未读条数，前端刷新或重新登录后角标归零（既有契约，本轮未改）

@@ -3,8 +3,10 @@
 	import { onMounted, onUnmounted, ref, watch } from 'vue'
 	import { 读取当前用户, 发送请求 } from '../../common/网络'
 
-	// 本页由首页 pages/shou_ye/shou_ye 用 v-if 当组件挂载，自身不再渲染底栏。
-	// 委托广场 / 发布委托已改为独立页面，快捷入口直接页面级跳转，不再抛 change-tab。
+	// 本页由首页 pages/shou_ye/shou_ye 用 v-show 当组件挂载，自身不渲染顶栏与底栏：
+	// 顶栏统一由首页 ding_lan 渲染（标题「消息」+ 右侧绿色加号菜单），
+	// 底栏统一由首页 di_lan 渲染（消息 / 世界 / 我的 三项，保持 3 个图标）。
+	// 本页只保留顶部占位（64 + 状态栏高）与底部占位（96 + 窗口底高）做避让。
 
 	import type { 用户, 消息会话, 同意好友申请结果 } from '../../common/类型'
 	import { 刷新消息访问权限 } from '../../common/实时'
@@ -18,12 +20,13 @@
 		全部清零会话新消息条数,
 		刷新会话列表,
 		监听会话列表变化,
+		演示未读数,
 	} from '../../状态/会话列表'
 
-	// 设计稿「会话列表.html」的深色 UI 保留不变，会话数据由 xiaoxi.uvue（旧版消息列表）迁入：
-	// 不再使用写死的示例数据，改为消费 状态/会话列表 里的响应式真实会话；排序、时间格式化、
-	// 打开聊天跳转、登录判断、加载/错误态、好友验证的同意拒绝全部沿用旧版逻辑，
-	// 只在最外层做一层「消息会话 -> 会话项」字段适配，模板与样式因此可原样保留。
+	// 设计稿「首页/消息列表.htm」的浅色 UI 已 1:1 迁移；会话数据仍由 状态/会话列表 提供：
+	// 不使用写死的示例数据，消费响应式真实会话；排序、时间格式化、打开聊天跳转、登录判断、
+	// 加载/错误态、好友验证的同意拒绝全部沿用原逻辑，只在最外层做一层
+	// 「消息会话 -> 会话项」字段适配，模板与样式按设计稿重写。
 
 	type 会话项 = {
 		键 : string
@@ -44,6 +47,8 @@
 		小绿点 : boolean
 		深色 : boolean
 		需验证 : boolean
+		// 设计稿里「委托助手（官方）」用暖橙色头像底/字（#FDF3E7 / #8A5300），其余为绿色
+		暖色 : boolean
 	}
 
 	// 本页既是独立页面，也会被首页当组件挂载；组件的 onLoad 不会触发，
@@ -104,10 +109,14 @@
 		const 条数 = 会话.新消息条数 ?? 0
 		const 未读 = 需验证 || 条数 <= 0 ? '' : (条数 > 99 ? '99+' : String(条数))
 
+		// 设计稿「委托助手（官方）」的暖色头像；真实会话里官方/助手类账号同样走暖色
+		const 名称 = 会话.会话名称 ?? ''
+		const 暖色 = 名称.indexOf('助手') >= 0 || 名称.indexOf('官方') >= 0
+
 		return {
 			键: `${类型}:${会话.会话编号}`,
 			// 渲染键带上 最近消息/时间/未读：uni-app x 原生端 v-for 在 :key 不变时会复用旧节点，
-			// 卡片里的 <text class="hh_zhai_yao"> 就停在旧摘要。键里带内容，内容一变就重建这一行。
+			// 卡片里的摘要就停在旧值。键里带内容，内容一变就重建这一行。
 			渲染键: `${类型}:${会话.会话编号}#${会话.最近消息时间}#${条数}#${摘要.slice(0, 12)}`,
 			头像类型: 头像类型,
 			头像: '',
@@ -125,21 +134,73 @@
 			小绿点: false,
 			深色: 需验证,
 			需验证: 需验证,
+			暖色: 暖色,
 		}
 	}
 
 	// 卡片数据不用 computed 派生：uni-app x 原生端对「ref 数组整体替换 → computed 派生数组」
-	// 这条链不一定重算，MQTT 收到消息后 <text class="hh_zhai_yao"> 会一直停在旧摘要。
+	// 这条链不一定重算，MQTT 收到消息后摘要会一直停在旧值。
 	// 改成由 监听会话列表变化 显式触发重建，整表替换给 ref，原生端必然重渲染。
 	const 会话项列表 = ref<会话项[]>([])
 	let 取消会话列表监听 : (() => void) | null = null
 
+	// 设计稿「首页/消息列表.htm」的 5 条示例会话：设计稿上有的内容必须保留（假数据维持），
+	// 未登录 / 真实会话为空时也要 1:1 展示；真实会话在其后追加（同名不重复）。
+	// 未读数绑定 演示未读数，底栏消息角标与之同步，点「全部已读」后一起清零。
+	function 构建演示会话项(关键词 : string) : 会话项[] {
+		const 未读文 = 演示未读数.value > 0
+			? (演示未读数.value > 99 ? '99+' : String(演示未读数.value))
+			: ''
+		const 列表 : 会话项[] = [
+			// {
+			// 	键: '演示:长清', 渲染键: '演示:长清',
+			// 	头像类型: '好友', 头像: '', 头像文字: '长', 在线: false,
+			// 	名称: '长清', 徽章类型: '', 徽章: '', 时间: '02:40', 前缀类型: '', 前缀: '',
+			// 	摘要: '99', 积分: '', 未读: '', 小绿点: false, 深色: false, 需验证: false, 暖色: false,
+			// },
+			// {
+			// 	键: '演示:林栖', 渲染键: `演示:林栖#${未读文}`,
+			// 	头像类型: '好友', 头像: '', 头像文字: '林', 在线: false,
+			// 	名称: '林栖 · Maya（UI设计师）', 徽章类型: '', 徽章: '', 时间: '14:22', 前缀类型: '', 前缀: '',
+			// 	摘要: '[进行中委托] 赛博像素猫咪表情包初稿已发，请查收', 积分: '', 未读: 未读文,
+			// 	小绿点: false, 深色: false, 需验证: false, 暖色: false,
+			// },
+			// {
+			// 	键: '演示:前端技术互助', 渲染键: '演示:前端技术互助',
+			// 	头像类型: '群聊', 头像: '', 头像文字: '群', 在线: false,
+			// 	名称: '前端技术互助 & 悬赏讨论', 徽章类型: '', 徽章: '', 时间: '12:05', 前缀类型: '', 前缀: '',
+			// 	摘要: '李浩: 刚才广场发了个 Next.js 踩坑悬赏，求大佬看看', 积分: '', 未读: '',
+			// 	小绿点: false, 深色: false, 需验证: false, 暖色: false,
+			// },
+			// {
+			// 	键: '演示:委托助手', 渲染键: '演示:委托助手',
+			// 	头像类型: '系统', 头像: '', 头像文字: '助', 在线: false,
+			// 	名称: '委托助手（官方）', 徽章类型: '', 徽章: '', 时间: '昨天', 前缀类型: '', 前缀: '',
+			// 	摘要: '🎉 您发布的【寻找同城自习室搭子】已圆满完成并结算积分', 积分: '', 未读: '',
+			// 	小绿点: false, 深色: false, 需验证: false, 暖色: true,
+			// },
+			// {
+			// 	键: '演示:Alex', 渲染键: '演示:Alex',
+			// 	头像类型: '好友', 头像: '', 头像文字: 'A', 在线: false,
+			// 	名称: 'Alex Chen', 徽章类型: '', 徽章: '', 时间: '前天', 前缀类型: '', 前缀: '',
+			// 	摘要: '晚上要不要去打羽毛球？场地已经订好了！', 积分: '', 未读: '',
+			// 	小绿点: false, 深色: false, 需验证: false, 暖色: false,
+			// },
+		]
+		if (关键词 == '') return 列表
+		return 列表.filter((项) =>
+			项.名称.toLowerCase().indexOf(关键词) >= 0 ||
+			项.摘要.toLowerCase().indexOf(关键词) >= 0,
+		)
+	}
+
 	function 重建会话项列表() {
+		const 关键词 = 搜索词.value.trim().toLowerCase()
+		const 演示结果 = 构建演示会话项(关键词)
 		if (当前用户.value == null) {
-			会话项列表.value = []
+			会话项列表.value = 演示结果
 			return
 		}
-		const 关键词 = 搜索词.value.trim().toLowerCase()
 		const 结果 : 会话项[] = []
 		真实会话列表.value.slice().sort(按时间倒序).forEach((会话) => {
 			if (关键词 != '') {
@@ -150,12 +211,14 @@
 			}
 			结果.push(转换会话项(会话))
 		})
+		// 演示会话固定排在最前（设计稿 5 行），真实会话按时间倒序追加，同名示例不重复追加
+		const 去重真实 = 结果.filter((项) => !演示结果.some((演示) => 演示.名称 == 项.名称))
 		// 整表赋值 + 全新对象：不依赖框架对「元素字段变更」的细粒度追踪
-		会话项列表.value = 结果
+		会话项列表.value = 演示结果.concat(去重真实)
 	}
 
 	// 旧版 onShow 只读取当前用户；顺手触发一次刷新（模块内已有并发去重与未登录短路）。
-	// 首页 v-if 切换标签时组件会重新挂载但不触发页面 onShow，所以补一个 onMounted。
+	// 首页 v-show 切换标签时组件不重新挂载，onShow 由首页页面触发，所以补一个 onMounted。
 	// 每次进消息页都拉一次：MQTT 断线期间的增量更新收不到，只靠本地列表会永远显示旧消息。
 	let 上次初始化 = 0
 	function 初始化页面() {
@@ -183,6 +246,10 @@
 	})
 	// 搜索框过滤也走同一套重建，避免 computed 与监听两套逻辑并存
 	watch(搜索词, () => {
+		重建会话项列表()
+	})
+	// 首页顶栏「全部已读」清零演示未读数后，列表里的未读角标也要同步消失
+	watch(演示未读数, () => {
 		重建会话项列表()
 	})
 
@@ -223,7 +290,7 @@
 
 	// v-for 里的点击不能写 @click="点击会话(会话.键)"：
 	// web 端会把带循环变量的处理器缓存成所有行共用的闭包，点哪行都是第一行。
-	// 统一用 data-key + dataset 取值；键沿用旧版的「会话类型:会话编号」。
+	// 统一用 data-key + dataset 取值；键沿用「会话类型:会话编号」。
 	function 点击会话(事件 : { currentTarget : { dataset : Record<string, unknown> } }) {
 		const 键 = 事件.currentTarget.dataset['key']
 		if (typeof 键 != 'string') return
@@ -239,7 +306,7 @@
 	}
 
 	// 迁移自旧版 tongyijuejue.uvue 的同意/拒绝逻辑。
-	// 不直接复用那个组件：它的浅色按钮不配深色卡片，且要把整个 消息会话 当 prop 传，
+	// 不直接复用那个组件：它的浅色按钮不配设计稿卡片，且要把整个 消息会话 当 prop 传，
 	// uni-app x 对复杂类型 prop 更敏感；这里用 data-key + data-op 走同一套 dataset 约定。
 	async function 处理验证请求(事件 : { currentTarget : { dataset : Record<string, unknown> } }) : Promise<void> {
 		const 键 = 事件.currentTarget.dataset['key']
@@ -269,7 +336,7 @@
 					// 新会话的 c/主题不在登录时签发的 ACL 里，先换令牌重连再订阅
 					await 刷新消息访问权限()
 					uni.navigateTo({
-						url: `/pages/liaotian/dui_hua?hui_hua=${encodeURIComponent(结果.会话编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(结果.好友编号)}`,
+						url: `/pages/liaotian/dui_hua?hui_hua=${encodeURIComponent(结果.会话编号)}&ming_cheng=${encodeURIComponent(结果.会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(结果.好友编号)}`,
 					})
 				} else {
 					await 发送请求(`/my/friend-requests/${encodeURIComponent(会话.会话编号)}/reject`, {
@@ -301,10 +368,11 @@
 		}
 	}
 
-	// 「全部已读」按钮原本只是弹 toast，接上真实数据后真正清零未读。
+	// 「全部已读」入口在首页顶栏加号菜单里调用 全部清零会话新消息条数，这里保留兜底方法。
 	// 整表替换一次，不能逐条改字段：uni-app x 里元素内部字段赋值不一定刷新视图。
 	function 全部标记已读() {
 		全部清零会话新消息条数()
+		演示未读数.value = 0
 		uni.showToast({ title: '已全部标记为已读', icon: 'none' })
 	}
 
@@ -328,67 +396,34 @@
 
 <template>
 	<view class="hh_ye">
-		<!-- 顶栏由首页 pages/shou_ye/shou_ye 统一渲染，本页不再引入 ding_lan -->
-		<!-- 页面级滚动：内容由页面自身撑开，顶栏/底栏仍为 fixed -->
 		<view class="hh_nei_rong">
-			<!-- 顶栏占位：为首页那份 fixed 顶栏留出 64px 内容高度 + 状态栏高度 -->
-			<view :style="{ height: (64 + 状态栏高) + 'px' }"></view>
+			<!-- 顶栏占位：首页统一渲染 fixed 顶栏（60px + 1px 底边 + 状态栏高） -->
+			<view :style="{ height: (61 + 状态栏高) + 'px' }"></view>
 
-			<!-- 设计稿消息页 body：无快捷条/搜索栏，直接进入进行中委托 HUD；
-			     「添加好友/添加群聊/创建委托」入口已移到首页顶栏的加号菜单 -->
-			<!-- 进行中委托 HUD -->
-			<view class="hh_qu hh_hud_qu">
-				<view class="hh_hud_ka">
-					<view class="hh_hud_guang"></view>
-					<view class="hh_hud_shang">
-						<view class="hh_hud_zuo">
-							<view class="hh_hud_tu_kuang">
-								<image class="hh_hud_tu" src="/static/qs_icons/hui_hua/i_snooze.svg" mode="aspectFit"></image>
-								<view class="hh_hud_dian_guang"></view>
-								<view class="hh_hud_dian"></view>
-							</view>
-							<view class="hh_hud_wen">
-								<view class="hh_hud_biao_qian_hang">
-									<text class="hh_hud_biao_qian">进行中委托</text>
-									<text class="hh_hud_sheng_yu">剩余 2 小时</text>
-								</view>
-								<text class="hh_hud_ming">帮学弟调试 Python 爬虫代码</text>
-							</view>
+			<!-- 设计稿 OngoingQuestBanner：白底 section + 扁平委托卡 -->
+			<view class="hh_hud_qu">
+				<view class="hh_hud_ka" @click="打开页面('/pages/woderenwu/woderenwu')">
+					<view class="hh_hud_zuo">
+						<view class="hh_hud_tu_kuang">
+							<image class="hh_hud_tu" src="/static/lv_icons/hui_hua/i_clock_brown.svg" mode="aspectFit"></image>
 						</view>
-						<view class="hh_hud_an_niu" @click="打开页面('/pages/woderenwu/woderenwu')">
-							<text class="hh_hud_an_niu_zi">查看</text>
-							<image class="hh_hud_jian_tou" src="/static/qs_icons/hui_hua/i_chevron_right.svg" mode="aspectFit"></image>
+						<view class="hh_hud_wen">
+							<view class="hh_hud_biao_hang">
+								<text class="hh_hud_biao_qian">进行中委托</text>
+								<text class="hh_hud_sheng_yu">剩余 2 小时</text>
+							</view>
+							<text class="hh_hud_ming">帮学弟调试 Python 爬虫代码</text>
 						</view>
-					</view>
-					<view class="hh_jin_du_di">
-						<view class="hh_jin_du_tiao"></view>
 					</view>
 				</view>
 			</view>
 
-			<!-- 会话列表 -->
-			<view class="hh_qu hh_lie_biao_qu">
-				<view class="hh_lie_biao_tou">
-					<text class="hh_lie_biao_biao_ti">会话列表 ({{ 会话项列表.length }})</text>
-					<view class="hh_yi_du" @click="全部标记已读">
-						<image class="hh_yi_du_tu" src="/static/qs_icons/hui_hua/i_done_all.svg" mode="aspectFit"></image>
-						<text class="hh_yi_du_zi">全部已读</text>
-					</view>
-				</view>
-
-				<!-- 沿用旧版的加载错误提示：错误不淹没已有列表 -->
+			<!-- 设计稿 ConversationList：白底全宽扁平列表 + 1px 分隔线 -->
+			<view class="hh_lie_biao_qu">
 				<view v-if="加载错误" class="hh_cuo_wu_tiao">
 					<text class="hh_cuo_wu_zi">{{ 加载错误 }}</text>
 				</view>
-
-				<!-- 沿用旧版的登录判断 / 加载中 / 空状态 -->
-				<view v-if="当前用户 == null" class="hh_kong_zhuang_tai">
-					<text class="hh_kong_zi">登录后查看消息</text>
-					<view class="hh_deng_lu_an" @click="切换标签页('/pages/wode/wode')">
-						<text class="hh_deng_lu_zi">前往登录</text>
-					</view>
-				</view>
-				<view v-else-if="会话项列表.length == 0" class="hh_kong_zhuang_tai">
+				<view v-if="会话项列表.length == 0" class="hh_kong">
 					<text class="hh_kong_zi">{{ 正在加载 ? '正在同步会话…' : (搜索词 != '' ? '没有匹配的会话' : '还没有会话') }}</text>
 				</view>
 
@@ -396,612 +431,117 @@
 					v-for="会话 in 会话项列表"
 					:key="会话.渲染键"
 					:data-key="会话.键"
-					class="hh_ka"
-					:class="[会话.深色 ? 'hh_ka_di' : '', 按下键 == 会话.键 ? 'hh_ka_an_xia' : '']"
+					class="hh_xiang"
+					:class="按下键 == 会话.键 ? 'hh_xiang_an' : ''"
 					@click="点击会话"
 				>
-					<!-- 真实会话没有头像 URL：有图用图，没图降级成「名称首字」文字头像 -->
-					<view v-if="会话.头像类型 == '好友'" class="hh_tou_48">
-						<image v-if="会话.头像 != ''" class="hh_tou_48_tu" :src="会话.头像" mode="aspectFill"></image>
-						<view v-else class="hh_tou_48_wen">
-							<text class="hh_tou_wen">{{ 会话.头像文字 }}</text>
+					<view class="hh_zuo_zu">
+						<view class="hh_tou_xiang" :class="会话.暖色 ? 'hh_tou_xiang_nuan' : ''">
+							<image v-if="会话.头像 != ''" class="hh_tou_tu" :src="会话.头像" mode="aspectFill"></image>
+							<text v-else class="hh_tou_zi" :class="会话.暖色 ? 'hh_tou_zi_nuan' : ''">{{ 会话.头像文字 }}</text>
 						</view>
-						<view v-if="会话.在线" class="hh_zai_xian_da"></view>
-					</view>
-					<view v-else-if="会话.头像类型 == '群聊'" class="hh_tou_48_qun">
-						<image v-if="会话.头像 != ''" class="hh_tou_48_tu" :src="会话.头像" mode="aspectFill"></image>
-						<view v-else class="hh_tou_48_wen_qun">
-							<text class="hh_tou_wen">{{ 会话.头像文字 }}</text>
-						</view>
-					</view>
-					<view v-else class="hh_tou_48_xi_tong">
-						<text class="hh_tou_wen_bai">{{ 会话.头像文字 }}</text>
-					</view>
-
-					<view class="hh_ka_wen">
-						<view class="hh_ka_shou_hang">
-							<view class="hh_ka_zuo">
+						<view class="hh_wen">
+							<view class="hh_shou_hang">
 								<text class="hh_ming">{{ 会话.名称 }}</text>
-								<text v-if="会话.徽章类型 == 'zhi_ye'" class="hh_biao_qian_zhi_ye">{{ 会话.徽章 }}</text>
-								<text v-else-if="会话.徽章类型 == 'ren_shu'" class="hh_biao_qian_ren_shu">{{ 会话.徽章 }}</text>
-								<text v-else-if="会话.徽章类型 == 'guan_fang'" class="hh_biao_qian_guan_fang">{{ 会话.徽章 }}</text>
+								<text class="hh_shi_jian">{{ 会话.时间 }}</text>
 							</view>
-							<text class="hh_shi_jian">{{ 会话.时间 }}</text>
-						</view>
-						<view class="hh_ka_ci_hang">
-							<view class="hh_zhai_yao_hang">
-								<text v-if="会话.前缀类型 == 'zhu'" class="hh_qian_zhui_zhu">{{ 会话.前缀 }}</text>
-								<text v-else-if="会话.前缀类型 == 'ming'" class="hh_qian_zhui_ming">{{ 会话.前缀 }}</text>
-								<text v-else-if="会话.前缀类型 == 'san'" class="hh_qian_zhui_san">{{ 会话.前缀 }}</text>
-								<text class="hh_zhai_yao">{{ 会话.摘要 }}</text>
-							</view>
-							<view v-if="会话.积分 != '' || 会话.未读 != '' || 会话.小绿点" class="hh_ka_you">
-								<text v-if="会话.积分 != ''" class="hh_ji_fen">{{ 会话.积分 }}</text>
+							<view class="hh_ci_hang">
+								<text class="hh_zhai_yao">{{ 会话.前缀 }}{{ 会话.徽章 }}{{ 会话.摘要 }}</text>
 								<text v-if="会话.未读 != ''" class="hh_wei_du">{{ 会话.未读 }}</text>
-								<view v-if="会话.小绿点" class="hh_lv_dian"></view>
 							</view>
 						</view>
 					</view>
-
-					<!-- 好友验证 / 群邀请：迁移旧版同意拒绝逻辑，改用深色主题按钮 -->
-					<view v-if="会话.需验证" class="hh_yan_zheng_cao_zuo">
-						<view
-							class="hh_yan_zheng_an hh_tong_yi"
-							:class="正在处理键 == 会话.键 ? 'hh_yan_zheng_jin' : ''"
-							:data-key="会话.键"
-							:data-op="'accept'"
-							@click.stop="处理验证请求"
-						>
-							<text class="hh_yan_zheng_zi">同意</text>
+					<!-- 好友验证操作：设计稿未画，为保留同意/拒绝业务逻辑而留 -->
+					<view v-if="会话.需验证" class="hh_yan_zheng">
+						<view class="hh_yan_an hh_yan_tong" :data-key="会话.键" data-op="accept"
+							:class="正在处理键 == 会话.键 ? 'hh_yan_jin' : ''" @click.stop="处理验证请求">
+							<text class="hh_yan_zi">同意</text>
 						</view>
-						<view
-							class="hh_yan_zheng_an hh_ju_jue"
-							:class="正在处理键 == 会话.键 ? 'hh_yan_zheng_jin' : ''"
-							:data-key="会话.键"
-							:data-op="'reject'"
-							@click.stop="处理验证请求"
-						>
-							<text class="hh_yan_zheng_zi hh_yan_zheng_zi_hui">拒绝</text>
+						<view class="hh_yan_an hh_yan_ju" :data-key="会话.键" data-op="reject"
+							:class="正在处理键 == 会话.键 ? 'hh_yan_jin' : ''" @click.stop="处理验证请求">
+							<text class="hh_yan_zi_hui">拒绝</text>
 						</view>
 					</view>
 				</view>
 			</view>
 
-			<!-- 底部手势提示 -->
-			<view class="hh_jiao_zhu">
-				<image class="hh_jiao_zhu_tu" src="/static/qs_icons/hui_hua/i_swipe_left.svg" mode="aspectFit"></image>
-				<text class="hh_jiao_zhu_zi">左滑置顶或标记已读</text>
+			<!-- 设计稿 SwipeHint：列表下方居中轻提示 -->
+			<view class="hh_hua_dong">
+				<image class="hh_hua_tu" src="/static/lv_icons/hui_hua/i_swipe_hui.svg" mode="aspectFit"></image>
+				<text class="hh_hua_zi">左滑置顶或标记已读</text>
 			</view>
 
-			<!-- 底部导航占位：58 底栏 + 16 余量 + windowBottom -->
 			<view class="hh_di_zhan_wei" :style="{ height: (96 + 窗口底高) + 'px' }"></view>
 		</view>
-
-		<!-- 底栏由首页统一渲染，本页不自带 di_lan；下方占位为 58px 底栏留白 -->
 	</view>
 </template>
 
 <style>
-	/* 设计稿字体：Plus Jakarta Sans（正文/标题）、Space Grotesk（标签）。
-	   按字重分别落地为本地 ttf，web 与 App 都能用，不依赖 Google Fonts 外链。 */
+	/* 文字样式必须写在 text 上（uni-app x 不继承父 view 的字体） */
+	.hh_hud_biao_qian, .hh_hud_sheng_yu, .hh_hud_ming,
+	.hh_cuo_wu_zi, .hh_kong_zi, .hh_kong_an_zi,
+	.hh_ming, .hh_shi_jian, .hh_zhai_yao, .hh_wei_du,
+	.hh_tou_zi, .hh_hua_zi, .hh_yan_zi, .hh_yan_zi_hui { font-family: 'PJS400'; }
+	.hh_hud_ming, .hh_ming, .hh_wei_du, .hh_tou_zi, .hh_kong_an_zi,
+	.hh_hud_biao_qian, .hh_yan_zi, .hh_yan_zi_hui { font-family: 'PJS600'; }
 
-	/* 文本样式必须写在 text 自身（uni-app x 不继承父 view 的字体），按设计稿逐类指定 */
-	.hh_hud_ming, .hh_ming, .hh_zhai_yao,
-	.hh_qian_zhui_zhu, .hh_qian_zhui_ming, .hh_qian_zhui_san {
-		font-family: 'PJS400';
-	}
-	.hh_hud_biao_qian, .hh_hud_sheng_yu, .hh_hud_an_niu_zi,
-	.hh_lie_biao_biao_ti, .hh_yi_du_zi, .hh_biao_qian_zhi_ye,
-	.hh_biao_qian_ren_shu, .hh_biao_qian_guan_fang, .hh_shi_jian,
-	.hh_ji_fen, .hh_wei_du, .hh_jiao_zhu_zi {
-		font-family: 'SG600';
-	}
+	/* 页面级自然滚动：根容器不锁死高度，由内容撑开；首页 sy_ye 已保证浅色底与最小高度 */
+	.hh_ye { display: flex; flex-direction: column; width: 100%; background-color: #F8FAF8; }
+	.hh_nei_rong { display: flex; flex-direction: column; width: 100%; }
+	.hh_di_zhan_wei { height: 96px; }
 
-	.hh_ye {
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-		/* 页面级滚动：不锁死高度，让内容撑开页面；min-height 保证内容不足一屏时背景铺满 */
-		min-height: 800px; /* uni-app x 不支持百分比，固定值近似一屏，保证背景铺满 */
-		background-color: #F4F6FB;
-	}
+	/* 设计稿 OngoingQuestBanner */
+	.hh_hud_qu { background-color: #FFFFFF; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #ECEEEC; }
+	.hh_hud_ka { padding-top: 14px; padding-bottom: 14px; padding-left: 16px; padding-right: 16px; }
+	.hh_hud_zuo { display: flex; flex-direction: row; align-items: center; }
+	.hh_hud_tu_kuang { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; background-color: #FDF3E7; }
+	.hh_hud_tu { width: 24px; height: 24px; }
+	.hh_hud_wen { display: flex; flex-direction: column; flex: 1; min-width: 0; margin-left: 12px; }
+	.hh_hud_biao_hang { display: flex; flex-direction: row; align-items: center; margin-bottom: 4px; }
+	.hh_hud_biao_qian { padding-top: 2px; padding-bottom: 2px; padding-left: 8px; padding-right: 8px; border-radius: 4px; background-color: #FDF3E7; color: #8A5300; font-size: 11px; font-weight: 500; line-height: 14px; }
+	.hh_hud_sheng_yu { margin-left: 8px; color: #40493E; font-size: 12px; }
+	.hh_hud_ming { margin-top: 2px; color: #191C1B; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
 
-	/* 顶栏右侧插槽样式已随顶栏一并移到 pages/shou_ye/shou_ye.uvue */
+	/* 设计稿 ConversationList：白底全宽扁平 + 1px 分隔线 */
+	.hh_lie_biao_qu { background-color: #FFFFFF; border-top-width: 1px; border-top-style: solid; border-top-color: #ECEEEC; }
+	.hh_xiang { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding-top: 14px; padding-bottom: 14px; padding-left: 16px; padding-right: 16px; background-color: #FFFFFF; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #ECEEEC; }
+	/* 设计稿 active:bg-[#ECEEEC]（hover 在 App 端不可用，按下态保留） */
+	.hh_xiang_an { background-color: #ECEEEC; }
+	.hh_zuo_zu { display: flex; flex-direction: row; align-items: center; flex: 1; min-width: 0; }
+	.hh_tou_xiang { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 24px; background-color: #E8F3E8; overflow: hidden; }
+	/* 设计稿「委托助手（官方）」暖色头像：bg-[#FDF3E7] text-[#8A5300] */
+	.hh_tou_xiang_nuan { background-color: #FDF3E7; }
+	.hh_tou_tu { width: 48px; height: 48px; border-radius: 24px; }
+	.hh_tou_zi { color: #1F6C2C; font-size: 18px; font-weight: 600; }
+	.hh_tou_zi_nuan { color: #8A5300; }
+	.hh_wen { display: flex; flex-direction: column; flex: 1; min-width: 0; margin-left: 14px; }
+	.hh_shou_hang { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
+	.hh_ming { flex: 1; min-width: 0; color: #191C1B; font-size: 16px; font-weight: 600; line-height: 22px; white-space: nowrap; text-overflow: ellipsis; }
+	.hh_shi_jian { margin-left: 8px; color: #40493E; font-size: 12px; line-height: 16px; }
+	.hh_ci_hang { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 2px; }
+	.hh_zhai_yao { flex: 1; min-width: 0; color: #40493E; font-size: 14px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
+	/* 设计稿未读徽章：px-1.5 min-w-[18px] h-[18px] text-[11px] font-semibold rounded-full bg-[#1F6C2C] text-white */
+	.hh_wei_du { display: flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding-left: 6px; padding-right: 6px; margin-left: 8px; border-radius: 9px; background-color: #1F6C2C; color: #FFFFFF; font-size: 11px; font-weight: 600; line-height: 14px; text-align: center; }
 
-	/* ---------- 页面级滚动内容 ---------- */
-	.hh_nei_rong {
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-	}
-	.hh_qu {
-		padding-left: 16px;
-		padding-right: 16px;
-	}
-	.hh_di_zhan_wei {
-		/* 与悬浮胶囊底栏配套（22 底距 + ~60 高 + 余量），高度由模板内联 style 覆盖 */
-		height: 96px;
-	}
+	/* 好友验证操作（保留业务逻辑，设计稿未画） */
+	.hh_yan_zheng { display: flex; flex-direction: row; align-items: center; margin-left: 8px; }
+	.hh_yan_an { display: flex; align-items: center; justify-content: center; min-width: 44px; height: 28px; padding-left: 10px; padding-right: 10px; margin-left: 6px; border-radius: 14px; }
+	.hh_yan_tong { background-color: #1F6C2C; }
+	.hh_yan_ju { background-color: #ECEEEC; }
+	.hh_yan_zi { color: #FFFFFF; font-size: 12px; font-weight: 600; }
+	.hh_yan_zi_hui { color: #40493E; font-size: 12px; font-weight: 600; }
+	.hh_yan_jin { opacity: 0.5; }
 
-	/* ---------- 进行中委托 HUD ---------- */
-	.hh_hud_qu {
-		padding-bottom: 16px;
-	}
-	.hh_hud_ka {
-		position: relative;
-		overflow: hidden;
-		padding: 16px;
-		border-radius: 12px;
-		background-color: #FFFFFF;
-		box-shadow: 0 4px 12px rgba(27, 34, 56, 0.08);
-		border-width: 1px;
-		border-style: solid;
-		border-color: #E4E8F1;
-	}
-	.hh_hud_guang {
-		position: absolute;
-		top: -24px;
-		right: -16px;
-		width: 96px;
-		height: 96px;
-		border-radius: 48px;
-		background-color: rgba(91, 91, 214, 0.08);
-	}
-	.hh_hud_shang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-	}
-	.hh_hud_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
-		min-width: 0;
-	}
-	.hh_hud_tu_kuang {
-		position: relative;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 40px;
-		height: 40px;
-		border-radius: 12px;
-		background-color: #EEF1F8;
-	}
-	.hh_hud_tu {
-		width: 24px;
-		height: 24px;
-	}
-	.hh_hud_dian_guang,
-	.hh_hud_dian {
-		position: absolute;
-		top: -2px;
-		right: -2px;
-		width: 10px;
-		height: 10px;
-		border-radius: 5px;
-		background-color: #B96A06;
-	}
-	.hh_hud_dian_guang {
-		opacity: 0.75;
-	}
-	.hh_hud_wen {
-		display: flex;
-		flex-direction: column;
-		flex: 1;
-		min-width: 0;
-		margin-left: 8px;
-	}
-	.hh_hud_biao_qian_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.hh_hud_biao_qian {
-		padding: 2px 6px;
-		margin-right: 4px;
-		border-radius: 4px;
-		background-color: rgba(185, 106, 6, 0.14);
-		color: #B96A06;
-		font-size: 10px;
-		font-weight: 700;
-		letter-spacing: 0.5px;
-	}
-	.hh_hud_sheng_yu {
-		color: #939BAD;
-		font-size: 10px;
-	}
-	.hh_hud_ming {
-		margin-top: 2px;
-		color: #1B2238;
-		font-size: 12px;
-		font-weight: 600;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.hh_hud_an_niu {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		margin-left: 8px;
-		padding: 6px 8px;
-		border-radius: 8px;
-		background-color: #5B5BD6;
-	}
-	.hh_hud_an_niu_zi {
-		color: #FFFFFF;
-		font-size: 12px;
-		font-weight: 600;
-	}
-	.hh_hud_jian_tou {
-		width: 16px;
-		height: 16px;
-	}
-	.hh_jin_du_di {
-		width: 100%;
-		height: 6px;
-		margin-top: 8px;
-		border-radius: 3px;
-		background-color: #DDEFE6;
-		overflow: hidden;
-	}
-	.hh_jin_du_tiao {
-		width: 72%;
-		height: 6px;
-		border-radius: 3px;
-		background: linear-gradient(to right, #5B5BD6, #0C9A6E);
-	}
+	/* 错误 / 空状态（保留原业务状态，配色随设计稿） */
+	.hh_cuo_wu_tiao { padding-top: 10px; padding-bottom: 10px; padding-left: 16px; padding-right: 16px; background-color: rgba(186, 26, 26, 0.10); }
+	.hh_cuo_wu_zi { color: #BA1A1A; font-size: 12px; }
+	.hh_kong { display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 48px; padding-bottom: 48px; }
+	.hh_kong_zi { color: #40493E; font-size: 13px; }
+	.hh_kong_an { margin-top: 16px; padding-top: 8px; padding-bottom: 8px; padding-left: 24px; padding-right: 24px; border-radius: 9999px; background-color: #1F6C2C; }
+	.hh_kong_an_zi { color: #FFFFFF; font-size: 13px; font-weight: 600; }
 
-	/* ---------- 会话列表 ---------- */
-	.hh_lie_biao_qu {
-		padding-bottom: 24px;
-	}
-	.hh_lie_biao_tou {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		padding-left: 4px;
-		padding-right: 4px;
-		margin-bottom: 2px;
-	}
-	.hh_lie_biao_biao_ti {
-		color: #939BAD;
-		font-size: 10px;
-		font-weight: 700;
-		letter-spacing: 0.5px;
-	}
-	.hh_yi_du {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.hh_yi_du_tu {
-		width: 14px;
-		height: 14px;
-		margin-right: 2px;
-	}
-	.hh_yi_du_zi {
-		color: #5B5BD6;
-		font-size: 10px;
-	}
-	.hh_ka {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		padding: 16px;
-		margin-bottom: 8px;
-		border-radius: 12px;
-		background-color: #FFFFFF;
-		box-shadow: 0 1px 3px rgba(27, 34, 56, 0.08);
-		border-width: 1px;
-		border-style: solid;
-		border-color: #E4E8F1;
-	}
-	.hh_ka_di {
-		background-color: #F7F8FC;
-	}
-	.hh_ka_an_xia {
-		background-color: #EEF1F8;
-	}
-	.hh_tou_48 {
-		position: relative;
-		width: 48px;
-		height: 48px;
-	}
-	.hh_tou_48_tu {
-		width: 48px;
-		height: 48px;
-		border-radius: 24px;
-	}
-	.hh_tou_48_qun {
-		overflow: hidden;
-		width: 48px;
-		height: 48px;
-		border-radius: 24px;
-		background-color: #EEF1F8;
-	}
-	.hh_zai_xian_da {
-		position: absolute;
-		right: 0;
-		bottom: 0;
-		width: 12px;
-		height: 12px;
-		border: 2px solid #FFFFFF;
-		border-radius: 6px;
-		background-color: #0C9A6E;
-	}
-	.hh_tou_48_xi_tong {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 48px;
-		height: 48px;
-		border-radius: 24px;
-		background: linear-gradient(135deg, #6E6EE8, #4C4CC0);
-	}
-	.hh_tou_xi_tong {
-		width: 26px;
-		height: 26px;
-	}
-	.hh_ka_wen {
-		display: flex;
-		flex-direction: column;
-		flex: 1;
-		min-width: 0;
-		margin-left: 16px;
-	}
-	.hh_ka_shou_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 2px;
-	}
-	.hh_ka_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
-		min-width: 0;
-	}
-	.hh_ming {
-		color: #1B2238;
-		font-size: 18px;
-		font-weight: 600;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.hh_biao_qian_zhi_ye {
-		margin-left: 4px;
-		padding-left: 4px;
-		padding-right: 4px;
-		border-radius: 4px;
-		background-color: #EEF1F8;
-		color: #939BAD;
-		font-size: 10px;
-	}
-	.hh_biao_qian_ren_shu {
-		margin-left: 4px;
-		color: #939BAD;
-		font-size: 10px;
-	}
-	.hh_biao_qian_guan_fang {
-		margin-left: 4px;
-		padding: 2px 6px;
-		border-radius: 9999px;
-		background-color: rgba(91, 91, 214, 0.10);
-		color: #5B5BD6;
-		font-size: 10px;
-		font-weight: 700;
-	}
-	.hh_shi_jian {
-		margin-left: 4px;
-		color: #939BAD;
-		font-size: 10px;
-	}
-	.hh_ka_ci_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		margin-top: 2px;
-	}
-	.hh_zhai_yao_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
-		min-width: 0;
-	}
-	.hh_zhai_yao {
-		flex: 1;
-		min-width: 0;
-		color: #5A647E;
-		font-size: 12px;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.hh_qian_zhui_zhu {
-		margin-right: 2px;
-		color: #5B5BD6;
-		font-size: 12px;
-		font-weight: 600;
-	}
-	.hh_qian_zhui_ming {
-		margin-right: 2px;
-		color: #1B2238;
-		font-size: 12px;
-		font-weight: 600;
-	}
-	.hh_qian_zhui_san {
-		margin-right: 2px;
-		color: #B96A06;
-		font-size: 12px;
-	}
-	.hh_ka_you {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		margin-left: 8px;
-	}
-	.hh_ji_fen {
-		padding: 2px 8px;
-		margin-right: 4px;
-		border-radius: 9999px;
-		background-color: rgba(12, 154, 110, 0.12);
-		color: #0C9A6E;
-		font-size: 10px;
-		font-weight: 700;
-	}
-	.hh_wei_du {
-		min-width: 18px;
-		height: 18px;
-		padding-left: 4px;
-		padding-right: 4px;
-		border-radius: 9px;
-		background-color: #5B5BD6;
-		color: #FFFFFF;
-		font-size: 10px;
-		line-height: 18px;
-		text-align: center;
-	}
-	.hh_lv_dian {
-		width: 10px;
-		height: 10px;
-		border-radius: 5px;
-		background-color: #0C9A6E;
-	}
-
-	/* ---------- 底部提示 ---------- */
-	.hh_jiao_zhu {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		padding-bottom: 8px;
-		opacity: 0.5;
-	}
-	.hh_jiao_zhu_tu {
-		width: 14px;
-		height: 14px;
-		margin-right: 4px;
-	}
-	.hh_jiao_zhu_zi {
-		color: #939BAD;
-		font-size: 10px;
-	}
-
-	/* 底栏样式已移入 components/di_lan/di_lan.uvue */
-
-	/* ---------- 接入真实会话数据后的补充样式（沿用深色设计稿配色） ---------- */
-	/* 后端会话没有头像 URL：用名称首字做文字头像，避免出现空白图片 */
-	.hh_tou_48_wen,
-	.hh_tou_48_wen_qun {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 48px;
-		height: 48px;
-		border-radius: 24px;
-		background-color: #EEF1F8;
-	}
-	.hh_tou_48_wen_qun {
-		background: linear-gradient(to bottom right, #5B5BD6, #E7E7FF);
-	}
-	.hh_tou_wen {
-		color: #1B2238;
-		font-size: 18px;
-		font-weight: 700;
-	}
-	.hh_tou_wen_bai {
-		color: #FFFFFF;
-		font-size: 18px;
-		font-weight: 700;
-	}
-
-	/* 加载错误提示条 */
-	.hh_cuo_wu_tiao {
-		padding: 10px 12px;
-		margin-bottom: 8px;
-		border-radius: 8px;
-		background-color: rgba(209, 59, 59, 0.10);
-	}
-	.hh_cuo_wu_zi {
-		color: #D13B3B;
-		font-size: 12px;
-	}
-
-	/* 未登录 / 空列表 / 加载中 */
-	.hh_kong_zhuang_tai {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		padding-top: 48px;
-		padding-bottom: 48px;
-	}
-	.hh_kong_zi {
-		color: #939BAD;
-		font-size: 13px;
-	}
-	.hh_deng_lu_an {
-		margin-top: 16px;
-		padding: 8px 24px;
-		border-radius: 9999px;
-		background-color: #5B5BD6;
-	}
-	.hh_deng_lu_zi {
-		color: #FFFFFF;
-		font-size: 13px;
-		font-weight: 700;
-	}
-
-	/* 好友验证 / 群邀请：同意与拒绝 */
-	.hh_yan_zheng_cao_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		margin-left: 8px;
-	}
-	.hh_yan_zheng_an {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 44px;
-		height: 28px;
-		padding-left: 10px;
-		padding-right: 10px;
-		margin-left: 6px;
-		border-radius: 14px;
-	}
-	.hh_tong_yi {
-		background-color: #0C9A6E;
-	}
-	.hh_ju_jue {
-		background-color: #EEF1F8;
-	}
-	.hh_yan_zheng_zi {
-		color: #F4F6FB;
-		font-size: 12px;
-		font-weight: 700;
-	}
-	.hh_yan_zheng_zi_hui {
-		color: #5A647E;
-	}
-	.hh_yan_zheng_jin {
-		opacity: 0.5;
-	}
-
-	/* 按字重指向对应 ttf：uni-app x 的自定义字体规则不支持字重属性，Android 单字重字体也不响应数值字重 */
-	.hh_hud_ming { font-family: 'PJS600'; }
-	.hh_ming { font-family: 'PJS600'; }
-	.hh_qian_zhui_zhu { font-family: 'PJS600'; }
-	.hh_qian_zhui_ming { font-family: 'PJS600'; }
-	.hh_hud_biao_qian { font-family: 'SG700'; }
-	.hh_lie_biao_biao_ti { font-family: 'SG700'; }
-	.hh_biao_qian_guan_fang { font-family: 'SG700'; }
-	.hh_ji_fen { font-family: 'SG700'; }
+	/* 设计稿 SwipeHint：py-6 居中 + 图标 14px + 12px #40493E */
+	.hh_hua_dong { display: flex; flex-direction: row; align-items: center; justify-content: center; padding-top: 24px; padding-bottom: 24px; }
+	.hh_hua_tu { width: 14px; height: 14px; margin-right: 6px; }
+	.hh_hua_zi { color: #40493E; font-size: 12px; }
 </style>

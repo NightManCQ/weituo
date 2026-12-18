@@ -1,7 +1,7 @@
 import { 获取令牌, 读取当前用户, 发送请求 } from "./网络";
-import { 存储令牌, 读取MQTT地址 } from "./本地存储";
+import { 存储令牌 } from "./本地存储";
 import { 会话列表, 处理实时业务事件 } from "../状态/会话列表";
-import { 使用全局变量, 用户信息 } from "../状态/全局.ts";
+import { MQTT地址, 使用全局变量, 用户信息 } from "../状态/全局.ts";
 import type { 用户 } from "./类型";
 import type { MQTT事件数据, 实时事件, 实时监听器 } from "./实时.类型";
 
@@ -43,6 +43,30 @@ function 解析MQTT载荷(载荷: string | ArrayBuffer | undefined): Record<stri
   const 内容 = JSON.parse(文本) as unknown;
   if (typeof 内容 != "object" || 内容 == null || Array.isArray(内容)) return null;
   return 内容 as Record<string, unknown>;
+}
+
+// 只有 Android App 走原生 TCP(mqtt://host:1883)；微信小程序在 Android 真机上
+// getSystemInfoSync().platform 同样是 "android"，不能用 platform 区分，必须用条件编译。
+function 是安卓应用(): boolean {
+  let 结果 = false;
+  // #ifdef APP-ANDROID
+  结果 = true;
+  // #endif
+  return 结果;
+}
+
+/**
+ * 把配置里的 MQTT 地址规范成插件可用的完整 URL。
+ * 兼容两种写法：完整 URL（ws://host:8083/mqtt）和旧的 `://host` 片段。
+ * 注意 EMQX 的 WebSocket 8083 监听器默认路径是 /mqtt，不是 /wss。
+ */
+function 构造MQTT地址(原始地址: string): string {
+  let 地址 = 原始地址.trim();
+  if (地址.startsWith("://")) 地址 = 地址.slice(3);
+  const 主机 = 地址.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/\/.*$/, "").split(":")[0];
+  if (是安卓应用()) return "mqtt://" + 主机 + ":1883";
+  if (/^wss?:\/\//i.test(地址)) return 地址;
+  return "ws://" + 主机 + ":8083/mqtt";
 }
 
 function 通知关闭时重连() {
@@ -97,7 +121,7 @@ emqxMqtt.注册事件监听("message", (数据: MQTT事件数据) => {
 });
 
 emqxMqtt.注册事件监听("close", () => {
-  if (uni.getSystemInfoSync().platform != "android") 通知关闭时重连();
+  if (!是安卓应用()) 通知关闭时重连();
 });
 
 export async function 连接实时消息(用户: 用户 | null = 读取当前用户()) {
@@ -120,22 +144,24 @@ export async function 连接实时消息(用户: 用户 | null = 读取当前用
 
 async function 连接() {
   const 用户信息 = 当前用户;
-  const 令牌 = 获取令牌();
-  if (!用户信息 || !令牌 || 连接中) return;
+  if (!用户信息 || !获取令牌() || 连接中) return;
   连接中 = true;
   const 本次连接代次 = 连接代次;
   const 连接任务 = (async () => {
-    if (本次连接代次 != 连接代次 || 当前用户?.用户编号 != 用户信息.用户编号 || 获取令牌() != 令牌) return;
+    if (本次连接代次 != 连接代次 || 当前用户?.用户编号 != 用户信息.用户编号) return;
 
     try {
-      const 保存地址 = 读取MQTT地址();
-      let 地址 = import.meta.env.VITE_MQTT_URL || 保存地址 || "ws://localhost:9001/mqtt";
-      // EMQX 通过 WebSocket 对外暴露，H5 与 App 原生插件使用不同传输地址
-      if (uni.getSystemInfoSync().platform == "android") {
-        地址 = "mqtt" + 地址 + ":1883";
-      } else {
-        地址 = "ws" + 地址 + ":8084/wss";
-      }
+      // 本地存的访问令牌可能是旧快照：它的 acl 声明里没有后来新增的会话/群主题，
+      // 直接拿去连 EMQX 会被拒绝订阅（SUBACK 0x80）。连接前先向服务端换一份按当前关系重算的令牌。
+      const 新令牌 = await 刷新访问令牌();
+      if (本次连接代次 != 连接代次 || 当前用户?.用户编号 != 用户信息.用户编号) return;
+      const 令牌 = 新令牌 ?? 获取令牌();
+      if (令牌 == "") return;
+      当前身份键 = `${用户信息.用户编号}:${令牌}`;
+
+      // 地址来自全局变量（登录页登录前填写或使用默认值）；
+      // Web 走 WebSocket(路径 /mqtt)，Android App 原生插件走 mqtt://host:1883
+      const 地址 = 构造MQTT地址(MQTT地址.value);
 
       await emqxMqtt.连接({
         地址,
@@ -160,6 +186,12 @@ async function 连接() {
       await emqxMqtt.订阅(主题列表, 1);
     } catch (原因) {
       console.error("无法连接 MQTT 实时消息服务", 原因);
+      // 订阅被拒/半开连接时插件仍占着连接对象，不清理的话后续重连全卡在「Web MQTT 连接正在使用中」。
+      try {
+        await emqxMqtt.断开连接();
+      } catch (断开原因) {
+        console.error("清理失败的 MQTT 连接时出错", 断开原因);
+      }
       if (本次连接代次 == 连接代次) 通知关闭时重连();
     }
   })();
@@ -200,6 +232,22 @@ type 消息凭据 = {
 };
 
 /**
+ * 向服务端换取一份按当前好友会话/群组重算过 acl 的访问令牌，并写入本地存储。
+ * 失败时返回 null，由调用方决定是沿用旧令牌还是中止。
+ */
+async function 刷新访问令牌(): Promise<string | null> {
+  try {
+    const 凭据 = await 发送请求<消息凭据>("/auth/mqtt-token", { method: "POST" });
+    if (typeof 凭据.访问令牌 != "string" || 凭据.访问令牌 == "") return null;
+    存储令牌(凭据.访问令牌);
+    return 凭据.访问令牌;
+  } catch (原因) {
+    console.error("刷新消息订阅凭据失败", 原因);
+    return null;
+  }
+}
+
+/**
  * 换取一份带最新订阅权限的访问令牌并重连。
  *
  * EMQX 的订阅权限来自 JWT 的 acl 声明，登录时只签发一次快照：
@@ -210,14 +258,8 @@ type 消息凭据 = {
 export async function 刷新消息访问权限(): Promise<boolean> {
   const 用户 = 当前用户 ?? 读取当前用户();
   if (用户 == null || !获取令牌()) return false;
-  try {
-    const 凭据 = await 发送请求<消息凭据>("/auth/mqtt-token", { method: "POST" });
-    if (typeof 凭据.访问令牌 != "string" || 凭据.访问令牌 == "") return false;
-    存储令牌(凭据.访问令牌);
-    await 连接实时消息(用户);
-    return true;
-  } catch (原因) {
-    console.error("刷新消息订阅凭据失败", 原因);
-    return false;
-  }
+  const 令牌 = await 刷新访问令牌();
+  if (令牌 == null) return false;
+  await 连接实时消息(用户);
+  return true;
 }

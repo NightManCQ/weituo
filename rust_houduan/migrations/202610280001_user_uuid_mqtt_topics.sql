@@ -14,10 +14,10 @@ WITH 个人通知收件人 AS (
 
     UNION ALL
 
-    SELECT 发件箱."事件编号", 任务."发布者编号"
+    SELECT 发件箱."事件编号", 委托."发布者编号"
     FROM "事务发件箱" AS 发件箱
-    JOIN "任务" AS 任务
-      ON 任务."任务编号"::text = 发件箱."事件内容"->>'任务编号'
+    JOIN "委托" AS 委托
+      ON 委托."任务编号"::text = 发件箱."事件内容"->>'任务编号'
     WHERE 发件箱."事件类型" LIKE 'task.%'
 )
 UPDATE "事务发件箱" AS 发件箱
@@ -51,9 +51,9 @@ BEGIN
               OR (
                   发件箱."事件类型" LIKE 'task.%'
                   AND 发件箱."主题" <> COALESCE((
-                      SELECT 'u/' || 任务."发布者编号"::text
-                      FROM "任务" AS 任务
-                      WHERE 任务."任务编号"::text =
+                      SELECT 'u/' || 委托."发布者编号"::text
+                      FROM "委托" AS 委托
+                      WHERE 委托."任务编号"::text =
                           (发件箱."事件内容"->>'任务编号')
                   ), '')
               )

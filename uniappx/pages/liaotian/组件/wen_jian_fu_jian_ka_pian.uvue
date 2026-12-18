@@ -1,0 +1,249 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { 图标路径 } from './图标'
+
+const 属性 = defineProps({
+  wenJianMing: { type: String, required: true },
+  wenJianDaXiao: { type: String, required: true },
+  yuanJiaoLei: { type: String, default: '' }
+});
+const 触发 = defineEmits(['yi-xia-zai']);
+const 下载状态 = ref('空闲');
+const 下载进度 = ref(0);
+
+function 开始下载() {
+  if (下载状态.value === '下载中') return;
+  if (下载状态.value === '已完成') {
+    触发('yi-xia-zai');
+    return;
+  }
+  下载状态.value = '下载中';
+  下载进度.value = 25;
+  const 定时器 = setInterval(() => {
+    下载进度.value += 25;
+    if (下载进度.value >= 100) {
+      clearInterval(定时器);
+      下载状态.value = '已完成';
+      触发('yi-xia-zai');
+    }
+  }, 180);
+}
+</script>
+
+<template>
+<view class="wen_jian_ka_pian" :class="yuanJiaoLei" @click="开始下载">
+          <view class="heng_pai dui_qi_zhong jian_ju_12">
+            <view class="wen_jian_tu_biao_he" :class="下载状态 === '已完成' ? 'wen_jian_tu_biao_he_wan_cheng' : ''">
+              <image class="tu_biao_zi_ti tu_biao_22"  :class="下载状态 === '已完成' ? 'yan_se_zhu_se' : 'yan_se_shen_cheng'" :src="图标路径(下载状态 === '已完成' ? 'task_alt' : 'folder_zip')" />
+            </view>
+            <view class="shu_pai zhan_man jian_ju_2 jj_l_12">
+              <text class="wen_ben_biao_qian_da yan_se_zhu_wen wen_ben_sheng_lve">{{ wenJianMing }}</text>
+              <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen deng_kuan_shu_zi jj_t_2">
+                {{ wenJianDaXiao }} · {{ 下载状态 === '已完成' ? '已缓存' : (下载状态 === '下载中' ? '下载中 ' + 下载进度 + '%' : '点击下载') }}
+              </text>
+            </view>
+            <image class="tu_biao_zi_ti tu_biao_18 jj_l_12"  :class="下载状态 === '已完成' ? 'yan_se_zhu_se' : 'yan_se_ci_wen'" :src="图标路径(下载状态 === '已完成' ? 'check_circle' : 'download')" />
+          </view>
+          <view v-if="下载状态 === '下载中'" class="wen_jian_jin_du_gui jj_t_8">
+            <view class="wen_jian_jin_du_tiao" :style="{ width: 下载进度 + '%' }"></view>
+          </view>
+        </view>
+</template>
+
+<style>
+.shu_pai {
+  display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+}
+
+.heng_pai {
+  display: flex;
+      flex-direction: row;
+      box-sizing: border-box;
+}
+
+.zhan_man {
+  flex: 1;
+      min-width: 0;
+}
+
+.dui_qi_zhong {
+  align-items: center;
+}
+
+.wen_jian_ka_pian {
+  display: flex;
+      flex-direction: column;
+      width: 100%;
+      background-color: #FFFFFF;
+      border-top-left-radius: 16px;
+      border-top-right-radius: 16px;
+      border-bottom-left-radius: 16px;
+      border-bottom-right-radius: 16px;
+      padding: 12px;
+      box-sizing: border-box;
+}
+
+.wen_jian_tu_biao_he {
+  display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      background-color: #FDF3E7;
+      flex-shrink: 0;
+}
+
+.wen_jian_tu_biao_he_wan_cheng {
+  background-color: #E8F3E8;
+}
+
+.wen_jian_jin_du_gui {
+  display: flex;
+      flex-direction: row;
+      width: 100%;
+      height: 4px;
+      border-radius: 9999px;
+      background-color: #ECEEEC;
+      overflow: hidden;
+}
+
+.wen_jian_jin_du_tiao {
+  height: 100%;
+      border-radius: 9999px;
+      background-color: #1F6C2C;
+      transition-property: width;
+      transition-duration: 200ms;
+}
+
+.yuan_jiao_wo_dan {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_wo_shou {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 8px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_wo_zhong {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_wo_wei {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 4px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_dui_dan {
+  border-top-left-radius: 4px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_dui_shou {
+  border-top-left-radius: 4px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 8px;
+}
+
+.yuan_jiao_dui_zhong {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 8px;
+}
+
+.yuan_jiao_dui_wei {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 4px;
+}
+
+/* #ifndef WEB */
+/* 连续消息队列的块间距：App 端 gap 不生效，用 margin-top 兜底；Web 走容器 gap */
+.yuan_jiao_wo_zhong { margin-top: 6px; }
+.yuan_jiao_wo_wei { margin-top: 6px; }
+.yuan_jiao_dui_zhong { margin-top: 6px; }
+.yuan_jiao_dui_wei { margin-top: 6px; }
+/* #endif */
+
+.wen_ben_biao_qian_da {
+  font-family: 'PJS600';
+      font-size: 16px;
+      line-height: 22px;
+      font-weight: 700;
+      letter-spacing: 0.16px; 
+}
+
+.wen_ben_zheng_wen_xiao {
+  font-family: 'PJS400';
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 400;
+}
+
+.yan_se_zhu_wen {
+  color: #191C1B;
+}
+
+.yan_se_ci_wen {
+  color: #40493E;
+}
+
+.yan_se_zhu_se {
+  color: #1F6C2C;
+}
+
+.yan_se_shen_cheng {
+  color: #8A5300;
+}
+
+.wen_ben_sheng_lve {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.tu_biao_zi_ti {
+  flex-shrink: 0;
+}
+
+
+.tu_biao_18 {
+  font-size: 18px; width: 18px; height: 18px;
+}
+
+.tu_biao_22 {
+  font-size: 22px; width: 22px; height: 22px;
+}
+
+.wen_ben_biao_qian_da {
+  font-family: 'PJS700';
+}
+
+/* #ifndef WEB */
+	.jj_l_12 { margin-left: 12px; }
+	.jj_t_2 { margin-top: 2px; }
+	.jj_t_8 { margin-top: 8px; }
+/* #endif */
+
+/* #ifdef WEB */
+	.jian_ju_2 { gap: 2px; }
+	.jian_ju_12 { gap: 12px; }
+	.wen_jian_ka_pian { gap: 8px; }
+/* #endif */
+</style>

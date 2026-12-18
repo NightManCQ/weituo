@@ -61,7 +61,7 @@ async fn 为用户发布任务(
         .execute(&mut *事务)
         .await?;
     if let Some(已有记录) = sqlx::query(
-        r#"SELECT "任务编号", "事件类型" FROM "任务事件"
+        r#"SELECT "任务编号", "事件类型" FROM "委托_事件"
            WHERE "操作者编号" = $1 AND "请求幂等键" = $2"#,
     )
     .bind(用户.编号)
@@ -74,7 +74,7 @@ async fn 为用户发布任务(
         }
         let 已有编号: Uuid = 已有记录.get("任务编号");
         let 记录 = sqlx::query(任务记录查询(
-            r#"SELECT {任务视图字段} FROM "任务" WHERE "任务编号" = $1"#,
+            r#"SELECT {任务视图字段} FROM "委托" WHERE "任务编号" = $1"#,
         ))
         .bind(已有编号)
         .fetch_one(&mut *事务)
@@ -87,7 +87,7 @@ async fn 为用户发布任务(
         y: 位置.纬度,
     });
     let 记录 = sqlx::query(任务记录查询(
-        r#"INSERT INTO "任务"
+        r#"INSERT INTO "委托"
            ("任务编号", "发布者编号", "标题", "描述", "任务状态", "截止时间",
             "经纬", "国", "省", "市", "县", "镇", "村", "地址", "报酬积分", "投标截止时间", "接单模式")
            VALUES ($1, $2, $3, $4, '投标中', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '竞标')
@@ -133,7 +133,7 @@ async fn 为用户发布任务(
     // .execute(&mut *事务)
     // .await?;
     sqlx::query(
-        r#"INSERT INTO "任务事件"
+        r#"INSERT INTO "委托_事件"
                    ("事件编号", "任务编号", "操作者编号", "事件类型", "新状态", "请求幂等键")
                    VALUES ($1, $2, $3, 'task.created', '投标中', $4)"#,
     )
@@ -254,7 +254,7 @@ pub(super) async fn 查询任务列表(
     let 数量上限 = 查询条件.数量上限.unwrap_or(50).clamp(1, 100);
     let 记录集 = sqlx::query(任务记录查询(
         r#"SELECT {任务视图字段}
-           FROM "任务"
+           FROM "委托"
            WHERE "任务状态" = '投标中'
            ORDER BY "创建时间" DESC, "任务编号" DESC
            LIMIT $1"#,
@@ -281,7 +281,7 @@ pub(super) async fn 查询我的已接任务(
         let 上限 = 上限.clamp(1, 200);
         sqlx::query(任务记录查询(
             r#"SELECT {任务视图字段}
-               FROM "任务"
+               FROM "委托"
                WHERE "接单者编号" = $1
                ORDER BY "更新时间" DESC, "任务编号" DESC
                LIMIT $2"#,
@@ -293,7 +293,7 @@ pub(super) async fn 查询我的已接任务(
     } else {
         sqlx::query(任务记录查询(
             r#"SELECT {任务视图字段}
-               FROM "任务"
+               FROM "委托"
                WHERE "接单者编号" = $1
                ORDER BY "更新时间" DESC, "任务编号" DESC"#,
         ))
@@ -344,7 +344,7 @@ pub(super) async fn 查询我发布的委托(
     ))"#;
 
     let 总数: i64 = sqlx::query_scalar(
-        r#"SELECT count(*) FROM "任务"
+        r#"SELECT count(*) FROM "委托"
            WHERE "发布者编号" = $1 AND (
                $2::text IS NULL
                OR ($2 = 'ongoing' AND "任务状态" IN ('待接单', '已接单', '进行中', '待验收'))
@@ -356,7 +356,7 @@ pub(super) async fn 查询我发布的委托(
     .fetch_one(&状态.数据库)
     .await?;
     let 记录集 = sqlx::query(任务记录查询(&format!(
-        r#"SELECT {{任务视图字段}} FROM "任务"
+        r#"SELECT {{任务视图字段}} FROM "委托"
            WHERE {条件}
            ORDER BY "创建时间" DESC, "任务编号" DESC
            LIMIT $3 OFFSET $4"#
@@ -393,7 +393,7 @@ pub(super) async fn 查询我接单的委托(
     let 分类 = (分类 != "all").then_some(分类);
 
     let 总数: i64 = sqlx::query_scalar(
-        r#"SELECT count(*) FROM "任务"
+        r#"SELECT count(*) FROM "委托"
            WHERE "接单者编号" = $1 AND (
                $2::text IS NULL
                OR ($2 = 'ongoing' AND "任务状态" IN ('已接单', '进行中', '待验收'))
@@ -405,7 +405,7 @@ pub(super) async fn 查询我接单的委托(
     .fetch_one(&状态.数据库)
     .await?;
     let 记录集 = sqlx::query(任务记录查询(
-        r#"SELECT {任务视图字段} FROM "任务"
+        r#"SELECT {任务视图字段} FROM "委托"
            WHERE "接单者编号" = $1 AND (
                $2::text IS NULL
                OR ($2 = 'ongoing' AND "任务状态" IN ('已接单', '进行中', '待验收'))
@@ -432,7 +432,7 @@ pub(super) async fn 查询委托(
     Path(编号): Path<Uuid>,
 ) -> Result<Json<任务视图>, 应用错误> {
     let 记录 = sqlx::query(任务记录查询(
-        r#"SELECT {任务视图字段} FROM "任务" WHERE "任务编号" = $1"#,
+        r#"SELECT {任务视图字段} FROM "委托" WHERE "任务编号" = $1"#,
     ))
     .bind(编号)
     .fetch_optional(&状态.数据库)
@@ -513,14 +513,14 @@ async fn 修改用户任务(
         .await?;
     let 当前记录 = sqlx::query(
         r#"SELECT "发布者编号", "任务状态", "报酬积分"
-           FROM "任务" WHERE "任务编号" = $1 FOR UPDATE"#,
+           FROM "委托" WHERE "任务编号" = $1 FOR UPDATE"#,
     )
     .bind(任务编号)
     .fetch_optional(&mut *事务)
     .await?
     .ok_or_else(|| 应用错误::未找到("任务不存在".into()))?;
     if let Some(已有记录) = sqlx::query(
-        r#"SELECT "任务编号", "事件类型" FROM "任务事件"
+        r#"SELECT "任务编号", "事件类型" FROM "委托_事件"
            WHERE "操作者编号" = $1 AND "请求幂等键" = $2"#,
     )
     .bind(用户.编号)
@@ -534,7 +534,7 @@ async fn 修改用户任务(
             return Err(应用错误::冲突("此幂等键已用于其他任务操作".into()));
         }
         let 记录 = sqlx::query(任务记录查询(
-            r#"SELECT {任务视图字段} FROM "任务" WHERE "任务编号" = $1"#,
+            r#"SELECT {任务视图字段} FROM "委托" WHERE "任务编号" = $1"#,
         ))
         .bind(任务编号)
         .fetch_one(&mut *事务)
@@ -568,7 +568,7 @@ async fn 修改用户任务(
     }
 
     let 记录 = sqlx::query(任务记录查询(
-        r#"UPDATE "任务" SET
+        r#"UPDATE "委托" SET
                   "标题" = $2, "描述" = $3, "截止时间" = $4,
                   "经纬" = $5, "国" = $6, "省" = $7, "市" = $8,
                   "县" = $9, "镇" = $10, "村" = $11, "地址" = $12,
@@ -603,7 +603,7 @@ async fn 修改用户任务(
         "数据": {"任务状态": 当前状态, "版本号": 任务.版本号}
     });
     sqlx::query(
-        r#"INSERT INTO "任务事件"
+        r#"INSERT INTO "委托_事件"
                    ("事件编号", "任务编号", "操作者编号", "事件类型", "原状态", "新状态", "请求幂等键")
                    VALUES ($1, $2, $3, 'task.updated', $4, $4, $5)"#,
     )
@@ -642,7 +642,7 @@ async fn 流转任务状态(
         .await?;
     let 当前记录 = sqlx::query(
         r#"SELECT "发布者编号", "接单者编号", "任务状态", "截止时间", "标题"
-           FROM "任务" WHERE "任务编号" = $1 FOR UPDATE"#,
+           FROM "委托" WHERE "任务编号" = $1 FOR UPDATE"#,
     )
     .bind(任务编号)
     .fetch_optional(&mut *事务)
@@ -658,7 +658,7 @@ async fn 流转任务状态(
         _ => return Err(应用错误::请求错误("未知任务操作".into())),
     };
     if let Some(已有记录) = sqlx::query(
-        r#"SELECT "任务编号", "事件类型" FROM "任务事件"
+        r#"SELECT "任务编号", "事件类型" FROM "委托_事件"
            WHERE "操作者编号" = $1 AND "请求幂等键" = $2"#,
     )
     .bind(用户.编号)
@@ -672,7 +672,7 @@ async fn 流转任务状态(
             return Err(应用错误::冲突("此幂等键已用于其他任务操作".into()));
         }
         let 记录 = sqlx::query(任务记录查询(
-            r#"SELECT {任务视图字段} FROM "任务" WHERE "任务编号" = $1"#,
+            r#"SELECT {任务视图字段} FROM "委托" WHERE "任务编号" = $1"#,
         ))
         .bind(任务编号)
         .fetch_one(&mut *事务)
@@ -702,7 +702,7 @@ async fn 流转任务状态(
     match 操作 {
         "claim" => {
             let 报酬状态 = sqlx::query(
-                r#"SELECT "结算状态" FROM "委托报酬"
+                r#"SELECT "结算状态" FROM "委托_报酬"
                    WHERE "委托编号" = $1 FOR UPDATE"#,
             )
             .bind(任务编号)
@@ -732,7 +732,7 @@ async fn 流转任务状态(
         _ => {}
     }
     let 记录 = sqlx::query(任务记录查询(
-        r#"UPDATE "任务" SET "任务状态" = $2, "接单者编号" = $3,
+        r#"UPDATE "委托" SET "任务状态" = $2, "接单者编号" = $3,
                   "接单时间" = CASE WHEN $2 = '已接单' THEN now()
                                     WHEN $2 = '待接单' THEN NULL ELSE "接单时间" END,
                   "版本号" = "版本号" + 1, "更新时间" = now()
@@ -801,7 +801,7 @@ async fn 流转任务状态(
         }
     });
     sqlx::query(
-        r#"INSERT INTO "任务事件"
+        r#"INSERT INTO "委托_事件"
                    ("事件编号", "任务编号", "操作者编号", "事件类型", "原状态", "新状态", "请求幂等键")
                    VALUES ($1, $2, $3, $4, $5, $6, $7)"#,
     )
@@ -835,7 +835,7 @@ async fn 查询任务事件主题(
 ) -> Result<String, 应用错误> {
     let 记录 = sqlx::query(
         r#"SELECT g."群组编号", t."发布者编号"
-           FROM "任务" t
+           FROM "委托" t
            LEFT JOIN "群_群组" g ON g."关联任务编号" = t."任务编号"
            WHERE t."任务编号" = $1"#,
     )
@@ -959,7 +959,7 @@ pub(super) async fn 提交任务投标(
     let mut 事务 = 状态.数据库.begin().await?;
     let 任务 = sqlx::query(
         r#"SELECT "发布者编号", "任务状态", "投标截止时间", "截止时间"
-           FROM "任务" WHERE "任务编号" = $1 FOR UPDATE"#,
+           FROM "委托" WHERE "任务编号" = $1 FOR UPDATE"#,
     )
     .bind(任务编号)
     .fetch_optional(&mut *事务)
@@ -990,17 +990,17 @@ pub(super) async fn 提交任务投标(
     }
     let 投标编号 = Uuid::new_v4();
     let 记录 = sqlx::query(
-        r#"INSERT INTO "任务_投标"
+        r#"INSERT INTO "委托_投标"
            ("投标编号", "任务编号", "投标用户编号", "投标状态", "报价积分", "投标说明", "预计完成时间")
            VALUES ($1, $2, $3, '投标中', $4, $5, $6)
            ON CONFLICT ("任务编号", "投标用户编号") DO UPDATE SET
-               "投标状态" = CASE WHEN "任务_投标"."投标状态" = '已撤回' THEN '投标中' ELSE "任务_投标"."投标状态" END,
+               "投标状态" = CASE WHEN "委托_投标"."投标状态" = '已撤回' THEN '投标中' ELSE "委托_投标"."投标状态" END,
                "报价积分" = EXCLUDED."报价积分",
                "投标说明" = EXCLUDED."投标说明",
                "预计完成时间" = EXCLUDED."预计完成时间",
                "更新时间" = now(),
-               "版本号" = "任务_投标"."版本号" + 1
-           WHERE "任务_投标"."投标状态" IN ('投标中', '已撤回')
+               "版本号" = "委托_投标"."版本号" + 1
+           WHERE "委托_投标"."投标状态" IN ('投标中', '已撤回')
            RETURNING "投标编号", "任务编号", "投标用户编号", "投标状态",
                      "报价积分", "投标说明", "预计完成时间", "创建时间", "更新时间""#,
     )
@@ -1010,7 +1010,7 @@ pub(super) async fn 提交任务投标(
     .ok_or_else(|| 应用错误::冲突("投标已中标或已落选，不能再次投标".into()))?;
     let 投标编号: Uuid = 记录.get("投标编号");
     sqlx::query(
-        r#"INSERT INTO "任务_投标事件"
+        r#"INSERT INTO "委托_投标事件"
            ("事件编号", "任务编号", "投标编号", "操作者编号", "事件类型", "事件内容")
            VALUES ($1, $2, $3, $4, 'task.bid.submitted', '{}'::jsonb)"#,
     )
@@ -1035,7 +1035,7 @@ pub(super) async fn 查询任务投标(
         .cloned()
         .ok_or_else(|| 应用错误::未授权("请先登录".into()))?;
     let 发布者: Option<Uuid> =
-        sqlx::query_scalar(r#"SELECT "发布者编号" FROM "任务" WHERE "任务编号" = $1"#)
+        sqlx::query_scalar(r#"SELECT "发布者编号" FROM "委托" WHERE "任务编号" = $1"#)
             .bind(任务编号)
             .fetch_optional(&状态.数据库)
             .await?
@@ -1044,7 +1044,7 @@ pub(super) async fn 查询任务投标(
         sqlx::query(
             r#"SELECT "投标编号", "任务编号", "投标用户编号", "投标状态", "报价积分",
                       "投标说明", "预计完成时间", "创建时间", "更新时间"
-               FROM "任务_投标" WHERE "任务编号" = $1
+               FROM "委托_投标" WHERE "任务编号" = $1
                ORDER BY "创建时间" DESC"#,
         )
         .bind(任务编号)
@@ -1054,7 +1054,7 @@ pub(super) async fn 查询任务投标(
         sqlx::query(
             r#"SELECT "投标编号", "任务编号", "投标用户编号", "投标状态", "报价积分",
                       "投标说明", "预计完成时间", "创建时间", "更新时间"
-               FROM "任务_投标" WHERE "任务编号" = $1 AND "投标用户编号" = $2
+               FROM "委托_投标" WHERE "任务编号" = $1 AND "投标用户编号" = $2
                ORDER BY "创建时间" DESC"#,
         )
         .bind(任务编号)
@@ -1077,10 +1077,10 @@ pub(super) async fn 撤回任务投标(
         .ok_or_else(|| 应用错误::未授权("请先登录".into()))?;
     let mut 事务 = 状态.数据库.begin().await?;
     let 记录 = sqlx::query(
-        r#"UPDATE "任务_投标" 投标 SET
+        r#"UPDATE "委托_投标" 投标 SET
                "投标状态" = '已撤回', "撤回时间" = now(), "更新时间" = now(),
                "版本号" = 投标."版本号" + 1
-           FROM "任务" 任务
+           FROM "委托" 任务
            WHERE 投标."投标编号" = $1 AND 投标."任务编号" = $2
              AND 投标."投标用户编号" = $3 AND 投标."投标状态" = '投标中'
              AND 任务."任务编号" = 投标."任务编号" AND 任务."任务状态" = '投标中'
@@ -1096,7 +1096,7 @@ pub(super) async fn 撤回任务投标(
     .await?
     .ok_or_else(|| 应用错误::冲突("投标不存在、已结束或无权撤回".into()))?;
     sqlx::query(
-        r#"INSERT INTO "任务_投标事件"
+        r#"INSERT INTO "委托_投标事件"
            ("事件编号", "任务编号", "投标编号", "操作者编号", "事件类型")
            VALUES ($1, $2, $3, $4, 'task.bid.withdrawn')"#,
     )
@@ -1124,7 +1124,7 @@ pub(super) async fn 选择任务投标(
     let mut 事务 = 状态.数据库.begin().await?;
     let 任务 = sqlx::query(
         r#"SELECT "发布者编号", "任务状态", "投标截止时间"
-           FROM "任务" WHERE "任务编号" = $1 FOR UPDATE"#,
+           FROM "委托" WHERE "任务编号" = $1 FOR UPDATE"#,
     )
     .bind(任务编号)
     .fetch_optional(&mut *事务)
@@ -1139,7 +1139,7 @@ pub(super) async fn 选择任务投标(
         return Err(应用错误::冲突("委托投标已结束".into()));
     }
     let 投标用户: Option<Uuid> = sqlx::query_scalar(
-        r#"SELECT "投标用户编号" FROM "任务_投标"
+        r#"SELECT "投标用户编号" FROM "委托_投标"
            WHERE "投标编号" = $1 AND "任务编号" = $2 AND "投标状态" = '投标中'
            FOR UPDATE"#,
     )
@@ -1149,7 +1149,7 @@ pub(super) async fn 选择任务投标(
     .await?;
     let 投标用户 = 投标用户.ok_or_else(|| 应用错误::冲突("投标不存在或已失效".into()))?;
     sqlx::query(
-        r#"UPDATE "任务_投标" SET "投标状态" = '已中标', "选定时间" = now(),
+        r#"UPDATE "委托_投标" SET "投标状态" = '已中标', "选定时间" = now(),
                    "更新时间" = now(), "版本号" = "版本号" + 1
            WHERE "投标编号" = $1"#,
     )
@@ -1157,7 +1157,7 @@ pub(super) async fn 选择任务投标(
     .execute(&mut *事务)
     .await?;
     sqlx::query(
-        r#"UPDATE "任务_投标" SET "投标状态" = '已落选', "更新时间" = now(),
+        r#"UPDATE "委托_投标" SET "投标状态" = '已落选', "更新时间" = now(),
                    "版本号" = "版本号" + 1
            WHERE "任务编号" = $1 AND "投标编号" <> $2 AND "投标状态" = '投标中'"#,
     )
@@ -1166,7 +1166,7 @@ pub(super) async fn 选择任务投标(
     .execute(&mut *事务)
     .await?;
     let 记录 = sqlx::query(任务记录查询(
-        r#"UPDATE "任务" SET "接单者编号" = $2, "任务状态" = '已接单',
+        r#"UPDATE "委托" SET "接单者编号" = $2, "任务状态" = '已接单',
                    "接单时间" = now(), "中标投标编号" = $3,
                    "版本号" = "版本号" + 1, "更新时间" = now()
            WHERE "任务编号" = $1 AND "任务状态" = '投标中'
@@ -1181,13 +1181,13 @@ pub(super) async fn 选择任务投标(
     super::群聊::加入委托群聊(&mut 事务, 任务编号, 投标用户).await?;
     let 发件箱事件编号 = Uuid::new_v4();
     sqlx::query(
-        r#"INSERT INTO "任务_投标事件"
+        r#"INSERT INTO "委托_投标事件"
            ("事件编号", "任务编号", "投标编号", "操作者编号", "事件类型", "事件内容")
            VALUES ($1, $2, $3, $4, 'task.bid.selected', jsonb_build_object('请求幂等键', $5::text))"#,
     ).bind(Uuid::new_v4()).bind(任务编号).bind(投标编号).bind(用户.编号).bind(&幂等键)
     .execute(&mut *事务).await?;
     sqlx::query(
-        r#"INSERT INTO "任务事件"
+        r#"INSERT INTO "委托_事件"
            ("事件编号", "任务编号", "操作者编号", "事件类型", "原状态", "新状态", "请求幂等键")
            VALUES ($1, $2, $3, 'task.bid.selected', '投标中', '已接单', $4)"#,
     )
@@ -1197,7 +1197,7 @@ pub(super) async fn 选择任务投标(
     .bind(幂等键)
     .execute(&mut *事务)
     .await?;
-    let 标题: String = sqlx::query_scalar(r#"SELECT "标题" FROM "任务" WHERE "任务编号" = $1"#)
+    let 标题: String = sqlx::query_scalar(r#"SELECT "标题" FROM "委托" WHERE "任务编号" = $1"#)
         .bind(任务编号)
         .fetch_one(&mut *事务)
         .await?;

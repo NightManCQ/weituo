@@ -236,7 +236,7 @@ pub(super) async fn 管理员发放积分(
         return Ok(Json(账户));
     }
 
-    let 用户存在 = sqlx::query(r#"SELECT 1 FROM "用户" WHERE "用户编号" = $1"#)
+    let 用户存在 = sqlx::query(r#"SELECT 1 FROM "系统_用户" WHERE "用户编号" = $1"#)
         .bind(目标用户编号)
         .fetch_optional(&mut *事务)
         .await?
@@ -262,7 +262,7 @@ pub(super) async fn 管理员发放积分(
     )
     .await?;
     sqlx::query(
-        r#"INSERT INTO "操作审计"
+        r#"INSERT INTO "系统_操作审计"
            ("审计编号", "操作者编号", "目标用户编号", "操作类型", "操作内容")
            VALUES ($1, $2, $3, 'points.issued', $4)"#,
     )
@@ -515,12 +515,12 @@ pub(crate) async fn 调整委托报酬(
         .await?;
     }
     let 更新结果 = sqlx::query(
-        r#"INSERT INTO "委托报酬"
+        r#"INSERT INTO "委托_报酬"
            ("委托编号", "发布者编号", "积分数量", "结算状态")
            VALUES ($1, $2, $3, '托管中')
            ON CONFLICT ("委托编号") DO UPDATE SET
                "积分数量" = EXCLUDED."积分数量", "更新时间" = now()
-           WHERE "委托报酬"."结算状态" = '托管中'"#,
+           WHERE "委托_报酬"."结算状态" = '托管中'"#,
     )
     .bind(委托编号)
     .bind(发布者编号)
@@ -568,7 +568,7 @@ pub(crate) async fn 创建委托报酬托管(
         .await?;
     }
     sqlx::query(
-        r#"INSERT INTO "委托报酬"
+        r#"INSERT INTO "委托_报酬"
            ("委托编号", "发布者编号", "积分数量", "结算状态")
            VALUES ($1, $2, $3, '托管中')"#,
     )
@@ -585,7 +585,7 @@ pub(crate) async fn 提交委托报酬验收(
     委托编号: Uuid,
 ) -> Result<(), 应用错误> {
     let 更新结果 = sqlx::query(
-        r#"UPDATE "委托报酬" SET "结算状态" = '待验收', "更新时间" = now()
+        r#"UPDATE "委托_报酬" SET "结算状态" = '待验收', "更新时间" = now()
            WHERE "委托编号" = $1 AND "结算状态" = '托管中'"#,
     )
     .bind(委托编号)
@@ -593,7 +593,7 @@ pub(crate) async fn 提交委托报酬验收(
     .await?;
     if 更新结果.rows_affected() == 0 {
         let 有报酬: bool = sqlx::query_scalar(
-            r#"SELECT EXISTS(SELECT 1 FROM "任务" WHERE "任务编号" = $1 AND "报酬积分" IS NOT NULL)"#,
+            r#"SELECT EXISTS(SELECT 1 FROM "委托" WHERE "任务编号" = $1 AND "报酬积分" IS NOT NULL)"#,
         )
         .bind(委托编号)
         .fetch_one(&mut **事务)
@@ -616,14 +616,14 @@ pub(crate) async fn 发放委托报酬(
 ) -> Result<(), 应用错误> {
     let 报酬 = sqlx::query(
         r#"SELECT "发布者编号", "积分数量", "结算状态"
-           FROM "委托报酬" WHERE "委托编号" = $1 FOR UPDATE"#,
+           FROM "委托_报酬" WHERE "委托编号" = $1 FOR UPDATE"#,
     )
     .bind(委托编号)
     .fetch_optional(&mut **事务)
     .await?;
     let Some(报酬) = 报酬 else {
         let 有报酬: bool = sqlx::query_scalar(
-            r#"SELECT EXISTS(SELECT 1 FROM "任务" WHERE "任务编号" = $1 AND "报酬积分" IS NOT NULL)"#,
+            r#"SELECT EXISTS(SELECT 1 FROM "委托" WHERE "任务编号" = $1 AND "报酬积分" IS NOT NULL)"#,
         )
         .bind(委托编号)
         .fetch_one(&mut **事务)
@@ -661,7 +661,7 @@ pub(crate) async fn 发放委托报酬(
         .await?;
     }
     sqlx::query(
-        r#"UPDATE "委托报酬" SET "接单者编号" = $2, "结算状态" = '已发放',
+        r#"UPDATE "委托_报酬" SET "接单者编号" = $2, "结算状态" = '已发放',
                   "更新时间" = now()
            WHERE "委托编号" = $1 AND "结算状态" = '待验收'"#,
     )
@@ -680,7 +680,7 @@ pub(crate) async fn 退款委托报酬(
 ) -> Result<(), 应用错误> {
     let 报酬 = sqlx::query(
         r#"SELECT "发布者编号", "积分数量", "结算状态"
-           FROM "委托报酬" WHERE "委托编号" = $1 FOR UPDATE"#,
+           FROM "委托_报酬" WHERE "委托编号" = $1 FOR UPDATE"#,
     )
     .bind(委托编号)
     .fetch_optional(&mut **事务)
@@ -713,7 +713,7 @@ pub(crate) async fn 退款委托报酬(
         .await?;
     }
     sqlx::query(
-        r#"UPDATE "委托报酬" SET "结算状态" = '已退款', "更新时间" = now()
+        r#"UPDATE "委托_报酬" SET "结算状态" = '已退款', "更新时间" = now()
            WHERE "委托编号" = $1 AND "结算状态" = '托管中'"#,
     )
     .bind(委托编号)
@@ -741,7 +741,7 @@ mod 数据库集成测试 {
         let 发布者编号 = Uuid::new_v4();
         let 接单者编号 = Uuid::new_v4();
         sqlx::query(
-            r#"INSERT INTO "用户" ("用户编号", "登录名", "密码摘要", "昵称")
+            r#"INSERT INTO "系统_用户" ("用户编号", "登录名", "密码摘要", "昵称")
                VALUES ($1, $2, 'integration-test', '积分测试发布者'),
                       ($3, $4, 'integration-test', '积分测试接单者')"#,
         )
@@ -901,7 +901,7 @@ mod 数据库集成测试 {
     ) -> Uuid {
         let 委托编号 = Uuid::new_v4();
         sqlx::query(
-            r#"INSERT INTO "任务"
+            r#"INSERT INTO "委托"
                ("任务编号", "发布者编号", "标题", "描述", "任务状态", "报酬积分")
                VALUES ($1, $2, '积分集成测试委托', '', '待接单', $3)"#,
         )

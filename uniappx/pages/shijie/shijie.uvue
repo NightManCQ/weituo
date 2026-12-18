@@ -2,119 +2,399 @@
 import { computed, ref } from 'vue'
 
 /**
- * 设计图/世界.html 的迁移版（深色 World 发现页）。
+ * 设计图/首页/世界.htm 1:1 迁移版（浅色自然绿主题）。
  *
- * 界面按设计稿 1:1 落地：快速搜索 → 同城互助雷达 HUD → 快捷探索矩阵 6 卡 →
- * 委托广场精选横滑 3 卡 → 圈子热帖（关注/推荐/同城 + 2 帖）→ 右下悬浮发布按钮。
- * 顶栏 / 底栏不在本页渲染：本页由首页 pages/shou_ye/shou_ye 当组件用 v-if 挂载，
- * 顶栏统一由首页那份 ding_lan 渲染（世界页标题 World），底栏统一由首页 di_lan 渲染；
- * 本页只留顶部 / 底部占位做内容避让。页面级滚动：根容器不锁死高度，内容自然撑开。
+ * 页面结构：状态条 → 搜索 + 面对面互助雷达 → 快捷探索矩阵 6 卡 →
+ * 分栏（朋友圈 / 关注 / 同城 / 世界）+ 动态流（点赞 / 评论面板 / 转发 / 赏花）→ 悬浮发布按钮。
+ * 顶栏 / 底栏由首页统一渲染，本页只留顶部 / 底部占位避开固定导航。
  *
- * 设计稿里的运营位（雷达人数、精选委托、圈子热帖）都是静态展示内容，后端没有对应
- * 接口，按原样落地而不编造数据。图标本地化为 static/shijie/icons/*.svg，
- * 头像与配图落地为 static/shijie/img/*.jpg；模糊光晕用预烘焙的径向渐隐 PNG
- * （uvue 没有 blur 滤镜，App 端也不支持 radial-gradient）。
- *
- * 交互照设计稿 JS 还原：分段切换、点赞、打赏、报名、雷达按压、发布提示。
- * 「委托广场」「发布委托」是 pages.json 注册的独立页面：矩阵第一卡、精选「全部 320+」
- * 与精选卡用 uni.navigateTo 打开委托广场页，右下悬浮按钮打开发布委托页。
- * 不再通过 change-tab 在首页内用 v-if 切换（设计稿 FAB 只弹 toast，这里接真实发布页）。
+ * 交互按设计稿脚本还原：
+ * - 4 个分栏切换过滤帖子（朋友圈 2 条、关注 / 同城 / 世界 各 1 条，保留设计稿原始文案）
+ * - 点赞计数切换红心、评论面板展开/收起、发布评论后计数 +1、转发切换并弹 toast、赏花按钮切换
+ * - 雷达按钮按压缩放
+ * 页面级滚动：根容器不锁死高度，内容自然撑开。
  */
 
+type 正文段 = {
+	文 : string
+	式 : string // '' | 'lv'（绿色 600 正文） | 'zhu'（绿色 700 小号强调）
+}
+type 评论项 = {
+	键 : string
+	作者 : string
+	内容 : string
+}
+type 帖子 = {
+	键 : string
+	分组 : string // moments / following / local / world
+	头像 : string
+	名字 : string
+	认证 : boolean
+	字号徽章 : string
+	副题 : string
+	重点 : string
+	时间 : string
+	正文 : 正文段[]
+	媒体 : string[]
+	媒体列 : number // 0 无图 / 2 两列 / 3 三列
+	关联 : string
+	关联分 : string
+	地点 : string
+	标签 : string[]
+	标签首绿 : boolean
+	有转发 : boolean
+	点赞数 : number
+	已赞 : boolean
+	评论数 : number
+	评论展开 : boolean
+	评论列表 : 评论项[]
+	草稿 : string
+	已转发 : boolean
+	已赏花 : boolean
+}
 type 矩阵项 = {
 	键 : string
 	标题 : string
 	副标题 : string
 	图标 : string
-	图底类 : string
 	徽章 : string
-	徽章底类 : string
-	徽章字类 : string
-	光晕 : string
-}
-type 精选项 = {
-	键 : string
-	分类 : string
-	分类底类 : string
-	分类字类 : string
-	右上图标 : string
-	右上文 : string
-	右上类 : string
-	标题 : string
-	两行 : boolean
-	描述 : string
-	价 : string
-	按钮 : string
-	按钮底类 : string
-	按钮字类 : string
+	徽章类 : string
 }
 
 // 组件的 onLoad 不触发，窗口信息在 setup 期间同步取值
 const 系统信息 : any = uni.getSystemInfoSync()
 const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
+const 窗口宽 = ref(系统信息.windowWidth ?? 375)
 const 窗口底高 = ref(系统信息.windowBottom ?? 0)
 
-// 顶部 = 顶栏 64 + 状态栏；底部照设计稿 main pb-20(80) + 容器 pb-6(24) = 104
+// 顶部 = 顶栏 64 + 状态栏；底部照设计稿 main pb-36(144) + 底部安全区
 const 顶部占位 = computed(() : number => 64 + 状态栏高.value)
-const 底部占位 = computed(() : number => 104 + 窗口底高.value)
+const 底部占位 = computed(() : number => 144 + 窗口底高.value)
 const 悬浮底距 = computed(() : number => 96 + 窗口底高.value)
 
-const 图标 = '/static/qs_icons/shijie/'
-const 配图 = '/static/shijie/img/'
-const 光斑 = '/static/guang/'
+const 内容宽 = ref(Math.min(窗口宽.value, 448) - 32)
+const 矩阵卡宽 = ref(Math.floor((内容宽.value - 10) / 2))
+const 三格宽 = ref(Math.floor((内容宽.value - 12) / 3))
+const 两格宽 = ref(Math.floor((内容宽.value - 8) / 2))
+
+const 图标 = '/static/shijie/icons_qian/'
+const 配图 = '/static/shijie/feed/'
 
 /* ---------------- 交互状态 ---------------- */
 const 搜索词 = ref('')
-const 当前分段 = ref('推荐')
-const 已点赞 = ref(false)
-const 点赞数 = ref(48)
-const 已打赏 = ref(false)
-const 已报名 = ref(false)
 const 雷达按下 = ref(false)
+const 当前分栏 = ref('moments')
+
 const 提示可见 = ref(false)
-const 提示文字 = ref('')
+const 提示文案 = ref('')
+const 提示图标 = ref('')
 let 提示计时器 : any = null
 
-const 赞图标 = computed(() => 已点赞.value ? 图标 + 'favorite.svg' : 图标 + 'favorite_border.svg')
-const 打赏文字 = computed(() => 已打赏.value ? '已打赏!' : '赏花 5 PTS')
-const 报名文字 = computed(() => 已报名.value ? '已报名 (19)' : '报名想去 (18)')
+const 分栏项 = [
+	{ 键: 'moments', 标签: '朋友圈' },
+	{ 键: 'following', 标签: '关注' },
+	{ 键: 'local', 标签: '同城' },
+	{ 键: 'world', 标签: '世界' },
+]
 
-function 显示提示(文字 : string) {
-	提示文字.value = 文字
+const 矩阵列表 : 矩阵项[] = [
+	{
+		键: '委托广场', 标题: '委托广场', 副标题: '海量任务 积分变现',
+		图标: 图标 + 'fire_lv.svg', 徽章: '99+新悬赏', 徽章类: 'sj_hui_hong_zi',
+	},
+	// {
+	// 	键: '圈子动态', 标题: '圈子动态', 副标题: '伙伴生活与接单日常',
+	// 	图标: 图标 + 'auto_awesome_lv.svg', 徽章: '好友更新', 徽章类: 'sj_hui_lv_zi',
+	// },
+	{
+		键: '互助公会', 标题: '互助公会', 副标题: '组队开黑与协同攻坚',
+		图标: 图标 + 'shield_lv.svg', 徽章: '公会争霸', 徽章类: 'sj_hui_lv_zi',
+	},
+	// {
+	// 	键: '技能集市', 标题: '技能集市', 副标题: '认证专家 随时呼叫',
+	// 	图标: 图标 + 'terminal_hui.svg', 徽章: '达人推荐', 徽章类: 'sj_hui_gao_zi',
+	// },
+	// {
+	// 	键: '积分商城', 标题: '积分商城', 副标题: '兑换周边与专属徽章',
+	// 	图标: 图标 + 'toll_huang.svg', 徽章: '限时换礼', 徽章类: 'sj_hui_cheng_zi',
+	// },
+	// {
+	// 	键: '信用法庭', 标题: '信用法庭', 副标题: '公平仲裁与纠纷裁决',
+	// 	图标: 图标 + 'balance_hui.svg', 徽章: '评审陪审', 徽章类: 'sj_hui_gao_zi',
+	// },
+]
+
+const 帖子数据 = ref<帖子[]>([
+	{
+		键: 'moments-maya',
+		分组: 'moments',
+		头像: 配图 + 'img01.jpg',
+		名字: '林栖 · Maya',
+		认证: true,
+		字号徽章: '',
+		副题: '好友动态',
+		重点: '信用 99.8',
+		时间: '10分钟前',
+		正文: [
+				{ 文: '周末整理了最近收集的九张赛博像素与城市光影灵感图 ✨ 顺便打卡了新工作室的桌面搭建，下周继续接设计委托～', 式: '' },
+			],
+		媒体: [
+				配图 + 'img02.jpg', 配图 + 'img03.jpg', 配图 + 'img04.jpg',
+				配图 + 'img05.jpg', 配图 + 'img06.jpg', 配图 + 'img07.jpg',
+				配图 + 'img08.jpg', 配图 + 'img09.jpg', 配图 + 'img10.jpg',
+			],
+		媒体列: 3,
+		关联: '',
+		关联分: '',
+		地点: '',
+		标签: [],
+		标签首绿: false,
+		有转发: false,
+		点赞数: 48,
+		已赞: false,
+		评论数: 2,
+		评论展开: false,
+		评论列表: [
+				{ 键: 'c1', 作者: '阿瑟：', 内容: '第2张像素机器人质感绝了！' },
+				{ 键: 'c2', 作者: 'Kiko：', 内容: '九宫格配色太舒服了，求原图壁纸～' },
+			],
+		草稿: '',
+		已转发: false,
+		已赏花: false,
+	},
+	{
+		键: 'moments-arthur',
+		分组: 'moments',
+		头像: 配图 + 'img11.jpg',
+		名字: '阿瑟 · Arthur',
+		认证: false,
+		字号徽章: 'DEV',
+		副题: '好友动态',
+		重点: '信用 98.4',
+		时间: '1小时前',
+		正文: [
+				{ 文: '今天把开源项目的 CI 流水线优化到了 40 秒内，省下来的时间刚好下楼喝杯手冲 ☕ 祝大家周三愉快！', 式: '' },
+			],
+		媒体: [配图 + 'img12.jpg', 配图 + 'img13.jpg', 配图 + 'img14.jpg'],
+		媒体列: 3,
+		关联: '',
+		关联分: '',
+		地点: '',
+		标签: [],
+		标签首绿: false,
+		有转发: false,
+		点赞数: 23,
+		已赞: false,
+		评论数: 1,
+		评论展开: false,
+		评论列表: [
+				{ 键: 'c1', 作者: 'Maya：', 内容: '40 秒也太快了，求分享缓存配置！' },
+			],
+		草稿: '',
+		已转发: false,
+		已赏花: false,
+	},
+	{
+		键: 'following-maya',
+		分组: 'following',
+		头像: 配图 + 'img01.jpg',
+		名字: '林栖 · Maya',
+		认证: true,
+		字号徽章: '',
+		副题: '资深设计专家',
+		重点: '信用 99.8',
+		时间: '25分钟前',
+		正文: [
+				{ 文: '刚刚完成了第42单赛博像素表情包委托交付！感谢委托方的信任，结项秒到账 ', 式: '' },
+				{ 文: '850 PTS', 式: 'zhu' },
+				{ 文: ' ✨ 附上最终切图与预览，下周开放新档期～', 式: '' },
+			],
+		媒体: [配图 + 'img02.jpg', 配图 + 'img03.jpg'],
+		媒体列: 2,
+		关联: '关联委托：赛博像素猫咪表情包 (已圆满完结)',
+		关联分: '+850 PTS',
+		地点: '',
+		标签: [],
+		标签首绿: false,
+		有转发: true,
+		点赞数: 64,
+		已赞: false,
+		评论数: 1,
+		评论展开: false,
+		评论列表: [
+				{ 键: 'c1', 作者: 'Leo：', 内容: '下周档期先预约一个！' },
+			],
+		草稿: '',
+		已转发: false,
+		已赏花: false,
+	},
+	{
+		键: 'local-arthur',
+		分组: 'local',
+		头像: 配图 + 'img11.jpg',
+		名字: '阿瑟 · Arthur',
+		认证: false,
+		字号徽章: 'DEV',
+		副题: '全栈工程师',
+		重点: '距你 300m',
+		时间: '1小时前',
+		正文: [
+				{ 文: '有没有在静安创客空间附近的同学？下午组织一场线下 ', 式: '' },
+				{ 文: 'FastAPI + WebSocket', 式: 'lv' },
+				{ 文: ' 技术互助交流，现场提供免费手工咖啡 ☕ 欢迎自带难题组队攻坚！', 式: '' },
+			],
+		媒体: [],
+		媒体列: 0,
+		关联: '',
+		关联分: '',
+		地点: '静安创客空间 · 300m',
+		标签: ['#线下搭子', '#技术交流'],
+		标签首绿: false,
+		有转发: true,
+		点赞数: 31,
+		已赞: false,
+		评论数: 1,
+		评论展开: false,
+		评论列表: [
+				{ 键: 'c1', 作者: '陈默：', 内容: '就在对面楼，三点准时过来！' },
+			],
+		草稿: '',
+		已转发: false,
+		已赏花: false,
+	},
+	{
+		键: 'world-official',
+		分组: 'world',
+		头像: '/static/hui_hua/logo.jpg',
+		名字: 'LinkQuest 官方快讯',
+		认证: false,
+		字号徽章: 'HOT',
+		副题: '世界广场热议',
+		重点: '热度 1.2w',
+		时间: '2小时前',
+		正文: [
+				{ 文: '全球开源协作月开启！本周内完成任意跨时区技术或设计协作任务，信用分额外加成 ', 式: '' },
+				{ 文: '+15%', 式: 'zhu' },
+				{ 文: '，更有机会解锁限定「绿洲领航员」徽章。', 式: '' },
+			],
+		媒体: [],
+		媒体列: 0,
+		关联: '',
+		关联分: '',
+		地点: '',
+		标签: ['#全球协作月', '#热门话题'],
+		标签首绿: true,
+		有转发: true,
+		点赞数: 286,
+		已赞: false,
+		评论数: 1,
+		评论展开: false,
+		评论列表: [
+				{ 键: 'c1', 作者: 'Nova：', 内容: '已经组好队准备冲徽章了！' },
+			],
+		草稿: '',
+		已转发: false,
+		已赏花: false,
+	},
+])
+
+const 可见帖子 = computed(() : 帖子[] => {
+	return 帖子数据.value.filter((项) => 项.分组 == 当前分栏.value)
+})
+
+function 找帖(键 : string) : 帖子 | null {
+	const 找到 = 帖子数据.value.find((项) => 项.键 == 键)
+	return 找到 == null ? null : 找到
+}
+
+function 显示提示(图标名 : string, 文案 : string) {
+	提示图标.value = 图标 + 图标名 + '.svg'
+	提示文案.value = 文案
 	提示可见.value = true
 	if (提示计时器 != null) clearTimeout(提示计时器)
 	提示计时器 = setTimeout(() => { 提示可见.value = false }, 2200)
 }
 
 function 通用提示(事件 : any) {
+	const 图标名 = 事件.currentTarget.dataset['icon']
 	const 文案 = 事件.currentTarget.dataset['msg']
-	显示提示(文案 == null ? '功能即将上线' : String(文案))
+	显示提示(图标名 == null ? 'edit_note_green' : String(图标名), 文案 == null ? '功能即将上线' : String(文案))
 }
 
-function 切换分段(事件 : any) {
+function 切分栏(事件 : any) {
 	const 键 = 事件.currentTarget.dataset['key']
-	当前分段.value = 键 == null ? '推荐' : String(键)
+	if (键 == null) return
+	当前分栏.value = String(键)
 }
 
-function 点赞() {
-	if (已点赞.value) 点赞数.value = 点赞数.value - 1
-	else 点赞数.value = 点赞数.value + 1
-	已点赞.value = !已点赞.value
+function 点赞(事件 : any) {
+	const 键 = 事件.currentTarget.dataset['key']
+	if (键 == null) return
+	const 帖 = 找帖(String(键))
+	if (帖 == null) return
+	if (帖.已赞) {
+		帖.已赞 = false
+		帖.点赞数 = 帖.点赞数 - 1
+	} else {
+		帖.已赞 = true
+		帖.点赞数 = 帖.点赞数 + 1
+	}
 }
 
-function 打赏() {
-	已打赏.value = true
+function 切换评论(事件 : any) {
+	const 键 = 事件.currentTarget.dataset['key']
+	if (键 == null) return
+	const 帖 = 找帖(String(键))
+	if (帖 == null) return
+	帖.评论展开 = !帖.评论展开
 }
 
-function 报名() {
-	已报名.value = !已报名.value
+function 评论输入(事件 : any) {
+	const 键 = 事件.currentTarget.dataset['key']
+	if (键 == null) return
+	const 帖 = 找帖(String(键))
+	if (帖 == null) return
+	帖.草稿 = 事件.detail.value
+}
+
+function 提交评论(事件 : any) {
+	const 键 = 事件.currentTarget.dataset['key']
+	if (键 == null) return
+	const 帖 = 找帖(String(键))
+	if (帖 == null) return
+	const 文本 = 帖.草稿.trim()
+	if (文本 == '') return
+	帖.评论列表.push({ 键: '新-' + Date.now(), 作者: '我：', 内容: 文本 })
+	帖.评论数 = 帖.评论数 + 1
+	帖.草稿 = ''
+}
+
+function 切换转发(事件 : any) {
+	const 键 = 事件.currentTarget.dataset['key']
+	if (键 == null) return
+	const 帖 = 找帖(String(键))
+	if (帖 == null) return
+	if (帖.已转发) {
+		帖.已转发 = false
+	} else {
+		帖.已转发 = true
+		显示提示('repeat_green', '已转发到我的动态')
+	}
+}
+
+function 赏花(事件 : any) {
+	const 键 = 事件.currentTarget.dataset['key']
+	if (键 == null) return
+	const 帖 = 找帖(String(键))
+	if (帖 == null) return
+	帖.已赏花 = true
 }
 
 function 开雷达() {
 	雷达按下.value = !雷达按下.value
 }
 
-/** 页面级跳转：委托广场是独立页面，不在首页内用 v-if 切换 */
+/** 页面级跳转：委托广场是独立页面 */
 function 去委托广场() {
 	uni.navigateTo({ url: '/pages/weituo/wei_tuo_guang_chang' })
 }
@@ -131,140 +411,88 @@ function 矩阵点击(事件 : any) {
 		return
 	}
 	const 找到 = 矩阵列表.find((项) => 项.键 == 键)
-	显示提示((找到 == null ? '该服务' : 找到.标题) + ' 即将上线')
+	显示提示('edit_note_green', (找到 == null ? '该服务' : 找到.标题) + ' 即将上线')
 }
-
-/* ---------------- 静态内容 ---------------- */
-const 矩阵列表 : 矩阵项[] = [
-	{
-		键: '委托广场', 标题: '委托广场', 副标题: '海量任务 积分变现',
-		图标: 图标 + 'fire.svg', 图底类: 'sj_ju_tu_cheng',
-		徽章: '99+新悬赏', 徽章底类: 'sj_hui_hong', 徽章字类: 'sj_hui_hong_zi',
-		光晕: 光斑 + 'cheng_15.png',
-	},
-	{
-		键: '圈子动态', 标题: '圈子动态', 副标题: '伙伴生活与接单日常',
-		图标: 图标 + 'auto_awesome.svg', 图底类: 'sj_ju_tu_zi',
-		徽章: '好友更新', 徽章底类: 'sj_hui_zi', 徽章字类: 'sj_hui_zi_zi',
-		光晕: 光斑 + 'zi_20.png',
-	},
-	{
-		键: '互助公会', 标题: '互助公会', 副标题: '组队开黑与协同攻坚',
-		图标: 图标 + 'shield.svg', 图底类: 'sj_ju_tu_lv',
-		徽章: '公会争霸', 徽章底类: 'sj_hui_lv', 徽章字类: 'sj_hui_lv_zi',
-		光晕: '',
-	},
-	{
-		键: '技能集市', 标题: '技能集市', 副标题: '认证专家 随时呼叫',
-		图标: 图标 + 'terminal.svg', 图底类: 'sj_ju_tu_liang',
-		徽章: '达人推荐', 徽章底类: 'sj_hui_gao', 徽章字类: 'sj_hui_gao_zi',
-		光晕: '',
-	},
-	{
-		键: '积分商城', 标题: '积分商城', 副标题: '兑换周边与专属徽章',
-		图标: 图标 + 'toll.svg', 图底类: 'sj_ju_tu_huang',
-		徽章: '限时换礼', 徽章底类: 'sj_hui_gao', 徽章字类: 'sj_hui_cheng_zi',
-		光晕: '',
-	},
-	{
-		键: '信用法庭', 标题: '信用法庭', 副标题: '公平仲裁与纠纷裁决',
-		图标: 图标 + 'balance.svg', 图底类: 'sj_ju_tu_liang',
-		徽章: '评审陪审', 徽章底类: 'sj_hui_gao', 徽章字类: 'sj_hui_gao_zi',
-		光晕: '',
-	},
-]
-
-const 精选列表 : 精选项[] = [
-	{
-		键: 'figma', 分类: 'UI/UX 设计', 分类底类: 'sj_biao_zi', 分类字类: 'sj_biao_zi_zi',
-		右上图标: 图标 + 'schedule.svg', 右上文: '剩 4h', 右上类: 'sj_you_cheng',
-		标题: 'Figma 移动端设计规范重构', 两行: false,
-		描述: '重构暗黑主题组件库与 Token 映射', 价: '1,200',
-		按钮: '立即竞标', 按钮底类: 'sj_an_zhu', 按钮字类: 'sj_an_zhu_zi',
-	},
-	{
-		键: 'song', 分类: '同城速递', 分类底类: 'sj_biao_cheng', 分类字类: 'sj_biao_cheng_zi',
-		右上图标: 图标 + 'near_me.svg', 右上文: '距你 1.2km', 右上类: 'sj_you_lv',
-		标题: '同城极速取送 · 展会紧急物料', 两行: true,
-		描述: '静安大悦城至博览中心，今日14点前送达', 价: '350',
-		按钮: '抢单接下', 按钮底类: 'sj_an_lv', 按钮字类: 'sj_an_lv_zi',
-	},
-	{
-		键: 'heyue', 分类: '区块链安全', 分类底类: 'sj_biao_liang', 分类字类: 'sj_biao_liang_zi',
-		右上图标: 图标 + 'group.svg', 右上文: '招募中', 右上类: 'sj_you_hui',
-		标题: '智能合约安全审计与复核', 两行: false,
-		描述: 'ERC-4337 抽象账户钱包逻辑白盒渗透测试', 价: '2,500',
-		按钮: '了解详情', 按钮底类: 'sj_an_liang', 按钮字类: 'sj_an_liang_zi',
-	},
-]
 </script>
 
 <template>
 	<view class="sj_ye">
 		<view class="sj_nei" :style="{ paddingTop: 顶部占位 + 'px', paddingBottom: 底部占位 + 'px' }">
 
-			<!-- ① 搜索 + 同城互助雷达 -->
-			<view class="sj_duan1">
+			<!-- 状态条 -->
+<!-- 			<view class="sj_zhuang_tai">
+				<view class="sj_zhuang_zuo">
+					<image class="sj_tu_14" :src="图标 + 'radar_green.svg'" mode="aspectFit"></image>
+					<text class="sj_zhuang_zi">同城探索 · 128 位伙伴在线</text>
+				</view>
+				<view class="sj_zhuang_you">
+					<view class="sj_zhuang_dian"></view>
+					<text class="sj_zhuang_you_zi">3项急约发生中</text>
+				</view>
+			</view> -->
+
+			<!-- 1. 搜索 + 面对面互助雷达 -->
+<!-- 			<view class="sj_duan1">
 				<view class="sj_sou_suo">
-					<image class="sj_sou_tu" :src="图标 + 'search.svg'" mode="aspectFit"></image>
+					<image class="sj_sou_tu" :src="图标 + 'search_hui.svg'" mode="aspectFit"></image>
 					<input
 						class="sj_sou_kuang"
 						v-model="搜索词"
 						placeholder="探索圈子、互助热门、同城雷达..."
 						placeholder-class="sj_zhan_wei"
 					/>
-					<view class="sj_sou_you" data-msg="语音搜索即将上线" @click="通用提示">
-						<image class="sj_tu_18" :src="图标 + 'mic.svg'" mode="aspectFit"></image>
+					<view class="sj_sou_you" data-icon="mic_hui" data-msg="语音搜索即将上线" @click="通用提示">
+						<image class="sj_tu_19" :src="图标 + 'mic_hui.svg'" mode="aspectFit"></image>
 					</view>
 				</view>
 
 				<view class="sj_lei_da">
-					<image class="sj_lei_guang" :src="光斑 + 'lv_20.png'" mode="scaleToFill"></image>
-					<view class="sj_lei_nei">
-						<view class="sj_lei_zuo">
-							<view class="sj_lei_tu_kuai">
-								<view class="sj_lei_bo"></view>
-								<image class="sj_tu_24" :src="图标 + 'radar.svg'" mode="aspectFit"></image>
-								<view class="sj_lei_dian"></view>
-							</view>
-							<view class="sj_lei_wen">
-								<view class="sj_lei_biao_hang">
-									<text class="sj_lei_biao">面对面互助雷达</text>
-									<view class="sj_live"><text class="sj_live_zi">LIVE</text></view>
-								</view>
-								<text class="sj_lei_fu">同城 128 位伙伴在线 · 3项急约发生中</text>
-							</view>
+					<view class="sj_lei_zuo">
+						<view class="sj_lei_tu_kuai">
+							<view class="sj_lei_huan"></view>
+							<image class="sj_tu_22 sj_lei_tu" :src="图标 + 'radar_lv.svg'" mode="aspectFit"></image>
+							<view class="sj_lei_dian"></view>
 						</view>
-						<view class="sj_lei_an" :class="雷达按下 ? 'sj_lei_an_ya' : ''" @click="开雷达">
-							<text class="sj_lei_an_zi">开启雷达</text>
-							<image class="sj_tu_16" :src="图标 + 'chevron_right.svg'" mode="aspectFit"></image>
+						<view class="sj_lei_wen">
+							<view class="sj_lei_biao_hang">
+								<text class="sj_lei_biao">面对面互助雷达</text>
+								<view class="sj_live"><text class="sj_live_zi">LIVE</text></view>
+							</view>
+							<view class="sj_lei_fu_hang">
+								<text class="sj_lei_fu_zi">同城 </text>
+								<text class="sj_lei_shu">128</text>
+								<text class="sj_lei_fu_zi"> 位伙伴在线 · 3项急约发生中</text>
+							</view>
 						</view>
 					</view>
+					<view class="sj_lei_an" :class="雷达按下 ? 'sj_lei_an_ya' : ''" @click="开雷达">
+						<text class="sj_lei_an_zi">开启雷达</text>
+						<image class="sj_tu_16" :src="图标 + 'chevron_right_white.svg'" mode="aspectFit"></image>
+					</view>
 				</view>
-			</view>
+			</view> -->
 
-			<!-- ② 快捷探索矩阵 -->
+			<!-- 2. 快捷探索矩阵 -->
 			<view class="sj_duan2">
 				<view class="sj_biao_hang">
 					<text class="sj_biao">快捷探索矩阵</text>
-					<text class="sj_biao_fu">HUB SERVICES</text>
 				</view>
 				<view class="sj_wang_ge">
 					<view
 						v-for="(项, 序) in 矩阵列表"
 						:key="项.键"
 						class="sj_ju_ka"
-						:class="序 + 2 >= 矩阵列表.length ? 'sj_ju_ka_wei' : ''"
+						:class="序 < 4 ? 'sj_ju_ge' : ''"
+						:style="{ width: 矩阵卡宽 + 'px' }"
 						:data-key="项.键"
 						@click="矩阵点击"
 					>
-						<image v-if="项.光晕 != ''" class="sj_ju_guang" :src="项.光晕" mode="scaleToFill"></image>
 						<view class="sj_ju_ding">
-							<view class="sj_ju_tu_kuai" :class="项.图底类">
-								<image class="sj_tu_22" :src="项.图标" mode="aspectFit"></image>
+							<view class="sj_ju_tu_kuai">
+								<image class="sj_tu_20" :src="项.图标" mode="aspectFit"></image>
 							</view>
-							<view class="sj_ju_hui" :class="项.徽章底类">
-								<text class="sj_ju_hui_zi" :class="项.徽章字类">{{ 项.徽章 }}</text>
+							<view class="sj_ju_hui" :class="序 == 0 ? 'sj_hui_hong' : (序 == 4 ? 'sj_hui_cheng' : (序 == 3 || 序 == 5 ? 'sj_hui_gao' : 'sj_hui_lv'))">
+								<text class="sj_ju_hui_zi" :class="项.徽章类">{{ 项.徽章 }}</text>
 							</view>
 						</view>
 						<text class="sj_ju_biao">{{ 项.标题 }}</text>
@@ -273,172 +501,166 @@ const 精选列表 : 精选项[] = [
 				</view>
 			</view>
 
-			<!-- ③ 委托广场精选（横向滚动） -->
+			<!-- 3. 动态分栏 + 动态流 -->
 			<view class="sj_duan3">
-				<view class="sj_jing_biao_hang">
-					<view class="sj_jing_biao_zuo">
-						<image class="sj_tu_20" :src="图标 + 'fire.svg'" mode="aspectFit"></image>
-						<text class="sj_biao">委托广场精选</text>
-					</view>
-					<view class="sj_jing_geng" @click="去委托广场">
-						<text class="sj_jing_geng_zi">全部 320+</text>
-						<image class="sj_tu_16" :src="图标 + 'chevron_right_lan.svg'" mode="aspectFit"></image>
-					</view>
-				</view>
-				<scroll-view class="sj_jing_gui" direction="horizontal" :show-scrollbar="false">
-					<view class="sj_jing_hang">
-						<view
-							v-for="项 in 精选列表"
-							:key="项.键"
-							class="sj_jing_ka"
-							@click="去委托广场"
-						>
-							<view class="sj_jing_shang">
-								<view class="sj_jing_ding_hang">
-									<view class="sj_jing_biao_qian" :class="项.分类底类">
-										<text class="sj_jing_biao_qian_zi" :class="项.分类字类">{{ 项.分类 }}</text>
-									</view>
-									<view class="sj_jing_you_shang">
-										<image class="sj_tu_14" :src="项.右上图标" mode="aspectFit"></image>
-										<text class="sj_jing_you_zi" :class="项.右上类">{{ 项.右上文 }}</text>
-									</view>
-								</view>
-								<text class="sj_jing_biao_ti" :class="项.两行 ? 'sj_jing_biao_ti_2' : ''">{{ 项.标题 }}</text>
-								<text class="sj_jing_miao">{{ 项.描述 }}</text>
-							</view>
-							<view class="sj_jing_di">
-								<view class="sj_jing_jia_hang">
-									<text class="sj_jing_jia">{{ 项.价 }}</text>
-									<text class="sj_jing_pts">PTS</text>
-								</view>
-								<view class="sj_jing_an" :class="项.按钮底类">
-									<text class="sj_jing_an_zi" :class="项.按钮字类">{{ 项.按钮 }}</text>
-								</view>
-							</view>
-						</view>
-					</view>
-				</scroll-view>
-			</view>
-
-			<!-- ④ 圈子热帖 -->
-			<view class="sj_duan4">
-				<view class="sj_re_biao_hang">
-					<text class="sj_biao">圈子热帖</text>
+				<view class="sj_fen_tou">
 					<view class="sj_fen_duan">
-						<view class="sj_fen_an" :class="当前分段 == '关注' ? 'sj_fen_an_ji' : ''" data-key="关注" @click="切换分段">
-							<text class="sj_fen_zi" :class="当前分段 == '关注' ? 'sj_fen_zi_ji' : ''">关注</text>
-						</view>
-						<view class="sj_fen_an" :class="当前分段 == '推荐' ? 'sj_fen_an_ji' : ''" data-key="推荐" @click="切换分段">
-							<text class="sj_fen_zi" :class="当前分段 == '推荐' ? 'sj_fen_zi_ji' : ''">推荐</text>
-						</view>
-						<view class="sj_fen_an" :class="当前分段 == '同城' ? 'sj_fen_an_ji' : ''" data-key="同城" @click="切换分段">
-							<text class="sj_fen_zi" :class="当前分段 == '同城' ? 'sj_fen_zi_ji' : ''">同城</text>
+						<view
+							v-for="(项, 序) in 分栏项"
+							:key="项.键"
+							class="sj_fen_an"
+							:class="[当前分栏 == 项.键 ? 'sj_fen_an_ji' : '', 序 < 3 ? 'sj_fen_ge' : '']"
+							:data-key="项.键"
+							@click="切分栏"
+						>
+							<text class="sj_fen_zi" :class="当前分栏 == 项.键 ? 'sj_fen_zi_ji' : ''">{{ 项.标签 }}</text>
 						</view>
 					</view>
 				</view>
 
-				<view class="sj_tie_lie">
-					<!-- 帖 1 -->
-					<view class="sj_tie">
-						<view class="sj_tie_tou_hang">
-							<view class="sj_tou_xiang_kuang">
-								<image class="sj_tou_xiang" :src="配图 + 'avatar_maya.jpg'" mode="aspectFill"></image>
-								<view class="sj_zai_xian"></view>
-							</view>
-							<view class="sj_tou_wen">
-								<view class="sj_tou_ming_hang">
-									<text class="sj_tou_ming">林栖 · Maya</text>
-									<image class="sj_tu_16" :src="图标 + 'verified.svg'" mode="aspectFit"></image>
+				<view class="sj_liu">
+					<view
+						v-for="(帖, 帖序) in 可见帖子"
+						:key="帖.键"
+						class="sj_tie"
+						:class="帖序 == 可见帖子.length - 1 ? 'sj_tie_wei' : ''"
+					>
+						<!-- 作者行 -->
+						<view class="sj_tie_tou">
+							<view class="sj_tou_zuo">
+								<image class="sj_tou_xiang" :src="帖.头像" mode="aspectFill"></image>
+								<view class="sj_tou_wen">
+									<view class="sj_tou_ming_hang">
+										<text class="sj_tou_ming">{{ 帖.名字 }}</text>
+										<image v-if="帖.认证" class="sj_tu_16 sj_ming_tu" :src="图标 + 'verified_lv.svg'" mode="aspectFit"></image>
+										<view v-if="帖.字号徽章 != ''" class="sj_zihao">
+											<text class="sj_zihao_zi">{{ 帖.字号徽章 }}</text>
+										</view>
+									</view>
+									<view class="sj_tou_fu_hang">
+										<text class="sj_tou_fu">{{ 帖.副题 }}</text>
+										<text class="sj_tou_dian">·</text>
+										<text class="sj_tou_zhong">{{ 帖.重点 }}</text>
+									</view>
 								</view>
-								<view class="sj_tou_fu_hang">
-									<text class="sj_tou_fu">资深设计专家</text>
-									<text class="sj_tou_fu">·</text>
-									<text class="sj_tou_xin">信用 99.8</text>
-								</view>
 							</view>
-							<text class="sj_tou_shi">10分钟前</text>
+							<text class="sj_tou_shi">{{ 帖.时间 }}</text>
 						</view>
 
-						<text class="sj_zheng_wen"><text class="sj_zheng_zi">刚刚完成了第42单赛博像素表情包委托交付！感谢委托方的信任，结项秒到账 </text><text class="sj_zheng_pts">850 PTS</text><text class="sj_zheng_zi"> ✨ 附上最终切图与预览，下周开放新档期～</text></text>
+						<!-- 正文 -->
+						<text class="sj_zheng_wen"><text
+							v-for="(段, 段序) in 帖.正文"
+							:key="段序"
+							class="sj_zheng_duan"
+							:class="段.式 == 'lv' ? 'sj_zheng_lv' : (段.式 == 'zhu' ? 'sj_zheng_zhu' : '')"
+						>{{ 段.文 }}</text></text>
 
-						<view class="sj_tu_wang">
-							<image class="sj_tu_ge" :src="配图 + 'pixel_cat.jpg'" mode="aspectFill"></image>
-							<image class="sj_tu_ge" :src="配图 + 'pixel_robot.jpg'" mode="aspectFill"></image>
+						<!-- 图片网格（三列） -->
+						<view v-if="帖.媒体列 == 3" class="sj_tu_wang3">
+							<image
+								v-for="(图, 图序) in 帖.媒体"
+								:key="图序"
+								class="sj_tu_ge3"
+								:style="{ width: 三格宽 + 'px', height: 三格宽 + 'px' }"
+								:src="图"
+								mode="aspectFill"
+							></image>
+						</view>
+						<!-- 图片网格（两列） -->
+						<view v-if="帖.媒体列 == 2" class="sj_tu_wang2">
+							<image
+								v-for="(图, 图序) in 帖.媒体"
+								:key="图序"
+								class="sj_tu_ge2"
+								:style="{ width: 两格宽 + 'px', height: 两格宽 + 'px' }"
+								:src="图"
+								mode="aspectFill"
+							></image>
 						</view>
 
-						<view class="sj_guan_lian">
+						<!-- 关联委托 -->
+						<view v-if="帖.关联 != ''" class="sj_guan_lian">
 							<view class="sj_guan_zuo">
-								<image class="sj_tu_18" :src="图标 + 'link.svg'" mode="aspectFit"></image>
-								<text class="sj_guan_zi">关联委托：赛博像素猫咪表情包 (已圆满完结)</text>
+								<image class="sj_tu_18" :src="图标 + 'link_lv.svg'" mode="aspectFit"></image>
+								<text class="sj_guan_zi">{{ 帖.关联 }}</text>
 							</view>
-							<view class="sj_guan_hui"><text class="sj_guan_hui_zi">+850 PTS</text></view>
-						</view>
-
-						<view class="sj_cao_zuo">
-							<view class="sj_cao_an" @click="点赞">
-								<image class="sj_tu_18" :src="赞图标" mode="aspectFit"></image>
-								<text class="sj_cao_zi" :class="已点赞 ? 'sj_cao_zi_cuo' : ''">{{ 点赞数 }}</text>
-							</view>
-							<view class="sj_cao_an" data-msg="评论功能即将上线" @click="通用提示">
-								<image class="sj_tu_18" :src="图标 + 'chat_bubble_outline.svg'" mode="aspectFit"></image>
-								<text class="sj_cao_zi">12</text>
-							</view>
-							<view class="sj_cao_an" data-msg="转发功能即将上线" @click="通用提示">
-								<image class="sj_tu_18" :src="图标 + 'share.svg'" mode="aspectFit"></image>
-								<text class="sj_cao_zi">转发</text>
-							</view>
-							<view class="sj_shang_an" :class="已打赏 ? 'sj_shang_an_yi' : ''" @click="打赏">
-								<image v-if="已打赏" class="sj_tu_16" :src="图标 + 'check.svg'" mode="aspectFit"></image>
-								<image v-else class="sj_tu_16" :src="图标 + 'redeem.svg'" mode="aspectFit"></image>
-								<text class="sj_shang_zi" :class="已打赏 ? 'sj_shang_zi_yi' : ''">{{ 打赏文字 }}</text>
+							<view class="sj_guan_hui">
+								<text class="sj_guan_hui_zi">{{ 帖.关联分 }}</text>
 							</view>
 						</view>
-					</view>
 
-					<!-- 帖 2 -->
-					<view class="sj_tie sj_tie_wei">
-						<view class="sj_tie_tou_hang">
-							<view class="sj_tou_xiang_kuang">
-								<image class="sj_tou_xiang" :src="配图 + 'avatar_arthur.jpg'" mode="aspectFill"></image>
-								<view class="sj_zai_xian"></view>
+						<!-- 地点 + 话题标签 -->
+						<view v-if="帖.地点 != '' || 帖.标签.length > 0" class="sj_biao_qian_hang">
+							<view v-if="帖.地点 != ''" class="sj_di_dian">
+								<image class="sj_tu_16" :src="图标 + 'location_on_lv.svg'" mode="aspectFit"></image>
+								<text class="sj_di_dian_zi">{{ 帖.地点 }}</text>
 							</view>
-							<view class="sj_tou_wen">
-								<view class="sj_tou_ming_hang">
-									<text class="sj_tou_ming">阿瑟 · Arthur</text>
-									<view class="sj_dev"><text class="sj_dev_zi">DEV</text></view>
+							<view
+								v-for="(签, 签序) in 帖.标签"
+								:key="签序"
+								class="sj_hua_ti"
+								:class="帖.标签首绿 && 签序 == 0 ? 'sj_hua_ti_lv' : ''"
+							>
+								<text class="sj_hua_ti_zi" :class="帖.标签首绿 && 签序 == 0 ? 'sj_hua_ti_zi_lv' : ''">{{ 签 }}</text>
+							</view>
+						</view>
+
+						<!-- 操作栏：朋友圈（点赞 + 评论 ... 赏花） -->
+						<view v-if="帖.分组 == 'moments'" class="sj_cao_zuo">
+							<view class="sj_cao_zuo_zuo">
+								<view class="sj_cao_an" :data-key="帖.键" @click="点赞">
+									<image class="sj_tu_18" :src="帖.已赞 ? 图标 + 'favorite_cuo.svg' : 图标 + 'favorite_border_hui.svg'" mode="aspectFit"></image>
+									<text class="sj_cao_zi" :class="帖.已赞 ? 'sj_cao_zi_cuo' : ''">{{ 帖.点赞数 }}</text>
 								</view>
-								<view class="sj_tou_fu_hang">
-									<text class="sj_tou_fu">全栈工程师</text>
-									<text class="sj_tou_fu">·</text>
-									<text class="sj_tou_xin">信用 98.4</text>
+								<view class="sj_cao_an sj_cao_ju" :data-key="帖.键" @click="切换评论">
+									<image class="sj_tu_18" :src="图标 + 'chat_bubble_outline_hui.svg'" mode="aspectFit"></image>
+									<text class="sj_cao_zi">{{ 帖.评论数 }}</text>
 								</view>
 							</view>
-							<text class="sj_tou_shi">1小时前</text>
+							<view class="sj_shang_an" :class="帖.已赏花 ? 'sj_shang_an_yi' : ''" :data-key="帖.键" @click="赏花">
+								<image class="sj_tu_16" :src="帖.已赏花 ? 图标 + 'check_lv.svg' : 图标 + 'redeem_hui.svg'" mode="aspectFit"></image>
+								<text class="sj_shang_zi" :class="帖.已赏花 ? 'sj_shang_zi_yi' : ''">{{ 帖.已赏花 ? '已赏花!' : '赏花 5 PTS' }}</text>
+							</view>
 						</view>
 
-						<text class="sj_zheng_wen"><text class="sj_zheng_zi">有没有在静安创客空间附近的同学？下午组织一场线下 </text><text class="sj_zheng_zi_lan">FastAPI + WebSocket</text><text class="sj_zheng_zi"> 技术互助交流，现场提供免费手工咖啡 ☕ 欢迎自带难题组队攻坚！</text></text>
-
-						<view class="sj_biao_qian_hang">
-							<view class="sj_di_dian">
-								<image class="sj_tu_16" :src="图标 + 'location_on.svg'" mode="aspectFit"></image>
-								<text class="sj_di_dian_zi">静安创客空间 · 300m</text>
+						<!-- 操作栏：关注 / 同城 / 世界（点赞 + 评论 + 转发 + 赏花） -->
+						<view v-else class="sj_cao_zuo">
+							<view class="sj_cao_an" :data-key="帖.键" @click="点赞">
+								<image class="sj_tu_18" :src="帖.已赞 ? 图标 + 'favorite_cuo.svg' : 图标 + 'favorite_border_hui.svg'" mode="aspectFit"></image>
+								<text class="sj_cao_zi" :class="帖.已赞 ? 'sj_cao_zi_cuo' : ''">{{ 帖.点赞数 }}</text>
 							</view>
-							<view class="sj_hua_ti"><text class="sj_hua_ti_zi">#线下搭子</text></view>
-							<view class="sj_hua_ti"><text class="sj_hua_ti_zi">#技术交流</text></view>
+							<view class="sj_cao_an" :data-key="帖.键" @click="切换评论">
+								<image class="sj_tu_18" :src="图标 + 'chat_bubble_outline_hui.svg'" mode="aspectFit"></image>
+								<text class="sj_cao_zi">{{ 帖.评论数 }}</text>
+							</view>
+							<view v-if="帖.有转发" class="sj_cao_an" :data-key="帖.键" @click="切换转发">
+								<image class="sj_tu_18" :src="帖.已转发 ? 图标 + 'share_lv.svg' : 图标 + 'share_hui.svg'" mode="aspectFit"></image>
+								<text class="sj_cao_zi" :class="帖.已转发 ? 'sj_cao_zi_lv' : ''">{{ 帖.已转发 ? '已转发' : '转发' }}</text>
+							</view>
+							<view class="sj_shang_an" :class="帖.已赏花 ? 'sj_shang_an_yi' : ''" :data-key="帖.键" @click="赏花">
+								<image class="sj_tu_16" :src="帖.已赏花 ? 图标 + 'check_lv.svg' : 图标 + 'redeem_hui.svg'" mode="aspectFit"></image>
+								<text class="sj_shang_zi" :class="帖.已赏花 ? 'sj_shang_zi_yi' : ''">{{ 帖.已赏花 ? '已赏花!' : '赏花 5 PTS' }}</text>
+							</view>
 						</view>
 
-						<view class="sj_cao_zuo2">
-							<view class="sj_bao_an" :class="已报名 ? 'sj_bao_an_yi' : ''" @click="报名">
-								<image class="sj_tu_18" :src="图标 + 'how_to_reg.svg'" mode="aspectFit"></image>
-								<text class="sj_bao_zi" :class="已报名 ? 'sj_bao_zi_yi' : ''">{{ 报名文字 }}</text>
-							</view>
-							<view class="sj_you_cao">
-								<view class="sj_cao_an" data-msg="评论功能即将上线" @click="通用提示">
-									<image class="sj_tu_18" :src="图标 + 'chat_bubble_outline.svg'" mode="aspectFit"></image>
-									<text class="sj_cao_zi">7</text>
+						<!-- 评论面板 -->
+						<view v-if="帖.评论展开" class="sj_ping_lun">
+							<view class="sj_pl_list">
+								<view v-for="(评, 评序) in 帖.评论列表" :key="评.键" class="sj_pl_item">
+									<text class="sj_pl_wen"><text class="sj_pl_zuo">{{ 评.作者 }}</text><text class="sj_pl_nei">{{ 评.内容 }}</text></text>
 								</view>
-								<view class="sj_cao_an sj_cao_an_jian" data-msg="分享功能即将上线" @click="通用提示">
-									<image class="sj_tu_18" :src="图标 + 'share.svg'" mode="aspectFit"></image>
+							</view>
+							<view class="sj_pl_hang">
+								<input
+									class="sj_pl_shu"
+									:value="帖.草稿"
+									:data-key="帖.键"
+									placeholder="写下你的评论..."
+									placeholder-class="sj_pl_zhanwei"
+									@input="评论输入"
+								/>
+								<view class="sj_pl_an" :data-key="帖.键" @click="提交评论">
+									<text class="sj_pl_an_zi">发送</text>
 								</view>
 							</view>
 						</view>
@@ -447,453 +669,589 @@ const 精选列表 : 精选项[] = [
 			</view>
 		</view>
 
-		<!-- 右下悬浮发布按钮（fixed，压在页面内容之上） -->
+		<!-- 悬浮按钮 -->
 		<view class="sj_fab" :style="{ bottom: 悬浮底距 + 'px' }" @click="去发布">
-			<image class="sj_tu_20" :src="图标 + 'add.svg'" mode="aspectFit"></image>
+			<image class="sj_tu_20" :src="图标 + 'add_white.svg'" mode="aspectFit"></image>
 			<text class="sj_fab_zi">发动态 / 悬赏</text>
 		</view>
 
 		<!-- 轻提示 -->
 		<view v-if="提示可见" class="sj_toast_lan">
 			<view class="sj_toast">
-				<image class="sj_tu_20" :src="图标 + 'edit_note.svg'" mode="aspectFit"></image>
-				<text class="sj_toast_zi">{{ 提示文字 }}</text>
+				<image class="sj_tu_18" :src="提示图标" mode="aspectFit"></image>
+				<text class="sj_toast_zi">{{ 提示文案 }}</text>
 			</view>
 		</view>
 	</view>
 </template>
 
 <style>
-/* 设计稿字体：Plus Jakarta Sans（标题/正文）、Space Grotesk（标签/按钮） */
-
-.sj_biao, .sj_ju_biao, .sj_jing_biao_ti, .sj_tou_ming, .sj_lei_biao, .sj_fab_zi { font-family: 'PJS600'; }
-.sj_sou_kuang, .sj_zhan_wei, .sj_lei_fu, .sj_ju_fu, .sj_jing_miao, .sj_zheng_zi, .sj_zheng_wen, .sj_tou_fu { font-family: 'PJS400'; }
-.sj_jing_jia { font-family: 'PJS800'; }
-.sj_biao_fu, .sj_live_zi, .sj_lei_an_zi, .sj_ju_hui_zi, .sj_jing_biao_qian_zi,
-.sj_jing_you_zi, .sj_jing_pts, .sj_jing_an_zi, .sj_jing_geng_zi, .sj_fen_zi,
-.sj_tou_shi, .sj_zheng_pts, .sj_zheng_zi_lan, .sj_guan_zi, .sj_guan_hui_zi,
-.sj_cao_zi, .sj_shang_zi, .sj_bao_zi, .sj_di_dian_zi, .sj_hua_ti_zi, .sj_dev_zi,
-.sj_tou_xin, .sj_toast_zi { font-family: 'SG600'; }
+/* 字体分工：Plus Jakarta Sans（PJS）负责标题/标签/数字，正文 PJS400 */
+.sj_biao, .sj_lei_biao, .sj_ju_biao, .sj_tou_ming, .sj_fab_zi, .sj_pl_an_zi { font-family: 'PJS700'; }
+.sj_zhuang_zi, .sj_zhuang_you_zi, .sj_lei_an_zi, .sj_live_zi, .sj_ju_fu,
+.sj_lei_fu_zi, .sj_lei_shu, .sj_ju_hui_zi, .sj_tou_zhong, .sj_tou_fu_hang,
+.sj_fen_zi, .sj_zihao_zi, .sj_guan_zi, .sj_di_dian_zi, .sj_hua_ti_zi,
+.sj_cao_zi, .sj_shang_zi, .sj_tou_shi, .sj_guan_hui_zi { font-family: 'PJS600'; }
+.sj_sou_kuang, .sj_zhan_wei, .sj_zheng_wen, .sj_zheng_duan, .sj_zheng_lv,
+.sj_pl_wen, .sj_pl_zuo, .sj_pl_nei, .sj_pl_shu, .sj_pl_zhanwei { font-family: 'PJS400'; }
+.sj_zheng_zhu { font-family: 'PJS700'; }
 
 /* 通用图标尺寸 */
 .sj_tu_14 { width: 14px; height: 14px; }
 .sj_tu_16 { width: 16px; height: 16px; }
 .sj_tu_18 { width: 18px; height: 18px; }
+.sj_tu_19 { width: 19px; height: 19px; }
 .sj_tu_20 { width: 20px; height: 20px; }
 .sj_tu_22 { width: 22px; height: 22px; }
-.sj_tu_24 { width: 24px; height: 24px; }
 
-/* ---------- 页面骨架（页面级滚动，不锁死高度） ---------- */
+/* ---------- 页面骨架 ---------- */
 .sj_ye {
 	display: flex;
 	flex-direction: column;
 	width: 100%;
-	background-color: #F4F6FB;
+	max-width: 448px;
+	margin-left: auto;
+	margin-right: auto;
+	background-color: #F8FAF8;
 }
 .sj_nei {
 	display: flex;
 	flex-direction: column;
 	width: 100%;
 }
-/* 段间距 24px（设计稿 space-y-space-lg）。
- * 四段统一靠 padding-left/right:16px 或子元素同值内边距做左右留白；
- * 段内块级容器一律 width:100%，不写死 398px —— 否则非 430 宽屏下
- * 内容只贴左边，右边距会随屏宽变化（甚至溢出），左右就不对称了。 */
-.sj_duan1, .sj_duan2, .sj_duan3 { margin-bottom: 24px; }
-.sj_duan1 { padding-top: 4px; padding-left: 16px; padding-right: 16px; }
-.sj_duan2 { padding-left: 16px; padding-right: 16px; }
-.sj_duan4 { padding-bottom: 0px; }
-.sj_biao { color: #1B2238; font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: -0.1px; }
-.sj_biao_fu { color: #939BAD; font-size: 10px; line-height: 14px; font-weight: 700; letter-spacing: 0.9px; }
-.sj_biao_hang {
-	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
-	height: 24px; margin-bottom: 8px;
-}
 
-/* ---------- ① 搜索框 ---------- */
+/* ---------- 状态条 ---------- */
+.sj_zhuang_tai {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	padding-top: 6px;
+	padding-bottom: 6px;
+	padding-left: 16px;
+	padding-right: 16px;
+	margin-bottom: 8px;
+	background-color: #F2F4F2;
+}
+.sj_zhuang_zuo { display: flex; flex-direction: row; align-items: center; }
+.sj_zhuang_tu { width: 14px; height: 14px; margin-right: 6px; }
+.sj_zhuang_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
+.sj_zhuang_you {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	padding-top: 2px;
+	padding-bottom: 2px;
+	padding-left: 8px;
+	padding-right: 8px;
+	border-radius: 9999px;
+	background-color: #FFFFFF;
+}
+.sj_zhuang_dian { width: 6px; height: 6px; border-radius: 3px; background-color: #59A55D; margin-right: 4px; }
+.sj_zhuang_you_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
+
+/* ---------- 1. 搜索 + 雷达 ---------- */
+.sj_duan1 {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	padding: 16px;
+	margin-bottom: 8px;
+	background-color: #FFFFFF;
+}
+.sj_duan2 {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	padding: 16px;
+	margin-bottom: 8px;
+	background-color: #FFFFFF;
+}
 .sj_sou_suo {
 	position: relative;
-	display: flex; flex-direction: row; align-items: center;
-	width: 100%; height: 44px; margin-bottom: 8px;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	width: 100%;
+	height: 44px;
+	margin-bottom: 12px;
 	border-radius: 12px;
-	background-color: rgba(34, 42, 61, 0.9);
-	box-shadow: 0 1px 2px rgba(27, 34, 56, 0.04);
+	background-color: #F2F4F2;
 }
 .sj_sou_tu { position: absolute; left: 14px; top: 12px; width: 20px; height: 20px; }
 .sj_sou_kuang {
-	width: 100%; height: 44px;
-	padding-left: 40px; padding-right: 40px;
-	color: #1B2238; font-size: 14px; line-height: 20px;
+	width: 100%;
+	height: 44px;
+	padding-left: 40px;
+	padding-right: 40px;
+	color: #191C1B;
+	font-size: 14px;
+	line-height: 20px;
 	border-radius: 12px;
 	background-color: rgba(0, 0, 0, 0);
 }
-.sj_zhan_wei { color: #939BAD; font-size: 14px; line-height: 20px; }
+.sj_zhan_wei { color: #707A6D; font-size: 14px; line-height: 20px; }
 .sj_sou_you {
-	position: absolute; right: 12px; top: 13px;
-	display: flex; align-items: center; justify-content: center;
-	width: 18px; height: 18px;
+	position: absolute;
+	right: 14px;
+	top: 12px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 19px;
+	height: 19px;
 }
 
-/* ---------- ① 同城互助雷达 ---------- */
 .sj_lei_da {
-	position: relative;
-	display: flex; flex-direction: column;
-	width: 100%; height: 72px;
-	overflow: hidden;
-	border-radius: 16px;
-	background-image: linear-gradient(110deg, #E6F6EE, #F4FAF7);
-	border-width: 1px; border-style: solid; border-color: #D5EFE2;
-	box-shadow: 0 4px 10px rgba(27, 34, 56, 0.07);
-}
-.sj_lei_guang { position: absolute; right: -32px; top: -32px; width: 128px; height: 128px; }
-.sj_lei_nei {
-	position: relative; z-index: 1;
-	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
-	width: 100%; height: 72px;
-	padding-left: 14px; padding-right: 14px;
-}
-.sj_lei_zuo { display: flex; flex-direction: row; align-items: center; flex-shrink: 1; }
-.sj_lei_tu_kuai {
-	position: relative;
-	display: flex; align-items: center; justify-content: center;
-	width: 44px; height: 44px; margin-right: 12px;
-	border-radius: 12px;
-	background-color: rgba(12, 154, 110, 0.08);
-}
-.sj_lei_bo {
-	position: absolute; left: 6px; top: 6px;
-	width: 32px; height: 32px; border-radius: 16px;
-	background-color: rgba(12, 154, 110, 0.18);
-}
-.sj_tu_24 { position: relative; z-index: 1; }
-.sj_lei_dian {
-	position: absolute; right: 4px; bottom: 4px;
-	width: 10px; height: 10px; border-radius: 5px;
-	background-color: #0C9A6E;
-	border-width: 2px; border-style: solid; border-color: #FFFFFF;
-}
-.sj_lei_wen { display: flex; flex-direction: column; width: 210px; flex-shrink: 1; }
-.sj_lei_biao_hang { display: flex; flex-direction: row; align-items: center; height: 24px; }
-.sj_lei_biao { color: #1B2238; font-size: 18px; line-height: 24px; font-weight: 600; }
-.sj_live {
-	display: flex; align-items: center; justify-content: center;
-	height: 18px; margin-left: 8px;
-	padding-left: 6px; padding-right: 6px;
-	border-radius: 9999px;
-	background-color: rgba(12, 154, 110, 0.18);
-}
-.sj_live_zi { color: #0C9A6E; font-size: 10px; line-height: 14px; font-weight: 700; }
-.sj_lei_fu { color: #5A647E; font-size: 12px; line-height: 16px; }
-.sj_lei_an {
-	display: flex; flex-direction: row; align-items: center; justify-content: center;
-	flex-shrink: 0;
-	height: 28px; margin-left: 8px;
-	padding-left: 10px; padding-right: 10px;
-	border-radius: 12px;
-	background-color: #0C9A6E;
-	box-shadow: 0 1px 2px rgba(27, 34, 56, 0.05);
-	transition-property: transform; transition-duration: 150ms;
-}
-.sj_lei_an_ya { transform: scale(0.95); }
-.sj_lei_an_zi { color: #FFFFFF; font-size: 12px; line-height: 16px; font-weight: 600; margin-right: 4px; }
-
-/* ---------- ② 快捷探索矩阵 ---------- */
-.sj_wang_ge {
-	display: flex; flex-direction: row; flex-wrap: wrap;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
 	justify-content: space-between;
 	width: 100%;
+	height: 68px;
+	padding-left: 14px;
+	padding-right: 14px;
+	border-radius: 12px;
+	background-color: #F8FAF8;
 }
-.sj_ju_ka {
+.sj_lei_zuo { display: flex; flex-direction: row; align-items: center; flex: 1; overflow: hidden; }
+.sj_lei_tu_kuai {
 	position: relative;
-	display: flex; flex-direction: column;
-	/* 两列按 49% 等分，余下 2%（430 下 ≈8px）由 space-between 作为列间距；
-	 * 不用固定 195px，也不加 flex-grow（wrap 下会把三张挤进一行），
-	 * 任何屏宽都保持两列且左右留白对称 */
-	width: 49%; height: 120px;
-	overflow: hidden;
-	margin-bottom: 8px;
-	padding: 14px;
-	border-radius: 16px;
-	background-color: #FFFFFF;
-	box-shadow: 0 1px 3px rgba(27, 34, 56, 0.06);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	margin-right: 12px;
+	flex-shrink: 0;
+	border-radius: 12px;
+	background-color: #E8F3E8;
 }
-/* App 端不支持 :nth-child，末行用模板 :class 打标去掉下边距 */
-.sj_ju_ka_wei { margin-bottom: 0px; }
-.sj_ju_guang { position: absolute; right: -8px; bottom: -8px; width: 64px; height: 64px; }
+.sj_lei_huan {
+	position: absolute;
+	left: 6px;
+	top: 6px;
+	width: 32px;
+	height: 32px;
+	border-radius: 16px;
+	background-color: rgba(89, 165, 93, 0.2);
+}
+.sj_lei_tu { position: relative; }
+.sj_lei_dian {
+	position: absolute;
+	right: 4px;
+	bottom: 4px;
+	width: 10px;
+	height: 10px;
+	border-radius: 5px;
+	background-color: #59A55D;
+	border-width: 2px;
+	border-style: solid;
+	border-color: #F8FAF8;
+}
+.sj_lei_wen { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+.sj_lei_biao_hang { display: flex; flex-direction: row; align-items: center; height: 24px; }
+.sj_lei_biao { color: #191C1B; font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: -0.17px; }
+.sj_live {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 18px;
+	margin-left: 8px;
+	padding-left: 6px;
+	padding-right: 6px;
+	border-radius: 9999px;
+	background-color: #E8F3E8;
+}
+.sj_live_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
+.sj_lei_fu_hang { display: flex; flex-direction: row; align-items: center; height: 18px; margin-top: 2px; }
+.sj_lei_fu_zi { color: #40493E; font-size: 12px; line-height: 18px; }
+.sj_lei_shu { color: #1F6C2C; font-size: 12px; line-height: 16px; font-weight: 700; }
+.sj_lei_an {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	height: 32px;
+	margin-left: 8px;
+	padding-left: 12px;
+	padding-right: 12px;
+	border-radius: 12px;
+	background-color: #1F6C2C;
+}
+.sj_lei_an_ya { transform: scale(0.95); }
+.sj_lei_an_zi { color: #FFFFFF; font-size: 12px; line-height: 16px; font-weight: 600; margin-right: 2px; }
+
+/* ---------- 2. 快捷探索矩阵 ---------- */
+.sj_biao_hang {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	height: 24px;
+	margin-bottom: 12px;
+}
+.sj_biao { color: #191C1B; font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: -0.3px; }
+.sj_wang_ge { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; width: 100%; }
+.sj_ju_ka {
+	display: flex;
+	flex-direction: column;
+	height: 108px;
+	padding: 12px;
+	border-radius: 12px;
+	background-color: #F8FAF8;
+}
+.sj_ju_ge { margin-bottom: 10px; }
 .sj_ju_ding {
-	position: relative; z-index: 1;
-	display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between;
-	width: 100%; height: 40px; margin-bottom: 10px;
+	display: flex;
+	flex-direction: row;
+	align-items: flex-start;
+	justify-content: space-between;
+	width: 100%;
+	height: 36px;
+	margin-bottom: 8px;
 }
 .sj_ju_tu_kuai {
-	display: flex; align-items: center; justify-content: center;
-	width: 40px; height: 40px; border-radius: 12px;
-}
-.sj_ju_tu_cheng { background-color: rgba(185, 106, 6, 0.12); }
-.sj_ju_tu_zi { background-color: rgba(91, 91, 214, 0.14); }
-.sj_ju_tu_lv { background-color: rgba(12, 154, 110, 0.14); }
-.sj_ju_tu_liang { background-color: #EEF1F8; }
-.sj_ju_tu_huang { background-color: rgba(185, 106, 6, 0.10); }
-.sj_ju_hui {
-	display: flex; align-items: center; justify-content: center;
-	height: 18px; padding-left: 8px; padding-right: 8px;
-	border-radius: 9999px;
-}
-.sj_hui_hong { background-color: #FBE7E7; }
-.sj_hui_zi { background-color: rgba(91, 91, 214, 0.10); }
-.sj_hui_lv { background-color: rgba(12, 154, 110, 0.18); }
-.sj_hui_gao { background-color: #EEF1F8; padding-left: 6px; padding-right: 6px; }
-.sj_ju_hui_zi { font-size: 10px; line-height: 14px; font-weight: 700; }
-.sj_hui_hong_zi { color: #D13B3B; }
-.sj_hui_zi_zi { color: #5B5BD6; }
-.sj_hui_lv_zi { color: #0C9A6E; }
-.sj_hui_gao_zi { color: #5A647E; }
-.sj_hui_cheng_zi { color: #B96A06; }
-.sj_ju_biao { position: relative; z-index: 1; color: #1B2238; font-size: 18px; line-height: 24px; font-weight: 600; }
-.sj_ju_fu { position: relative; z-index: 1; color: #5A647E; font-size: 12px; line-height: 16px; margin-top: 2px; }
-
-/* ---------- ③ 委托广场精选 ---------- */
-.sj_jing_biao_hang {
-	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
-	height: 24px; margin-bottom: 8px;
-	padding-left: 16px; padding-right: 16px;
-}
-.sj_jing_biao_zuo { display: flex; flex-direction: row; align-items: center; }
-.sj_tu_20 { margin-right: 6px; }
-.sj_jing_geng { display: flex; flex-direction: row; align-items: center; }
-.sj_jing_geng_zi { color: #5B5BD6; font-size: 12px; line-height: 16px; font-weight: 600; }
-.sj_jing_gui { width: 100%; height: 196px; }
-.sj_jing_hang {
-	display: flex; flex-direction: row; align-items: stretch;
-	padding-left: 16px; padding-right: 16px; padding-top: 4px; padding-bottom: 8px;
-}
-.sj_jing_ka {
-	display: flex; flex-direction: column; justify-content: space-between;
-	width: 270px; height: 184px;
-	flex-shrink: 0;
-	margin-right: 16px;
-	padding: 16px;
-	border-radius: 16px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 12px;
 	background-color: #FFFFFF;
-	box-shadow: 0 4px 12px rgba(27, 34, 56, 0.08);
 }
-.sj_jing_shang { display: flex; flex-direction: column; }
-.sj_jing_ding_hang {
-	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
-	height: 18px; margin-bottom: 8px;
-}
-.sj_jing_biao_qian {
-	display: flex; align-items: center; justify-content: center;
-	height: 18px; padding-left: 8px; padding-right: 8px;
+.sj_ju_hui {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 18px;
+	padding-left: 8px;
+	padding-right: 8px;
 	border-radius: 9999px;
 }
-.sj_biao_zi { background-color: rgba(91, 91, 214, 0.10); }
-.sj_biao_cheng { background-color: rgba(185, 106, 6, 0.14); }
-.sj_biao_liang { background-color: #EEF1F8; }
-.sj_jing_biao_qian_zi { font-size: 10px; line-height: 14px; font-weight: 600; }
-.sj_biao_zi_zi { color: #5B5BD6; }
-.sj_biao_cheng_zi { color: #B96A06; }
-.sj_biao_liang_zi { color: #5B5BD6; }
-.sj_jing_you_shang { display: flex; flex-direction: row; align-items: center; }
-.sj_jing_you_zi { font-size: 10px; line-height: 14px; font-weight: 600; margin-left: 2px; }
-.sj_you_cheng { color: #B96A06; }
-.sj_you_lv { color: #0C9A6E; }
-.sj_you_hui { color: #939BAD; }
-.sj_jing_biao_ti {
-	color: #1B2238; font-size: 18px; line-height: 24px; font-weight: 600;
-	height: 24px; overflow: hidden;
-}
-.sj_jing_biao_ti_2 { height: 48px; }
-.sj_jing_miao {
-	color: #5A647E; font-size: 12px; line-height: 16px;
-	height: 16px; margin-top: 6px; overflow: hidden;
-}
-.sj_jing_di {
-	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
-	height: 28px; padding-top: 12px; margin-top: 16px;
-}
-.sj_jing_jia_hang { display: flex; flex-direction: row; align-items: flex-end; }
-.sj_jing_jia { color: #0C9A6E; font-size: 22px; line-height: 28px; font-weight: 800; }
-.sj_jing_pts { color: #0C9A6E; font-size: 10px; line-height: 14px; font-weight: 700; margin-left: 4px; }
-.sj_jing_an {
-	display: flex; align-items: center; justify-content: center;
-	width: 73px; height: 28px; border-radius: 12px;
-}
-.sj_an_zhu { background-color: #5B5BD6; }
-.sj_an_lv { background-color: #0C9A6E; }
-.sj_an_liang { background-color: #EEF1F8; }
-.sj_jing_an_zi { font-size: 12px; line-height: 16px; font-weight: 600; }
-.sj_an_zhu_zi { color: #FFFFFF; }
-.sj_an_lv_zi { color: #FFFFFF; }
-.sj_an_liang_zi { color: #1B2238; }
+.sj_hui_hong { background-color: #FFDAD6; }
+.sj_hui_lv { background-color: #E8F3E8; }
+.sj_hui_gao { background-color: #ECEEEC; }
+.sj_hui_cheng { background-color: #FDF3E7; }
+.sj_ju_hui_zi { font-size: 11px; line-height: 14px; font-weight: 600; }
+.sj_hui_hong_zi { color: #93000A; font-weight: 700; }
+.sj_hui_lv_zi { color: #1F6C2C; font-weight: 700; }
+.sj_hui_gao_zi { color: #40493E; }
+.sj_hui_cheng_zi { color: #8A5300; font-weight: 700; }
+.sj_ju_biao { color: #191C1B; font-size: 14px; line-height: 20px; font-weight: 700; }
+.sj_ju_fu { color: #40493E; font-size: 12px; line-height: 18px; margin-top: 2px; overflow: hidden; }
 
-/* ---------- ④ 圈子热帖 ---------- */
-.sj_re_biao_hang {
-	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
-	height: 32px; margin-bottom: 16px;
-	padding-left: 16px; padding-right: 16px;
+/* ---------- 3. 动态分栏 ---------- */
+.sj_duan3 { display: flex; flex-direction: column; width: 100%; }
+.sj_fen_tou {
+	width: 100%;
+	padding-top: 10px;
+	padding-bottom: 10px;
+	padding-left: 16px;
+	padding-right: 16px;
+	background-color: #FFFFFF;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+	border-bottom-color: #ECEEEC;
 }
 .sj_fen_duan {
-	display: flex; flex-direction: row; align-items: center;
-	height: 32px; padding: 4px;
-	border-radius: 9999px;
-	background-color: #FFFFFF;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	width: 100%;
+	height: 36px;
+	padding: 4px;
+	border-radius: 12px;
+	background-color: #F2F4F2;
 }
 .sj_fen_an {
-	display: flex; align-items: center; justify-content: center;
-	width: 53px; height: 24px; border-radius: 9999px;
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 28px;
+	border-radius: 8px;
 }
-.sj_fen_an_ji { background-color: #5B5BD6; box-shadow: 0 1px 2px rgba(27, 34, 56, 0.05); }
-.sj_fen_zi { color: #5A647E; font-size: 12px; line-height: 16px; font-weight: 600; }
-.sj_fen_zi_ji { color: #FFFFFF; }
-.sj_tie_lie { padding-left: 16px; padding-right: 16px; }
+.sj_fen_ge { margin-right: 4px; }
+.sj_fen_an_ji { background-color: #FFFFFF; }
+.sj_fen_zi { color: #40493E; font-size: 12px; line-height: 16px; font-weight: 600; text-align: center; }
+.sj_fen_zi_ji { color: #191C1B; font-weight: 700; }
+
+/* ---------- 帖子 ---------- */
+.sj_liu { display: flex; flex-direction: column; width: 100%; }
 .sj_tie {
-	display: flex; flex-direction: column;
+	display: flex;
+	flex-direction: column;
 	width: 100%;
-	padding: 16px; margin-bottom: 16px;
-	border-radius: 16px;
+	padding: 16px;
+	margin-bottom: 8px;
 	background-color: #FFFFFF;
-	box-shadow: 0 4px 12px rgba(27, 34, 56, 0.08);
 }
 .sj_tie_wei { margin-bottom: 0px; }
-.sj_tie_tou_hang { display: flex; flex-direction: row; align-items: center; height: 44px; margin-bottom: 14px; }
-.sj_tou_xiang_kuang { position: relative; width: 44px; height: 44px; margin-right: 12px; }
-.sj_tou_xiang { width: 44px; height: 44px; border-radius: 22px; }
-.sj_zai_xian {
-	position: absolute; right: 0px; bottom: 0px;
-	width: 12px; height: 12px; border-radius: 6px;
-	background-color: #0C9A6E;
-	border-width: 2px; border-style: solid; border-color: #FFFFFF;
-}
-.sj_tou_wen { display: flex; flex-direction: column; width: 254px; flex-shrink: 1; }
-.sj_tou_ming_hang { display: flex; flex-direction: row; align-items: center; height: 24px; }
-.sj_tou_ming { color: #1B2238; font-size: 18px; line-height: 24px; font-weight: 600; }
-.sj_tu_16 { margin-left: 6px; }
-.sj_dev {
-	display: flex; align-items: center; justify-content: center;
-	height: 14px; margin-left: 6px;
-	padding-left: 6px; padding-right: 6px; border-radius: 4px;
-	background-color: rgba(91, 91, 214, 0.16);
-}
-.sj_dev_zi { color: #5B5BD6; font-size: 10px; line-height: 14px; font-weight: 700; }
-.sj_tou_fu_hang { display: flex; flex-direction: row; align-items: center; height: 16px; }
-.sj_tou_fu { color: #5A647E; font-size: 12px; line-height: 16px; margin-right: 8px; }
-.sj_tou_xin { color: #0C9A6E; font-size: 10px; line-height: 14px; font-weight: 700; }
-.sj_tou_shi { color: #939BAD; font-size: 10px; line-height: 14px; font-weight: 700; margin-left: auto; }
-.sj_zheng_wen {
-	width: 100%; height: 68px;
-	color: #1B2238; font-size: 14px; line-height: 22px;
-	margin-bottom: 14px; overflow: hidden;
-}
-.sj_zheng_zi { color: #1B2238; font-size: 14px; line-height: 22px; }
-.sj_zheng_pts { color: #0C9A6E; font-size: 12px; line-height: 16px; font-weight: 700; }
-.sj_zheng_zi_lan { color: #5B5BD6; font-size: 14px; line-height: 22px; font-weight: 600; }
-.sj_tu_wang {
-	display: flex; flex-direction: row; justify-content: space-between;
-	width: 100%; height: 179px;
+
+.sj_tie_tou {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
 	margin-bottom: 14px;
 }
-.sj_tu_ge {
-	/* 同理按 49% 等分，430 下 ≈179px，间距 ≈8px，随屏宽自适应 */
-	width: 49%; height: 179px;
-	border-radius: 8px;
-	background-color: #F7F8FC;
+.sj_tou_zuo { display: flex; flex-direction: row; align-items: center; flex: 1; overflow: hidden; }
+.sj_tou_xiang { width: 44px; height: 44px; border-radius: 22px; margin-right: 12px; flex-shrink: 0; background-color: #F2F4F2; }
+.sj_tou_wen { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+.sj_tou_ming_hang { display: flex; flex-direction: row; align-items: center; height: 24px; }
+.sj_tou_ming { color: #191C1B; font-size: 15px; line-height: 20px; font-weight: 700; }
+.sj_ming_tu { margin-left: 6px; flex-shrink: 0; }
+.sj_zihao {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 18px;
+	margin-left: 6px;
+	padding-left: 6px;
+	padding-right: 6px;
+	border-radius: 4px;
+	background-color: #E8F3E8;
 }
+.sj_zihao_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 700; }
+.sj_tou_fu_hang { display: flex; flex-direction: row; align-items: center; height: 18px; margin-top: 1px; }
+.sj_tou_fu { color: #40493E; font-size: 12px; line-height: 18px; font-family: 'PJS400'; }
+.sj_tou_dian { color: #40493E; font-size: 12px; line-height: 18px; margin-left: 6px; margin-right: 6px; font-family: 'PJS400'; }
+.sj_tou_zhong { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
+.sj_tou_shi { color: #40493E; font-size: 11px; line-height: 14px; font-weight: 600; margin-left: 8px; flex-shrink: 0; }
+
+.sj_zheng_wen {
+	width: 100%;
+	color: #191C1B;
+	font-size: 14px;
+	line-height: 23px;
+	margin-bottom: 14px;
+}
+.sj_zheng_duan { color: #191C1B; font-size: 14px; line-height: 23px; }
+.sj_zheng_lv { color: #1F6C2C; font-size: 14px; line-height: 23px; font-weight: 600; }
+.sj_zheng_zhu { color: #1F6C2C; font-size: 12px; line-height: 16px; font-weight: 700; }
+
+/* 三列九宫格 */
+.sj_tu_wang3 {
+	display: flex;
+	flex-direction: row;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	width: 100%;
+	margin-bottom: 8px;
+}
+.sj_tu_ge3 { border-radius: 8px; background-color: #F2F4F2; margin-bottom: 6px; }
+/* 两列图 */
+.sj_tu_wang2 {
+	display: flex;
+	flex-direction: row;
+	justify-content: space-between;
+	width: 100%;
+	margin-bottom: 14px;
+}
+.sj_tu_ge2 { border-radius: 12px; background-color: #F2F4F2; }
+
+/* 关联委托 */
 .sj_guan_lian {
-	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
-	width: 100%; height: 38px; margin-bottom: 14px;
-	padding: 10px;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	min-height: 42px;
+	padding: 10px 12px;
+	margin-bottom: 14px;
 	border-radius: 12px;
-	background-color: #F7F8FC;
+	background-color: #F8FAF8;
 }
-.sj_guan_zuo { display: flex; flex-direction: row; align-items: center; width: 250px; flex-shrink: 1; }
-.sj_guan_zi { color: #1B2238; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 8px; overflow: hidden; }
+.sj_guan_zuo { display: flex; flex-direction: row; align-items: center; flex: 1; overflow: hidden; }
+.sj_guan_zi { color: #191C1B; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 8px; flex: 1; overflow: hidden; }
 .sj_guan_hui {
-	display: flex; align-items: center; justify-content: center;
-	height: 18px; padding-left: 8px; padding-right: 8px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 18px;
+	padding-left: 8px;
+	padding-right: 8px;
+	margin-left: 8px;
 	border-radius: 9999px;
-	background-color: rgba(12, 154, 110, 0.18);
+	background-color: #E8F3E8;
+	flex-shrink: 0;
 }
-.sj_guan_hui_zi { color: #0C9A6E; font-size: 10px; line-height: 14px; font-weight: 700; }
-.sj_cao_zuo {
-	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
-	width: 100%; height: 32px; padding-top: 8px;
-}
-.sj_cao_an { display: flex; flex-direction: row; align-items: center; height: 24px; }
-.sj_cao_zi { color: #5A647E; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 4px; }
-.sj_cao_zi_cuo { color: #D13B3B; }
-.sj_shang_an {
-	display: flex; flex-direction: row; align-items: center; justify-content: center;
-	width: 102px; height: 24px;
-	padding-left: 10px; padding-right: 10px;
-	border-radius: 9999px;
-	background-color: rgba(185, 106, 6, 0.10);
-}
-.sj_shang_an_yi { background-color: #0C9A6E; }
-.sj_shang_zi { color: #B96A06; font-size: 10px; line-height: 14px; font-weight: 700; margin-left: 4px; }
-.sj_shang_zi_yi { color: #FFFFFF; }
+.sj_guan_hui_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 700; }
+
+/* 地点 + 话题 */
 .sj_biao_qian_hang {
-	display: flex; flex-direction: row; align-items: center;
-	width: 100%; height: 28px; margin-bottom: 14px;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+	width: 100%;
+	margin-bottom: 14px;
 }
 .sj_di_dian {
-	display: flex; flex-direction: row; align-items: center;
-	height: 24px; margin-right: 8px;
-	padding-left: 10px; padding-right: 10px;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	height: 22px;
+	margin-right: 8px;
+	padding-left: 10px;
+	padding-right: 10px;
 	border-radius: 9999px;
-	background-color: #F7F8FC;
+	background-color: #F8FAF8;
 }
-.sj_di_dian_zi { color: #1B2238; font-size: 10px; line-height: 14px; font-weight: 600; margin-left: 4px; }
+.sj_di_dian_zi { color: #191C1B; font-size: 11px; line-height: 14px; font-weight: 600; margin-left: 4px; }
 .sj_hua_ti {
-	display: flex; align-items: center; justify-content: center;
-	height: 24px; margin-right: 8px;
-	padding-left: 8px; padding-right: 8px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 22px;
+	margin-right: 8px;
+	padding-left: 10px;
+	padding-right: 10px;
 	border-radius: 9999px;
-	background-color: #EEF1F8;
+	background-color: #F2F4F2;
 }
-.sj_hua_ti_zi { color: #5B5BD6; font-size: 10px; line-height: 14px; font-weight: 600; }
-.sj_cao_zuo2 {
-	display: flex; flex-direction: row; align-items: center; justify-content: space-between;
-	width: 100%; height: 38px; padding-top: 8px;
-}
-.sj_bao_an {
-	display: flex; flex-direction: row; align-items: center; justify-content: center;
-	width: 123px; height: 30px;
-	padding-left: 12px; padding-right: 12px;
-	border-radius: 12px;
-	background-color: #0C9A6E;
-}
-.sj_bao_an_yi { background-color: #EEF1F8; }
-.sj_bao_zi { color: #FFFFFF; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 4px; }
-.sj_bao_zi_yi { color: #0C9A6E; }
-.sj_you_cao { display: flex; flex-direction: row; align-items: center; }
-.sj_cao_an_jian { margin-left: 16px; }
+.sj_hua_ti_lv { background-color: #E8F3E8; }
+.sj_hua_ti_zi { color: #40493E; font-size: 11px; line-height: 14px; font-weight: 600; }
+.sj_hua_ti_zi_lv { color: #1F6C2C; font-weight: 600; }
 
-/* ---------- 右下悬浮发布按钮 ---------- */
+/* 操作栏 */
+.sj_cao_zuo {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	padding-top: 4px;
+}
+.sj_cao_zuo_zuo { display: flex; flex-direction: row; align-items: center; }
+.sj_cao_an {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	height: 24px;
+}
+.sj_cao_ju { margin-left: 24px; }
+.sj_cao_zi { color: #40493E; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 4px; }
+.sj_cao_zi_cuo { color: #BA1A1A; }
+.sj_cao_zi_lv { color: #1F6C2C; font-weight: 700; }
+.sj_shang_an {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	height: 24px;
+	padding-left: 10px;
+	padding-right: 10px;
+	border-radius: 9999px;
+	background-color: #F2F4F2;
+}
+.sj_shang_an_yi { background-color: #E8F3E8; }
+.sj_shang_zi { color: #191C1B; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 4px; }
+.sj_shang_zi_yi { color: #1F6C2C; font-weight: 700; }
+
+/* 评论面板 */
+.sj_ping_lun {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	margin-top: 14px;
+	padding-top: 8px;
+	border-top-width: 1px;
+	border-top-style: solid;
+	border-top-color: #ECEEEC;
+}
+.sj_pl_list { display: flex; flex-direction: column; width: 100%; }
+.sj_pl_item {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	margin-bottom: 6px;
+	padding: 6px 10px;
+	border-radius: 8px;
+	background-color: #F8FAF8;
+}
+.sj_pl_wen { color: #191C1B; font-size: 12px; line-height: 18px; }
+.sj_pl_zuo { color: #1F6C2C; font-size: 12px; line-height: 18px; font-weight: 600; font-family: 'PJS600'; }
+.sj_pl_nei { color: #191C1B; font-size: 12px; line-height: 18px; font-weight: 400; font-family: 'PJS400'; }
+.sj_pl_hang {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	width: 100%;
+	margin-top: 2px;
+}
+.sj_pl_shu {
+	flex: 1;
+	height: 36px;
+	padding-left: 12px;
+	padding-right: 12px;
+	margin-right: 8px;
+	border-radius: 12px;
+	background-color: #F2F4F2;
+	color: #191C1B;
+	font-size: 12px;
+	line-height: 18px;
+}
+.sj_pl_zhanwei { color: #555E53; font-size: 12px; line-height: 18px; }
+.sj_pl_an {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 36px;
+	padding-left: 12px;
+	padding-right: 12px;
+	border-radius: 12px;
+	background-color: #1F6C2C;
+	flex-shrink: 0;
+}
+.sj_pl_an_zi { color: #FFFFFF; font-size: 12px; line-height: 16px; font-weight: 600; }
+
+/* ---------- 悬浮发布按钮 ---------- */
 .sj_fab {
 	position: fixed;
 	right: 16px;
 	z-index: 40;
-	display: flex; flex-direction: row; align-items: center; justify-content: center;
-	width: 131px; height: 48px;
-	padding-left: 16px; padding-right: 16px;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	height: 44px;
+	padding-left: 16px;
+	padding-right: 16px;
 	border-radius: 9999px;
-	background-image: linear-gradient(120deg, #6E6EE8, #4C4CC0);
-	box-shadow: 0 8px 24px -2px rgba(91, 91, 214, 0.30);
+	background-color: #1F6C2C;
+	box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1), 0 4px 6px rgba(0, 0, 0, 0.1);
 }
-.sj_fab_zi { color: #FFFFFF; font-size: 12px; line-height: 16px; font-weight: 600; margin-left: 6px; }
+.sj_fab_zi { color: #FFFFFF; font-size: 12px; line-height: 16px; font-weight: 700; margin-left: 6px; }
 
 /* ---------- 轻提示 ---------- */
 .sj_toast_lan {
-	position: fixed; left: 0px; right: 0px; top: 80px; z-index: 200;
-	display: flex; flex-direction: row; align-items: center; justify-content: center;
+	position: fixed;
+	left: 0px;
+	right: 0px;
+	top: 80px;
+	z-index: 200;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
 }
 .sj_toast {
-	display: flex; flex-direction: row; align-items: center;
-	height: 36px; padding-left: 16px; padding-right: 16px;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	padding-top: 8px;
+	padding-bottom: 8px;
+	padding-left: 16px;
+	padding-right: 16px;
 	border-radius: 12px;
-	background-color: #EEF1F8;
-	box-shadow: 0 8px 24px rgba(27, 34, 56, 0.14);
+	background-color: #191C1B;
+	box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1), 0 4px 6px rgba(0, 0, 0, 0.1);
 }
-.sj_toast_zi { color: #1B2238; font-size: 14px; line-height: 20px; margin-left: 8px; }
+.sj_toast_zi { color: #FFFFFF; font-size: 12px; line-height: 18px; margin-left: 8px; font-family: 'PJS400'; }
 </style>

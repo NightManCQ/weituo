@@ -1,0 +1,2040 @@
+<script setup lang="ts">
+import { computed, onUnmounted, reactive, ref } from 'vue'
+
+/**
+ * 设计图「设计图/用户/群聊信息.html」的 1:1 迁移版（uni-app x uvue / ucss）。
+ *
+ * 结构：
+ *   固定顶栏（返回 + 标题 + 群二维码 + 开发态全量状态调试条）
+ *   → 群聊信息与群公告卡片
+ *   → 关联委托协作（仅委托协作模式）
+ *   → 群成员网格（仅已加群）
+ *   → 群管理与权限（仅已加群、管理员/群主且未归档）
+ *   → 加群信息（仅未加群 / 验证中）
+ *   → 群聊设置与工具（仅已加群；归档后只留历史记录与文件）
+ *   → 退出与危险操作（仅已加群；归档后展示只读说明）
+ *   → 未加群底部申请/撤回操作（仅未加群 / 验证中）
+ *   → 右手单手悬浮返回胶囊
+ *   → 6 个底部弹窗（编辑信息 / 退出确认 / 全部群成员 / 申请加群 / 入群申请审核 / 移出群成员）
+ *   → 顶部深灰胶囊轻提示。
+ *
+ * 交互逻辑与设计稿内嵌脚本逐项一致（状态切换、开关、弹窗、校验提示、文案与数值变化）。
+ * 设计稿的字体约定：标题类用 Plus Jakarta Sans、正文用 Inter；项目内置字体只有 PJS，
+ * 因此按字重映射为 PJS800/700/600/500/400，图标为本地 Material Symbols SVG，
+ * 头像取自项目既有本地头像（设计稿原头像为 Google 临时外链，不可长期访问），
+ * 未加群/验证中时底部操作区与归档态按设计稿原样切换。
+ */
+
+// ---------- 类型 ----------
+
+type 群成员 = {
+	id: string
+	昵称: string
+	显示名: string
+	角色: string
+	普通可展开: boolean
+	头像: string
+}
+
+type 入群申请 = {
+	id: string
+	昵称: string
+	理由: string
+	头像: string
+}
+
+type 切换项 = { 值: string; 名称: string; 序: number }
+
+type 网格项 = {
+	键: string
+	编号: string
+	类型: string
+	昵称: string
+	头像: string
+	角标文字: string
+	角标类: string
+	名字类: string
+	更多数: string
+}
+
+type 网格行 = { 键: string; 首行: boolean; 列表: 网格项[] }
+type 成员行 = { 成员: 群成员; 有分隔: boolean }
+type 申请行 = { 申请: 入群申请; 有分隔: boolean }
+type 退出弹窗文案 = { 标题: string; 描述: string; 确认文案: string }
+
+// ---------- 设计稿选项 ----------
+
+const 加群状态选项: 切换项[] = [
+	{ 值: 'unjoined', 名称: '未加群', 序: 0 },
+	{ 值: 'pending', 名称: '验证中', 序: 1 },
+	{ 值: 'joined', 名称: '已加群', 序: 2 },
+]
+
+const 群模式选项: 切换项[] = [
+	{ 值: 'normal', 名称: '普通群聊', 序: 0 },
+	{ 值: 'bounty', 名称: '委托协作', 序: 1 },
+]
+
+const 角色选项: 切换项[] = [
+	{ 值: 'member', 名称: '普通成员', 序: 0 },
+	{ 值: 'manager', 名称: '管理员', 序: 1 },
+	{ 值: 'owner', 名称: '群主', 序: 2 },
+]
+
+const 群状态选项: 切换项[] = [
+	{ 值: 'active', 名称: '进行中', 序: 0 },
+	{ 值: 'archived', 名称: '已归档', 序: 1 },
+]
+
+// ---------- 静态资源（本地路径，App 端不依赖外链） ----------
+
+const 图标目录 = '/static/yong_hu/qun_liao_xin_xi/icons/'
+const 头像目录 = '/static/yong_hu/qun_liao_xin_xi/avatars/'
+
+const 图标返回 = 图标目录 + 'arrow_back_40493E.svg'
+const 图标返回深 = 图标目录 + 'arrow_back_191C1B.svg'
+const 图标二维码 = 图标目录 + 'qr_code_2_40493E.svg'
+const 图标编辑 = 图标目录 + 'edit_40493E.svg'
+const 图标归档 = 图标目录 + 'inventory_2_1F6C2C.svg'
+const 图标右箭头 = 图标目录 + 'chevron_right_40493E.svg'
+const 图标右箭头绿 = 图标目录 + 'chevron_right_1F6C2C.svg'
+const 图标添加 = 图标目录 + 'add_1F6C2C.svg'
+const 图标移除 = 图标目录 + 'remove_93000A.svg'
+const 图标管理 = 图标目录 + 'admin_panel_settings_1F6C2C.svg'
+const 图标搜索 = 图标目录 + 'search_40493E.svg'
+const 图标关闭 = 图标目录 + 'close_40493E.svg'
+const 图标提示 = 图标目录 + 'check_circle_8AD98B.svg'
+const 图标锁定 = 图标目录 + 'lock_40493E.svg'
+const 图标前进白 = 图标目录 + 'arrow_forward_FFFFFF.svg'
+
+// ---------- 屏幕尺寸（顶部状态栏 / 底部窗口安全区） ----------
+
+const 系统信息: any = uni.getSystemInfoSync()
+const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
+const 窗口底高 = ref(系统信息.windowBottom ?? 0)
+// 设计画布 min-height: 884px；这里按真实视口取较大值，短内容页背景仍铺满
+const 页面最小高 = ref(Math.max(系统信息.windowHeight ?? 0, 884))
+// 顶栏固定高度：导航行 60 + 调试条 195，与设计稿浏览器实测一致
+const 顶栏高 = 255
+
+// ---------- 设计稿原型数据 ----------
+
+const 群模式数据 = reactive({
+	normal: {
+		群名称: '猫咪表情包交流群',
+		群简介: '日常分享猫咪像素草图、表情包灵感与吸猫日常的同好小群~',
+		群公告: '欢迎各位新朋友！周末一起打卡静安猫咪咖啡馆，记得带草图本~',
+		群主标签: '群主',
+		成员数: 128,
+		文件数量: '12 个文件',
+		转让文案: '转让群主',
+		加群方式: '需管理员审核',
+		加群提示: '该群开启了入群审核，提交申请后由群主或管理员确认',
+	},
+	bounty: {
+		群名称: '猫咪表情包协作群',
+		群简介: '围绕委托「赛博像素猫咪表情包」组建的多人协作群，用于分工同步与节点验收。',
+		群公告: '请各位协作成员在周五 18:00 前上传终稿源文件至交付区，方便统一发起验收。',
+		群主标签: '主创',
+		成员数: 6,
+		文件数量: '含 3 份交付文件',
+		转让文案: '移交主创与群主',
+		加群方式: '需主创审核或受邀加入',
+		加群提示: '加入后可参与委托 #QK-8821 协作交流与文件同步',
+	},
+})
+
+const 成员列表 = ref<群成员[]>([
+	{ id: 'm1', 昵称: '林栖', 显示名: '林栖 · Maya', 角色: 'owner', 普通可展开: false, 头像: 头像目录 + 'm1.jpg' },
+	{ id: 'm2', 昵称: '张晓宇', 显示名: '张晓宇', 角色: 'manager', 普通可展开: false, 头像: 头像目录 + 'm2.jpg' },
+	{ id: 'm3', 昵称: '李明轩', 显示名: '李明轩', 角色: '', 普通可展开: false, 头像: 头像目录 + 'm3.jpg' },
+	{ id: 'm4', 昵称: '周屿', 显示名: '周屿', 角色: '', 普通可展开: false, 头像: 头像目录 + 'm4.jpg' },
+	{ id: 'm5', 昵称: '苏夏', 显示名: '苏夏', 角色: '', 普通可展开: false, 头像: 头像目录 + 'm5.jpg' },
+	{ id: 'm6', 昵称: '陈晨', 显示名: '陈晨', 角色: '', 普通可展开: false, 头像: 头像目录 + 'm6.jpg' },
+	{ id: 'm7', 昵称: '陆子昂', 显示名: '陆子昂', 角色: '', 普通可展开: true, 头像: 头像目录 + 'm7.jpg' },
+	{ id: 'm8', 昵称: '沈清禾', 显示名: '沈清禾', 角色: '', 普通可展开: true, 头像: 头像目录 + 'm8.jpg' },
+	{ id: 'm9', 昵称: '顾言', 显示名: '顾言', 角色: '', 普通可展开: true, 头像: 头像目录 + 'm9.jpg' },
+	{ id: 'm10', 昵称: '许诺', 显示名: '许诺', 角色: '', 普通可展开: true, 头像: 头像目录 + 'm10.jpg' },
+	{ id: 'm11', 昵称: '程锦', 显示名: '程锦', 角色: '', 普通可展开: true, 头像: 头像目录 + 'm11.jpg' },
+	{ id: 'm12', 昵称: '江浸月', 显示名: '江浸月', 角色: '', 普通可展开: true, 头像: 头像目录 + 'm12.jpg' },
+])
+
+const 申请列表 = ref<入群申请[]>([
+	{ id: 'req1', 昵称: '林小满', 理由: '想一起画像素猫咪表情包', 头像: 头像目录 + 'm8.jpg' },
+	{ id: 'req2', 昵称: '陆知遥', 理由: '朋友推荐进群交流', 头像: 头像目录 + 'm9.jpg' },
+])
+
+// ---------- 页面状态（对应设计稿的调试条四个维度） ----------
+
+// 开发状态：unjoined 未加群 / pending 验证中 / joined 已加群
+const 开发状态 = ref('joined')
+// 群模式：normal 普通群聊 / bounty 委托协作
+const 群模式 = ref('normal')
+// 当前用户角色：member 普通成员 / manager 管理员 / owner 群主
+const 当前角色 = ref('member')
+// 群聊状态：active 进行中 / archived 已归档（仅委托协作 + 已加群可切换）
+const 群状态 = ref('active')
+
+const 我的群昵称 = ref('林栖 · Maya')
+const 全员禁言 = ref(false)
+const 消息免打扰 = ref(false)
+const 置顶聊天 = ref(true)
+const 加群理由草稿 = ref('我是像素画爱好者，想一起交流猫咪表情包~')
+const 待审核说明 = ref('我是像素画爱好者，想一起交流猫咪表情包~')
+
+// ---------- 弹窗状态 ----------
+
+const 显示成员弹窗 = ref(false)
+const 成员搜索词 = ref('')
+const 显示申请弹窗 = ref(false)
+const 显示审核弹窗 = ref(false)
+const 显示移出弹窗 = ref(false)
+
+const 编辑弹窗 = reactive({
+	打开: false,
+	字段: '',
+	标题: '修改信息',
+	内容: '',
+	行数: 3,
+})
+
+const 退出弹窗 = reactive({ 打开: false, 动作: 'leave' })
+
+const 轻提示 = reactive({ 显示: false, 文案: '' })
+let 提示计时器: any = null
+
+onUnmounted(() => {
+	if (提示计时器 != null) {
+		clearTimeout(提示计时器)
+		提示计时器 = null
+	}
+})
+
+// ---------- 派生状态 ----------
+
+const 已加群 = computed<boolean>(() => 开发状态.value == 'joined')
+const 审核中 = computed<boolean>(() => 开发状态.value == 'pending')
+const 是群主 = computed<boolean>(() => 当前角色.value == 'owner')
+const 可管理 = computed<boolean>(() => 当前角色.value == 'manager' || 当前角色.value == 'owner')
+const 已归档 = computed<boolean>(() => 群模式.value == 'bounty' && 已加群.value && 群状态.value == 'archived')
+const 可切群状态 = computed<boolean>(() => 群模式.value == 'bounty' && 已加群.value)
+
+const 当前数据 = computed(() => {
+	if (群模式.value == 'bounty') return 群模式数据.bounty
+	return 群模式数据.normal
+})
+
+/** 写入当前群模式的数据对象（普通群聊 / 委托协作各存一份，切换后互不影响） */
+function 取当前可写数据() {
+	if (群模式.value == 'bounty') return 群模式数据.bounty
+	return 群模式数据.normal
+}
+
+// 群头像 2x2 拼图取前 4 位成员
+const 顶部头像组 = computed<群成员[]>(() => 成员列表.value.slice(0, 2))
+const 底部头像组 = computed<群成员[]>(() => 成员列表.value.slice(2, 4))
+
+/** 群成员网格可见成员：普通模式全部展示；委托协作只展示非「普通可展开」的核心成员 */
+const 可见成员列表 = computed<群成员[]>(() => {
+	if (群模式.value == 'normal') return 成员列表.value
+	const 结果: 群成员[] = []
+	for (let i = 0; i < 成员列表.value.length; i++) {
+		const 成员 = 成员列表.value[i]
+		if (!成员.普通可展开) 结果.push(成员)
+	}
+	return 结果
+})
+
+/**
+ * 群成员网格：把成员 + 更多/邀请/移出入口按每行 5 个排成固定行。
+ * 设计稿用 flex-wrap + 20% 宽 + row-gap 14 实现；这里直接分行并用 margin-top 撑行距，
+ * 避免 App 端 gap 不支持和模板索引不可靠的问题，视觉与设计稿完全一致。
+ */
+const 成员网格行 = computed<网格行[]>(() => {
+	const 数据 = 当前数据.value
+	const 普通模式 = 群模式.value == 'normal'
+	const 全部项: 网格项[] = []
+
+	for (let i = 0; i < 可见成员列表.value.length; i++) {
+		const 成员 = 可见成员列表.value[i]
+		let 角标文字 = ''
+		let 角标类 = ''
+		if (成员.角色 == 'owner') {
+			角标文字 = 数据.群主标签
+		} else if (成员.角色 == 'manager' && 群模式.value == 'normal') {
+			角标文字 = '管理员'
+			角标类 = 'ql_jiao_se_guan_li'
+		}
+		全部项.push({
+			键: '成员:' + 成员.id,
+			编号: 成员.id,
+			类型: '成员',
+			昵称: 成员.昵称,
+			头像: 成员.头像,
+			角标文字: 角标文字,
+			角标类: 角标类,
+			名字类: 成员.角色 == 'owner' ? 'ql_zhu_wen' : 'ql_ci_wen',
+			更多数: '',
+		})
+	}
+
+	if (普通模式) {
+		let 剩余数 = 数据.成员数 - 可见成员列表.value.length
+		if (剩余数 < 0) 剩余数 = 0
+		全部项.push({
+			键: '入口:更多', 编号: '', 类型: '更多', 昵称: '', 头像: '',
+			角标文字: '', 角标类: '', 名字类: '', 更多数: '+' + String(剩余数),
+		})
+	}
+
+	if (!已归档.value) {
+		全部项.push({
+			键: '入口:邀请', 编号: '', 类型: '邀请', 昵称: '', 头像: '',
+			角标文字: '', 角标类: '', 名字类: '', 更多数: '',
+		})
+		if (可管理.value) {
+			全部项.push({
+				键: '入口:移出', 编号: '', 类型: '移出', 昵称: '', 头像: '',
+				角标文字: '', 角标类: '', 名字类: '', 更多数: '',
+			})
+		}
+	}
+
+	// 行键带上全部状态与成员数的快照：
+	// H5 端嵌套 v-for（行内再 v-for）在切换群模式/角色时不会刷新单元格内容（角标、增删成员不更新），
+	// 键变化可让整张网格重建，保证任何状态切换后的画面与设计稿一致。
+	const 状态快照 = [群模式.value, 开发状态.value, 当前角色.value, 群状态.value, String(数据.成员数), String(全部项.length)].join('|')
+	const 行表: 网格行[] = []
+	for (let i = 0; i < 全部项.length; i += 5) {
+		const 行项: 网格项[] = []
+		const 结束 = Math.min(i + 5, 全部项.length)
+		for (let j = i; j < 结束; j++) 行项.push(全部项[j])
+		行表.push({ 键: '网格行-' + String(i) + '-' + 状态快照, 首行: i == 0, 列表: 行项 })
+	}
+	return 行表
+})
+
+/** 可移出成员：没有角色标记的普通成员，最多展示前 4 位 */
+const 可移出成员 = computed<群成员[]>(() => {
+	const 结果: 群成员[] = []
+	for (let i = 0; i < 成员列表.value.length; i++) {
+		const 成员 = 成员列表.value[i]
+		if (成员.角色 == '') {
+			结果.push(成员)
+			if (结果.length >= 4) break
+		}
+	}
+	return 结果
+})
+
+const 可移出行 = computed<成员行[]>(() => {
+	const 结果: 成员行[] = []
+	for (let i = 0; i < 可移出成员.value.length; i++) {
+		结果.push({ 成员: 可移出成员.value[i], 有分隔: i > 0 })
+	}
+	return 结果
+})
+
+/** 全部群成员弹窗筛选：无关键词展示前 6 位，有关键词按显示名（昵称/群名片）模糊匹配 */
+const 筛选成员 = computed<群成员[]>(() => {
+	const 关键词 = 成员搜索词.value.trim().toLowerCase()
+	if (关键词 == '') return 成员列表.value.slice(0, 6)
+	const 结果: 群成员[] = []
+	for (let i = 0; i < 成员列表.value.length; i++) {
+		const 成员 = 成员列表.value[i]
+		if (成员.显示名.toLowerCase().includes(关键词)) 结果.push(成员)
+	}
+	return 结果
+})
+
+const 成员筛选行 = computed<成员行[]>(() => {
+	const 结果: 成员行[] = []
+	for (let i = 0; i < 筛选成员.value.length; i++) {
+		结果.push({ 成员: 筛选成员.value[i], 有分隔: i > 0 })
+	}
+	return 结果
+})
+
+const 申请行列表 = computed<申请行[]>(() => {
+	const 结果: 申请行[] = []
+	for (let i = 0; i < 申请列表.value.length; i++) {
+		结果.push({ 申请: 申请列表.value[i], 有分隔: i > 0 })
+	}
+	return 结果
+})
+
+const 成员弹窗底部文案 = computed<string>(() => {
+	const 数量 = 当前数据.value.成员数
+	if (群模式.value == 'normal') return '共 ' + String(数量) + ' 位成员，支持输入昵称快速定位'
+	return '共 ' + String(数量) + ' 位协作群成员'
+})
+
+const 编辑框高度 = computed<string>(() => {
+	// 设计稿 textarea rows：每行 24px + 上下内边距 24px + 上下边框 2px
+	return String(编辑弹窗.行数 * 24 + 26) + 'px'
+})
+
+/** 退出确认弹窗文案：按委托协作 / 解散 / 群主 / 普通成员四种情况实时计算 */
+const 退出弹窗文案 = computed<退出弹窗文案>(() => {
+	if (群模式.value == 'bounty') {
+		return {
+			标题: 退出弹窗.动作 == 'dissolve' ? '无法直接解散协作群' : '无法直接退出协作群',
+			描述: '当前关联委托 #QK-8821 处于托管验收阶段，请先在委托详情中完成验收结算或移交主创权限后再操作。',
+			确认文案: '知道了',
+		}
+	}
+	if (退出弹窗.动作 == 'dissolve') {
+		return {
+			标题: '确认解散该群聊？',
+			描述: '解散后所有群成员将被移出，群聊记录与群文件将不可恢复。',
+			确认文案: '确认解散',
+		}
+	}
+	if (是群主.value) {
+		return {
+			标题: '群主退出前需先转让群主',
+			描述: '您当前是该群群主，退出群聊前请先在「群管理与权限」中转让群主，或直接选择「解散该群聊」。',
+			确认文案: '知道了',
+		}
+	}
+	return {
+		标题: '确认退出群聊？',
+		描述: '退出后将不再接收该群聊消息，并清空本地聊天记录。',
+		确认文案: '确认退出',
+	}
+})
+
+// ---------- 轻提示 ----------
+
+function 显示提示(文案: string) {
+	轻提示.文案 = 文案
+	轻提示.显示 = true
+	if (提示计时器 != null) clearTimeout(提示计时器)
+	提示计时器 = setTimeout(() => {
+		轻提示.显示 = false
+		提示计时器 = null
+	}, 2200)
+}
+
+// ---------- 顶栏与调试条交互 ----------
+
+function 返回上一页() {
+	显示提示('返回群聊消息页')
+	// 从通讯录进入时能正常返回上一页；直接打开（无页面栈）只提示，与设计稿一致
+	if (getCurrentPages().length > 1) uni.navigateBack()
+}
+
+function 打开二维码() {
+	显示提示('打开群二维码名片')
+}
+
+function 点加群状态(事件: any) {
+	const 值 = 事件.currentTarget.dataset['zhi']
+	if (typeof 值 == 'string') 开发状态.value = 值
+}
+
+function 点群模式(事件: any) {
+	const 值 = 事件.currentTarget.dataset['zhi']
+	if (typeof 值 == 'string') 群模式.value = 值
+}
+
+function 点角色(事件: any) {
+	if (!已加群.value) return
+	const 值 = 事件.currentTarget.dataset['zhi']
+	if (typeof 值 == 'string') 当前角色.value = 值
+}
+
+function 点群状态(事件: any) {
+	if (!可切群状态.value) return
+	const 值 = 事件.currentTarget.dataset['zhi']
+	if (typeof 值 == 'string') 群状态.value = 值
+}
+
+// v-for 里的点击统一用 :data-* + dataset 回查，避免 App 端循环变量处理器失效
+
+// ---------- 开关 ----------
+
+function 切换开关(键: string, 标签: string) {
+	if (键 == 'quan_yuan_jin_yan') {
+		全员禁言.value = !全员禁言.value
+		显示提示((全员禁言.value ? '已开启' : '已关闭') + 标签)
+		return
+	}
+	if (键 == 'xiao_xi_mian_da_rao') {
+		消息免打扰.value = !消息免打扰.value
+		显示提示((消息免打扰.value ? '已开启' : '已关闭') + 标签)
+		return
+	}
+	if (键 == 'zhi_ding_liao_tian') {
+		置顶聊天.value = !置顶聊天.value
+		显示提示((置顶聊天.value ? '已开启' : '已关闭') + 标签)
+	}
+}
+
+// ---------- 编辑弹窗（群聊名称 / 群公告 / 我的群昵称） ----------
+
+function 打开编辑弹窗(字段: string) {
+	if (!已加群.value) {
+		显示提示('加入群聊后可查看完整群公告')
+		return
+	}
+	if (已归档.value) {
+		显示提示('群聊已归档，仅支持查阅历史记录')
+		return
+	}
+	if ((字段 == 'qun_ming_cheng' || 字段 == 'qun_gong_gao') && !可管理.value) {
+		const 名称 = 字段 == 'qun_ming_cheng' ? '群聊名称' : '群公告'
+		显示提示('仅群主或管理员可修改' + 名称)
+		return
+	}
+	编辑弹窗.字段 = 字段
+	if (字段 == 'qun_ming_cheng') {
+		编辑弹窗.标题 = '修改群聊名称'
+		编辑弹窗.行数 = 2
+		编辑弹窗.内容 = 当前数据.value.群名称
+	} else if (字段 == 'qun_gong_gao') {
+		编辑弹窗.标题 = '编辑群公告'
+		编辑弹窗.行数 = 4
+		编辑弹窗.内容 = 当前数据.value.群公告
+	} else if (字段 == 'wo_de_ni_cheng') {
+		编辑弹窗.标题 = '我在本群的昵称'
+		编辑弹窗.行数 = 2
+		编辑弹窗.内容 = 我的群昵称.value
+	}
+	编辑弹窗.打开 = true
+}
+
+function 关闭编辑弹窗() {
+	编辑弹窗.打开 = false
+}
+
+function 保存编辑() {
+	const 文本 = 编辑弹窗.内容.trim()
+	if (文本.length == 0) return
+	const 数据 = 取当前可写数据()
+	if (编辑弹窗.字段 == 'qun_ming_cheng') {
+		数据.群名称 = 文本
+	} else if (编辑弹窗.字段 == 'qun_gong_gao') {
+		数据.群公告 = 文本
+	} else if (编辑弹窗.字段 == 'wo_de_ni_cheng') {
+		我的群昵称.value = 文本
+	}
+	编辑弹窗.打开 = false
+	显示提示('已保存修改')
+}
+
+// ---------- 退出确认弹窗 ----------
+
+function 打开退出弹窗(动作: string) {
+	退出弹窗.动作 = 动作
+	退出弹窗.打开 = true
+}
+
+function 关闭退出弹窗() {
+	退出弹窗.打开 = false
+}
+
+function 确认退出群聊() {
+	退出弹窗.打开 = false
+	if (群模式.value == 'bounty') {
+		显示提示('请先处理进行中的托管委托 #QK-8821')
+		return
+	}
+	if (退出弹窗.动作 == 'dissolve') {
+		显示提示('已解散该群聊')
+		return
+	}
+	if (是群主.value) {
+		显示提示('请先转让群主或选择解散群聊')
+		return
+	}
+	显示提示('已退出群聊')
+}
+
+// ---------- 群成员网格点击 ----------
+
+function 点击网格项(事件: any) {
+	const 类型 = 事件.currentTarget.dataset['lei']
+	if (类型 == '更多') {
+		打开成员弹窗()
+		return
+	}
+	if (类型 == '邀请') {
+		显示提示('选择联系人邀请加入群聊')
+		return
+	}
+	if (类型 == '移出') {
+		显示移出弹窗.value = true
+		return
+	}
+	if (类型 != '成员') return
+	const 编号 = 事件.currentTarget.dataset['id']
+	if (typeof 编号 != 'string') return
+	for (let i = 0; i < 成员列表.value.length; i++) {
+		const 成员 = 成员列表.value[i]
+		if (成员.id == 编号) {
+			显示提示('查看 ' + 成员.显示名 + ' 主页')
+			return
+		}
+	}
+}
+
+// ---------- 全部群成员弹窗 ----------
+
+function 打开成员弹窗() {
+	if (!已加群.value) {
+		显示提示('加入群聊后可查看全部群成员')
+		return
+	}
+	成员搜索词.value = ''
+	显示成员弹窗.value = true
+}
+
+function 关闭成员弹窗() {
+	显示成员弹窗.value = false
+}
+
+function 点击成员弹窗行(事件: any) {
+	const 编号 = 事件.currentTarget.dataset['id']
+	if (typeof 编号 != 'string') return
+	for (let i = 0; i < 成员列表.value.length; i++) {
+		const 成员 = 成员列表.value[i]
+		if (成员.id == 编号) {
+			显示提示('查看 ' + 成员.显示名 + ' 主页')
+			return
+		}
+	}
+}
+
+// ---------- 申请加群 / 撤回申请 ----------
+
+function 处理入群操作() {
+	if (审核中.value) {
+		开发状态.value = 'unjoined'
+		显示提示('已撤回入群申请')
+		return
+	}
+	显示申请弹窗.value = true
+}
+
+function 关闭申请弹窗() {
+	显示申请弹窗.value = false
+}
+
+function 提交加群申请() {
+	const 文本 = 加群理由草稿.value.trim()
+	待审核说明.value = 文本.length > 0 ? 文本 : '未填写验证说明'
+	显示申请弹窗.value = false
+	开发状态.value = 'pending'
+	显示提示('已提交入群申请，等待管理员审核')
+}
+
+// ---------- 入群申请审核弹窗 ----------
+
+function 打开审核弹窗() {
+	显示审核弹窗.value = true
+}
+
+function 关闭审核弹窗() {
+	显示审核弹窗.value = false
+}
+
+function 处理入群审核(事件: any) {
+	const 编号 = 事件.currentTarget.dataset['id']
+	const 动作 = 事件.currentTarget.dataset['zuo']
+	if (typeof 编号 != 'string' || typeof 动作 != 'string') return
+
+	let 姓名 = ''
+	const 剩余: 入群申请[] = []
+	for (let i = 0; i < 申请列表.value.length; i++) {
+		const 申请 = 申请列表.value[i]
+		if (申请.id == 编号) {
+			姓名 = 申请.昵称
+			continue
+		}
+		剩余.push(申请)
+	}
+	申请列表.value = 剩余
+	if (动作 == 'approve') {
+		显示提示('已同意 ' + 姓名 + ' 加入群聊')
+	} else {
+		显示提示('已拒绝 ' + 姓名 + ' 的入群申请')
+	}
+}
+
+// ---------- 移出群成员弹窗 ----------
+
+function 关闭移出弹窗() {
+	显示移出弹窗.value = false
+}
+
+function 移出群成员(事件: any) {
+	const 编号 = 事件.currentTarget.dataset['id']
+	if (typeof 编号 != 'string') return
+
+	let 姓名 = ''
+	const 剩余: 群成员[] = []
+	for (let i = 0; i < 成员列表.value.length; i++) {
+		const 成员 = 成员列表.value[i]
+		if (成员.id == 编号) {
+			姓名 = 成员.昵称
+			continue
+		}
+		剩余.push(成员)
+	}
+	成员列表.value = 剩余
+
+	// 成员总数只在当前模式下减一（与设计稿 qun_mo_shi_shu_ju[当前模式] 一致）
+	const 数据 = 取当前可写数据()
+	if (数据.成员数 > 1) 数据.成员数 = 数据.成员数 - 1
+	显示提示('已将 ' + 姓名 + ' 移出群聊')
+}
+
+function 查看委托详情() {
+	显示提示('正在跳转查看委托 #QK-8821 详情')
+}
+</script>
+
+<template>
+	<view class="ql_ye" :style="{ minHeight: 页面最小高 + 'px' }">
+		<!-- 固定顶栏：返回 + 标题 + 群二维码 + 开发态全量状态调试条 -->
+		<view class="ql_ding" :style="{ paddingTop: 状态栏高 + 'px' }">
+			<view class="ql_dao_hang">
+				<view class="ql_dao_zuo">
+					<view class="ql_tu_an" @click="返回上一页">
+						<image class="ql_tu_22" :src="图标返回" mode="aspectFit"></image>
+					</view>
+					<text class="ql_da_biao_ti ql_zhu_wen ql_dan_hang ql_ml12">群聊信息</text>
+				</view>
+				<view class="ql_dao_you">
+					<view v-if="已加群 && !已归档" class="ql_tu_an" @click="打开二维码">
+						<image class="ql_tu_22" :src="图标二维码" mode="aspectFit"></image>
+					</view>
+				</view>
+			</view>
+
+			<view class="ql_tiao_shi">
+				<view class="ql_tiao_hang">
+					<text class="ql_biao_qian_zhong ql_ci_wen ql_tiao_biao">页面状态</text>
+					<view class="ql_fen_duan_kuang">
+						<view
+							v-for="项 in 加群状态选项"
+							:key="项.值"
+							class="ql_fen_duan_xiang"
+							:class="[开发状态 == 项.值 ? 'ql_fen_duan_huo' : '', 项.序 > 0 ? 'ql_fen_duan_xiang_hou' : '']"
+							:data-zhi="项.值"
+							@click="点加群状态"
+						>
+							<text class="ql_biao_qian_xiao" :class="开发状态 == 项.值 ? 'ql_zhu_wen' : 'ql_ci_wen'">{{ 项.名称 }}</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="ql_tiao_hang ql_tiao_hang_hou">
+					<text class="ql_biao_qian_zhong ql_ci_wen ql_tiao_biao">群聊类型</text>
+					<view class="ql_fen_duan_kuang">
+						<view
+							v-for="项 in 群模式选项"
+							:key="项.值"
+							class="ql_fen_duan_xiang"
+							:class="[群模式 == 项.值 ? 'ql_fen_duan_huo' : '', 项.序 > 0 ? 'ql_fen_duan_xiang_hou' : '']"
+							:data-zhi="项.值"
+							@click="点群模式"
+						>
+							<text class="ql_biao_qian_xiao" :class="群模式 == 项.值 ? 'ql_zhu_wen' : 'ql_ci_wen'">{{ 项.名称 }}</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="ql_tiao_hang ql_tiao_hang_hou">
+					<text class="ql_biao_qian_zhong ql_tiao_biao" :class="已加群 ? 'ql_ci_wen' : 'ql_jin_yong'">用户类型</text>
+					<view class="ql_fen_duan_kuang">
+						<view
+							v-for="项 in 角色选项"
+							:key="项.值"
+							class="ql_fen_duan_xiang"
+							:class="[!已加群 ? 'ql_fen_duan_jin' : (当前角色 == 项.值 ? 'ql_fen_duan_huo' : ''), 项.序 > 0 ? 'ql_fen_duan_xiang_hou' : '']"
+							:data-zhi="项.值"
+							@click="点角色"
+						>
+							<text class="ql_biao_qian_xiao" :class="!已加群 ? 'ql_jin_yong' : (当前角色 == 项.值 ? 'ql_zhu_wen' : 'ql_ci_wen')">{{ 项.名称 }}</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="ql_tiao_hang ql_tiao_hang_hou">
+					<text class="ql_biao_qian_zhong ql_tiao_biao" :class="可切群状态 ? 'ql_ci_wen' : 'ql_jin_yong'">群聊状态</text>
+					<view class="ql_fen_duan_kuang">
+						<view
+							v-for="项 in 群状态选项"
+							:key="项.值"
+							class="ql_fen_duan_xiang"
+							:class="[!可切群状态 ? 'ql_fen_duan_jin' : (群状态 == 项.值 ? 'ql_fen_duan_huo' : ''), 项.序 > 0 ? 'ql_fen_duan_xiang_hou' : '']"
+							:data-zhi="项.值"
+							@click="点群状态"
+						>
+							<text class="ql_biao_qian_xiao" :class="!可切群状态 ? 'ql_jin_yong' : (群状态 == 项.值 ? 'ql_zhu_wen' : 'ql_ci_wen')">{{ 项.名称 }}</text>
+						</view>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 固定顶栏占位：状态栏 + 导航行 60 + 调试条 195 -->
+		<view :style="{ height: (状态栏高 + 顶栏高) + 'px' }"></view>
+
+		<view class="ql_zhu_ti" :style="{ paddingBottom: (96 + 窗口底高) + 'px' }">
+			<!-- 1. 群聊信息与群公告卡片 -->
+			<view class="ql_kuai_ka">
+				<view class="ql_heng ql_cha_zhong">
+					<!-- 2x2 群头像拼图 -->
+					<view class="ql_qun_tou_kuang">
+						<view class="ql_qun_tou_hang">
+							<view v-for="成员 in 顶部头像组" :key="成员.id" class="ql_qun_tou_ge">
+								<image class="ql_qun_tou_tu" :src="成员.头像" mode="aspectFill"></image>
+							</view>
+						</view>
+						<view class="ql_qun_tou_hang ql_qun_tou_hang_hou">
+							<view v-for="成员 in 底部头像组" :key="成员.id" class="ql_qun_tou_ge">
+								<image class="ql_qun_tou_tu" :src="成员.头像" mode="aspectFill"></image>
+							</view>
+						</view>
+					</view>
+
+					<view class="ql_qun_xin_xi">
+						<view class="ql_qun_ming_hang">
+							<text class="ql_zhong_biao_ti ql_zhu_wen ql_dan_hang">{{ 当前数据.群名称 }}</text>
+							<view v-if="已加群 && 可管理 && !已归档" class="ql_bian_ji_an" @click="打开编辑弹窗('qun_ming_cheng')">
+								<image class="ql_tu_18" :src="图标编辑" mode="aspectFit"></image>
+							</view>
+							<view class="ql_jiao_nang ql_jiao_nang_ml8">
+								<text class="ql_biao_qian_xiao ql_zhu_se ql_deng_kuan">{{ 当前数据.成员数 }} 人</text>
+							</view>
+						</view>
+						<text class="ql_fu_zhu ql_ci_wen ql_qun_jian_jie">{{ 当前数据.群简介 }}</text>
+					</view>
+				</view>
+
+				<!-- 委托群聊已归档只读横幅 -->
+				<view v-if="已归档" class="ql_gui_dang_tiao ql_xiang_hou">
+					<image class="ql_tu_18" :src="图标归档" mode="aspectFit"></image>
+					<text class="ql_biao_qian_zhong ql_zhu_se ql_tan1 ql_gui_dang_zi">委托已完成 · 群聊已归档（只读记录）</text>
+				</view>
+
+				<!-- 群公告（仅已加群可见；非管理员点击由逻辑给出提示） -->
+				<view v-if="已加群" class="ql_hui_ka ql_xiang_hou">
+					<view class="ql_lie_hang ql_lie_hang_ding" @click="打开编辑弹窗('qun_gong_gao')">
+						<text class="ql_biao_qian_da ql_ci_wen ql_bu_suo">群公告</text>
+						<view class="ql_gonggao_you">
+							<view class="ql_gonggao_wen">
+								<text class="ql_fu_zhu ql_zhu_wen ql_kao_you">{{ 当前数据.群公告 }}</text>
+							</view>
+							<image v-if="!已归档 && 可管理" class="ql_tu_18 ql_ml4" :src="图标右箭头" mode="aspectFit"></image>
+						</view>
+					</view>
+				</view>
+			</view>
+
+			<!-- 2. 关联委托协作（仅委托协作模式可见） -->
+			<view v-if="群模式 == 'bounty'" class="ql_kuai_ka ql_section_hou">
+				<view class="ql_heng ql_cha_zhong ql_lie_liangduan">
+					<view class="ql_heng ql_cha_zhong">
+						<view class="ql_yuan_dian" :class="已归档 ? 'ql_yuan_lv' : 'ql_yuan_hu_po'"></view>
+						<text class="ql_xiao_biao_ti ql_zhu_wen ql_ml8">关联委托协作</text>
+					</view>
+					<view class="ql_jiao_nang" :class="已归档 ? '' : 'ql_jiao_nang_hu_po'">
+						<text class="ql_biao_qian_xiao ql_deng_kuan" :class="已归档 ? 'ql_zhu_se' : 'ql_hu_po'">{{ 已归档 ? '已归档 · 500 PTS 已结算' : '500 PTS 托管中' }}</text>
+					</view>
+				</view>
+
+				<view class="ql_hui_ka ql_wei_tuo_ka ql_xiang_hou">
+					<view class="ql_zong">
+						<text class="ql_xiao_biao_ti ql_zhu_wen ql_dan_hang">【群聊委托】赛博像素猫咪表情包</text>
+						<text class="ql_fu_zhu ql_ci_wen ql_deng_kuan ql_wei_tuo_hao">编号 #QK-8821 · 截止 05月28日</text>
+					</view>
+					<view v-if="已归档" class="ql_xiao_an ql_bg_zhu_se ql_wei_tuo_an" @click="查看委托详情">
+						<text class="ql_biao_qian_xiao ql_bai_se">查看委托详情</text>
+						<image class="ql_tu_16 ql_ml4" :src="图标前进白" mode="aspectFit"></image>
+					</view>
+				</view>
+			</view>
+
+			<!-- 3. 群成员网格（仅已加群可见） -->
+			<view v-if="已加群" class="ql_kuai_ka ql_section_hou">
+				<view class="ql_heng ql_cha_zhong ql_lie_liangduan">
+					<view class="ql_heng ql_cha_zhong">
+						<text class="ql_xiao_biao_ti ql_zhu_wen">群成员</text>
+						<text class="ql_zheng_wen ql_ci_wen ql_deng_kuan ql_ml4">({{ 当前数据.成员数 }})</text>
+					</view>
+					<view class="ql_heng ql_cha_zhong ql_kan_quan" @click="打开成员弹窗">
+						<text class="ql_biao_qian_zhong ql_zhu_se">查看全部 {{ 当前数据.成员数 }} 人</text>
+						<image class="ql_tu_18 ql_ml4" :src="图标右箭头绿" mode="aspectFit"></image>
+					</view>
+				</view>
+
+				<view class="ql_cheng_yuan_wang ql_xiang_hou">
+					<view
+						v-for="行 in 成员网格行"
+						:key="行.键"
+						class="ql_cheng_yuan_hang"
+						:class="行.首行 ? '' : 'ql_xiang_hou'"
+					>
+						<view
+							v-for="项 in 行.列表"
+							:key="项.键"
+							class="ql_cheng_yuan_ge_zi"
+							:data-lei="项.类型"
+							:data-id="项.编号"
+							@click="点击网格项"
+						>
+							<!-- 成员头像 + 角色角标 -->
+							<template v-if="项.类型 == '成员'">
+								<view class="ql_tou_xiang_wai">
+									<image class="ql_tou_xiang_48" :src="项.头像" mode="aspectFill"></image>
+									<view v-if="项.角标文字 != ''" class="ql_jiao_biao_ceng">
+										<view class="ql_jiao_se_jiao_biao" :class="项.角标类">
+											<text class="ql_jiao_biao ql_bai_se">{{ 项.角标文字 }}</text>
+										</view>
+									</view>
+								</view>
+								<text class="ql_cheng_yuan ql_dan_hang ql_ming_hou" :class="项.名字类">{{ 项.昵称 }}</text>
+							</template>
+
+							<!-- 更多成员（仅普通群聊） -->
+							<template v-else-if="项.类型 == '更多'">
+								<view class="ql_ge_zi_geng_duo">
+									<text class="ql_biao_qian_zhong ql_zhu_se ql_deng_kuan">{{ 项.更多数 }}</text>
+								</view>
+								<text class="ql_cheng_yuan ql_zhu_se ql_dan_hang ql_ming_hou">更多成员</text>
+							</template>
+
+							<!-- 邀请入口（归档后隐藏） -->
+							<template v-else-if="项.类型 == '邀请'">
+								<view class="ql_ge_zi_yao_qing">
+									<image class="ql_tu_22" :src="图标添加" mode="aspectFit"></image>
+								</view>
+								<text class="ql_cheng_yuan ql_ci_wen ql_dan_hang ql_ming_hou">邀请</text>
+							</template>
+
+							<!-- 移出入口（仅管理员/群主且未归档） -->
+							<template v-else>
+								<view class="ql_ge_zi_yi_chu">
+									<image class="ql_tu_22" :src="图标移除" mode="aspectFit"></image>
+								</view>
+								<text class="ql_cheng_yuan ql_wei_xian ql_dan_hang ql_ming_hou">移出</text>
+							</template>
+						</view>
+					</view>
+				</view>
+			</view>
+
+			<!-- 3.5 群管理与权限（仅管理员/群主、已加群且未归档） -->
+			<view v-if="已加群 && 可管理 && !已归档" class="ql_kuai_ka ql_section_hou">
+				<view class="ql_heng ql_cha_zhong ql_lie_liangduan">
+					<view class="ql_heng ql_cha_zhong">
+						<image class="ql_tu_20" :src="图标管理" mode="aspectFit"></image>
+						<text class="ql_xiao_biao_ti ql_zhu_wen ql_ml8">群管理与权限</text>
+					</view>
+					<view class="ql_jiao_nang" :class="是群主 ? 'ql_jiao_nang_zhu_se' : ''">
+						<text class="ql_biao_qian_xiao" :class="是群主 ? 'ql_bai_se' : 'ql_zhu_se'">{{ 是群主 ? '群主' : '管理员' }}</text>
+					</view>
+				</view>
+
+				<view class="ql_hui_ka ql_xiang_hou">
+					<view class="ql_lie_hang" @click="打开审核弹窗">
+						<text class="ql_zheng_wen ql_zhu_wen">入群申请审核</text>
+						<view class="ql_heng ql_cha_zhong">
+							<view class="ql_jiao_nang" :class="申请列表.length > 0 ? 'ql_jiao_nang_hu_po' : 'ql_jiao_nang_zhong_xing'">
+								<text class="ql_biao_qian_xiao ql_deng_kuan" :class="申请列表.length > 0 ? 'ql_hu_po' : 'ql_ci_wen'">{{ 申请列表.length > 0 ? 申请列表.length + ' 条待处理' : '已全部处理' }}</text>
+							</view>
+							<image class="ql_tu_20 ql_ml8" :src="图标右箭头" mode="aspectFit"></image>
+						</view>
+					</view>
+
+					<view v-if="是群主" class="ql_fen_ge_xian"></view>
+					<view v-if="是群主" class="ql_lie_hang" @click="显示提示('设置群管理员 (当前 1 位)')">
+						<text class="ql_zheng_wen ql_zhu_wen">设置群管理员</text>
+						<view class="ql_heng ql_cha_zhong">
+							<text class="ql_fu_zhu ql_ci_wen ql_deng_kuan">1 位管理员</text>
+							<image class="ql_tu_20 ql_ml8" :src="图标右箭头" mode="aspectFit"></image>
+						</view>
+					</view>
+
+					<view class="ql_fen_ge_xian"></view>
+					<view class="ql_lie_hang" @click="显示提示('已切换入群验证方式')">
+						<text class="ql_zheng_wen ql_zhu_wen">加群方式与验证</text>
+						<view class="ql_heng ql_cha_zhong">
+							<text class="ql_fu_zhu ql_zhu_se">需管理员审核</text>
+							<image class="ql_tu_20 ql_ml8" :src="图标右箭头" mode="aspectFit"></image>
+						</view>
+					</view>
+
+					<view class="ql_fen_ge_xian"></view>
+					<view class="ql_lie_hang">
+						<view class="ql_zong ql_tan1">
+							<text class="ql_zheng_wen ql_zhu_wen">全员禁言</text>
+							<text class="ql_fu_zhu ql_ci_wen">开启后仅群主和管理员可发言</text>
+						</view>
+						<view
+							class="ql_kai_guan ql_lie_you"
+							:class="全员禁言 ? 'ql_kai_guan_kai' : ''"
+							@click="切换开关('quan_yuan_jin_yan', '全员禁言')"
+						>
+							<view class="ql_kai_qiu" :class="全员禁言 ? 'ql_kai_qiu_kai' : ''"></view>
+						</view>
+					</view>
+
+					<view v-if="是群主" class="ql_fen_ge_xian"></view>
+					<view v-if="是群主" class="ql_lie_hang" @click="显示提示('选择新群主进行群主转让')">
+						<text class="ql_zheng_wen ql_zhu_wen">{{ 当前数据.转让文案 }}</text>
+						<image class="ql_tu_20" :src="图标右箭头" mode="aspectFit"></image>
+					</view>
+				</view>
+			</view>
+
+			<!-- 3.8 加群信息（未加群 / 验证中可见） -->
+			<view v-if="!已加群" class="ql_kuai_ka ql_section_hou">
+				<text class="ql_xiao_biao_ti ql_zhu_wen">加群信息</text>
+				<view class="ql_hui_ka ql_xiang_hou">
+					<view v-if="审核中" class="ql_lie_hang">
+						<text class="ql_zheng_wen ql_ci_wen">申请状态</text>
+						<view class="ql_jiao_nang ql_jiao_nang_hu_po">
+							<text class="ql_biao_qian_xiao ql_hu_po">等待管理员审核中</text>
+						</view>
+					</view>
+					<view v-if="审核中" class="ql_fen_ge_xian"></view>
+					<view v-if="审核中" class="ql_lie_hang ql_lie_hang_ding">
+						<text class="ql_zheng_wen ql_ci_wen ql_bu_suo">验证信息</text>
+						<text class="ql_fu_zhu ql_zhu_wen ql_kao_you ql_tan1 ql_lie_you">{{ 待审核说明 }}</text>
+					</view>
+					<view v-if="审核中" class="ql_fen_ge_xian"></view>
+
+					<view class="ql_lie_hang">
+						<text class="ql_zheng_wen ql_ci_wen">入群方式</text>
+						<text class="ql_biao_qian_da ql_zhu_wen">{{ 当前数据.加群方式 }}</text>
+					</view>
+					<view class="ql_fen_ge_xian"></view>
+					<view class="ql_lie_hang">
+						<text class="ql_zheng_wen ql_ci_wen">群主</text>
+						<text class="ql_zheng_wen ql_zhu_wen">林栖 · Maya</text>
+					</view>
+					<view class="ql_fen_ge_xian"></view>
+					<view class="ql_lie_hang">
+						<text class="ql_zheng_wen ql_ci_wen">创建时间</text>
+						<text class="ql_zheng_wen ql_zhu_wen ql_deng_kuan">2024年08月 · 近期活跃</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 4. 群聊设置与工具（仅已加群可见；归档后仅保留历史记录与文件查阅） -->
+			<view v-if="已加群" class="ql_kuai_ka ql_section_hou">
+				<text class="ql_xiao_biao_ti ql_zhu_wen">{{ 已归档 ? '历史记录与文件' : '群聊设置与工具' }}</text>
+				<view class="ql_hui_ka ql_xiang_hou">
+					<view class="ql_lie_hang" @click="显示提示('打开聊天记录搜索')">
+						<text class="ql_zheng_wen ql_zhu_wen">查找聊天记录</text>
+						<image class="ql_tu_20" :src="图标搜索" mode="aspectFit"></image>
+					</view>
+
+					<view class="ql_fen_ge_xian"></view>
+					<view class="ql_lie_hang" @click="显示提示('打开群文件与图片库')">
+						<text class="ql_zheng_wen ql_zhu_wen">群文件与图片</text>
+						<view class="ql_heng ql_cha_zhong">
+							<text class="ql_fu_zhu ql_ci_wen ql_deng_kuan">{{ 当前数据.文件数量 }}</text>
+							<image class="ql_tu_20 ql_ml8" :src="图标右箭头" mode="aspectFit"></image>
+						</view>
+					</view>
+
+					<template v-if="!已归档">
+						<view class="ql_fen_ge_xian"></view>
+						<view class="ql_lie_hang" @click="打开编辑弹窗('wo_de_ni_cheng')">
+							<text class="ql_zheng_wen ql_zhu_wen">我在本群的昵称</text>
+							<view class="ql_heng ql_cha_zhong">
+								<text class="ql_fu_zhu ql_ci_wen">{{ 我的群昵称 }}</text>
+								<image class="ql_tu_20 ql_ml8" :src="图标右箭头" mode="aspectFit"></image>
+							</view>
+						</view>
+
+						<view class="ql_fen_ge_xian"></view>
+						<view class="ql_lie_hang">
+							<text class="ql_zheng_wen ql_zhu_wen">消息免打扰</text>
+							<view
+								class="ql_kai_guan"
+								:class="消息免打扰 ? 'ql_kai_guan_kai' : ''"
+								@click="切换开关('xiao_xi_mian_da_rao', '消息免打扰')"
+							>
+								<view class="ql_kai_qiu" :class="消息免打扰 ? 'ql_kai_qiu_kai' : ''"></view>
+							</view>
+						</view>
+
+						<view class="ql_fen_ge_xian"></view>
+						<view class="ql_lie_hang">
+							<text class="ql_zheng_wen ql_zhu_wen">置顶聊天</text>
+							<view
+								class="ql_kai_guan"
+								:class="置顶聊天 ? 'ql_kai_guan_kai' : ''"
+								@click="切换开关('zhi_ding_liao_tian', '置顶聊天')"
+							>
+								<view class="ql_kai_qiu" :class="置顶聊天 ? 'ql_kai_qiu_kai' : ''"></view>
+							</view>
+						</view>
+					</template>
+				</view>
+			</view>
+
+			<!-- 5. 退出与危险操作（仅已加群可见；归档后展示只读说明） -->
+			<view v-if="已加群" class="ql_kuai_ka ql_section_hou">
+				<view v-if="已归档" class="ql_zhi_du_ka">
+					<image class="ql_tu_18" :src="图标锁定" mode="aspectFit"></image>
+					<text class="ql_fu_zhu ql_ci_wen ql_tan1 ql_zhi_du_zi">该委托群聊已归档，仅支持查阅群成员与历史文件记录</text>
+				</view>
+				<template v-else>
+					<view class="ql_quan_an ql_bg_zhong_xing" @click="显示提示('已清空本地群聊记录')">
+						<text class="ql_biao_qian_da ql_zhu_wen">清空聊天记录</text>
+					</view>
+					<view class="ql_quan_an ql_bg_wei_xian_qian ql_xiang_hou" @click="打开退出弹窗('leave')">
+						<text class="ql_biao_qian_da ql_wei_xian">退出群聊</text>
+					</view>
+					<view v-if="是群主" class="ql_quan_an ql_bg_wei_xian ql_xiang_hou" @click="打开退出弹窗('dissolve')">
+						<text class="ql_biao_qian_da ql_bai_se">解散该群聊</text>
+					</view>
+					<text v-if="群模式 == 'bounty'" class="ql_fu_zhu ql_hu_po ql_ju_zhong ql_xiang_hou">当前群聊存在进行中的托管委托 #QK-8821，退出或解散前需先完成验收结算</text>
+				</template>
+			</view>
+
+			<!-- 5.5 未加群 / 验证中 底部操作 -->
+			<view v-if="!已加群" class="ql_kuai_ka ql_section_hou">
+				<view class="ql_quan_an" :class="审核中 ? 'ql_bg_hu_po' : 'ql_bg_zhu_se'" @click="处理入群操作">
+					<text class="ql_biao_qian_da" :class="审核中 ? 'ql_hu_po' : 'ql_bai_se'">{{ 审核中 ? '验证中 · 撤回入群申请' : '申请加入群聊' }}</text>
+				</view>
+				<text class="ql_fu_zhu ql_ci_wen ql_ju_zhong ql_xiang_hou">{{ 审核中 ? '已提交入群验证，管理员审核通过后将自动加入群聊' : 当前数据.加群提示 }}</text>
+			</view>
+		</view>
+
+		<!-- 右手单手触达悬浮返回胶囊 -->
+		<view class="ql_xuan_fu" :style="{ bottom: (22 + 窗口底高) + 'px' }">
+			<view class="ql_xuan_fu_an" @click="返回上一页">
+				<image class="ql_tu_20" :src="图标返回深" mode="aspectFit"></image>
+				<text class="ql_biao_qian_da ql_zhu_wen ql_ml6">返回</text>
+			</view>
+		</view>
+
+		<!-- 弹窗：编辑信息（群聊名称 / 群公告 / 我在本群的昵称） -->
+		<view v-if="编辑弹窗.打开" class="ql_zhe_zhao" @click="关闭编辑弹窗">
+			<view class="ql_mian_ban" @click.stop :style="{ paddingBottom: (20 + 窗口底高) + 'px' }">
+				<view class="ql_tan_tou">
+					<text class="ql_zhong_biao_ti ql_zhu_wen">{{ 编辑弹窗.标题 }}</text>
+					<view class="ql_guan_bi" @click="关闭编辑弹窗">
+						<image class="ql_tu_20" :src="图标关闭" mode="aspectFit"></image>
+					</view>
+				</view>
+				<textarea
+					class="ql_shu_ru_kuang ql_tan_hou"
+					v-model="编辑弹窗.内容"
+					:style="{ height: 编辑框高度 }"
+				></textarea>
+				<view class="ql_quan_an ql_bg_zhu_se ql_tan_hou" @click="保存编辑">
+					<text class="ql_biao_qian_da ql_bai_se">保存修改</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- 弹窗：退出确认 -->
+		<view v-if="退出弹窗.打开" class="ql_zhe_zhao" @click="关闭退出弹窗">
+			<view class="ql_mian_ban" @click.stop :style="{ paddingBottom: (20 + 窗口底高) + 'px' }">
+				<view class="ql_tan_tou">
+					<text class="ql_zhong_biao_ti ql_zhu_wen">{{ 退出弹窗文案.标题 }}</text>
+					<view class="ql_guan_bi" @click="关闭退出弹窗">
+						<image class="ql_tu_20" :src="图标关闭" mode="aspectFit"></image>
+					</view>
+				</view>
+				<text class="ql_zheng_wen ql_ci_wen ql_tan_hou">{{ 退出弹窗文案.描述 }}</text>
+				<view class="ql_tan_an_hang ql_tan_hou">
+					<view class="ql_quan_an ql_tan1 ql_bg_zhong_xing" @click="关闭退出弹窗">
+						<text class="ql_biao_qian_da ql_zhu_wen">取消</text>
+					</view>
+					<view class="ql_quan_an ql_tan1 ql_bg_wei_xian ql_ml12" @click="确认退出群聊">
+						<text class="ql_biao_qian_da ql_bai_se">{{ 退出弹窗文案.确认文案 }}</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 弹窗：全部群成员 -->
+		<view v-if="显示成员弹窗" class="ql_zhe_zhao" @click="关闭成员弹窗">
+			<view class="ql_mian_ban" @click.stop :style="{ paddingBottom: (20 + 窗口底高) + 'px' }">
+				<view class="ql_tan_tou">
+					<text class="ql_zhong_biao_ti ql_zhu_wen">群成员 ({{ 当前数据.成员数 }})</text>
+					<view class="ql_guan_bi" @click="关闭成员弹窗">
+						<image class="ql_tu_20" :src="图标关闭" mode="aspectFit"></image>
+					</view>
+				</view>
+
+				<view class="ql_sou_kuang ql_tan_hou">
+					<image class="ql_tu_20" :src="图标搜索" mode="aspectFit"></image>
+					<input
+						class="ql_sou_ru ql_ml8"
+						v-model="成员搜索词"
+						placeholder="搜索群成员昵称或群名片"
+						placeholder-class="ql_zhan_wei"
+					/>
+				</view>
+
+				<view class="ql_hui_ka ql_tan_hou">
+					<view v-for="行 in 成员筛选行" :key="行.成员.id" class="ql_hang_zu">
+						<view v-if="行.有分隔" class="ql_fen_ge_xian"></view>
+						<view class="ql_lie_hang" :data-id="行.成员.id" @click="点击成员弹窗行">
+							<view class="ql_heng ql_tan1 ql_cha_zhong">
+								<image class="ql_tou_xiang_40" :src="行.成员.头像" mode="aspectFill"></image>
+								<text class="ql_zheng_wen ql_zhu_wen ql_dan_hang ql_ml12">{{ 行.成员.显示名 }}</text>
+							</view>
+							<view v-if="行.成员.角色 == 'owner'" class="ql_jiao_nang ql_lie_you">
+								<text class="ql_biao_qian_xiao ql_zhu_se">群主</text>
+							</view>
+							<view v-else-if="行.成员.角色 == 'manager'" class="ql_jiao_nang ql_jiao_nang_zhong_xing ql_lie_you">
+								<text class="ql_biao_qian_xiao ql_fu_se">管理员</text>
+							</view>
+							<image v-else class="ql_tu_18 ql_lie_you" :src="图标右箭头" mode="aspectFit"></image>
+						</view>
+					</view>
+				</view>
+
+				<text class="ql_fu_zhu ql_ci_wen ql_ju_zhong ql_deng_kuan ql_tan_hou">{{ 成员弹窗底部文案 }}</text>
+			</view>
+		</view>
+
+		<!-- 弹窗：申请加群 -->
+		<view v-if="显示申请弹窗" class="ql_zhe_zhao" @click="关闭申请弹窗">
+			<view class="ql_mian_ban" @click.stop :style="{ paddingBottom: (20 + 窗口底高) + 'px' }">
+				<view class="ql_tan_tou">
+					<text class="ql_zhong_biao_ti ql_zhu_wen">申请加入「{{ 当前数据.群名称 }}」</text>
+					<view class="ql_guan_bi" @click="关闭申请弹窗">
+						<image class="ql_tu_20" :src="图标关闭" mode="aspectFit"></image>
+					</view>
+				</view>
+				<view class="ql_zong ql_tan_hou">
+					<text class="ql_biao_qian_zhong ql_ci_wen">验证信息（选填）</text>
+					<textarea
+						class="ql_shu_ru_kuang ql_shen_qing_kuang"
+						v-model="加群理由草稿"
+						placeholder="输入入群验证说明，便于群主或管理员快速通过..."
+						placeholder-class="ql_zhan_wei"
+					></textarea>
+				</view>
+				<view class="ql_quan_an ql_bg_zhu_se ql_tan_hou" @click="提交加群申请">
+					<text class="ql_biao_qian_da ql_bai_se">发送入群申请</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- 弹窗：入群申请审核 -->
+		<view v-if="显示审核弹窗" class="ql_zhe_zhao" @click="关闭审核弹窗">
+			<view class="ql_mian_ban" @click.stop :style="{ paddingBottom: (20 + 窗口底高) + 'px' }">
+				<view class="ql_tan_tou">
+					<text class="ql_zhong_biao_ti ql_zhu_wen">入群申请审核 ({{ 申请列表.length }})</text>
+					<view class="ql_guan_bi" @click="关闭审核弹窗">
+						<image class="ql_tu_20" :src="图标关闭" mode="aspectFit"></image>
+					</view>
+				</view>
+
+				<view v-if="申请列表.length > 0" class="ql_hui_ka ql_tan_hou">
+					<view v-for="行 in 申请行列表" :key="行.申请.id" class="ql_hang_zu">
+						<view v-if="行.有分隔" class="ql_fen_ge_xian"></view>
+						<view class="ql_lie_hang">
+							<view class="ql_heng ql_tan1 ql_cha_zhong">
+								<image class="ql_tou_xiang_44" :src="行.申请.头像" mode="aspectFill"></image>
+								<view class="ql_zong ql_tan1 ql_ml12">
+									<text class="ql_zheng_wen ql_zhu_wen ql_dan_hang">{{ 行.申请.昵称 }}</text>
+									<text class="ql_fu_zhu ql_ci_wen ql_dan_hang">{{ 行.申请.理由 }}</text>
+								</view>
+							</view>
+							<view class="ql_heng ql_cha_zhong ql_bu_suo ql_lie_you">
+								<view class="ql_xiao_an ql_bg_wei_xian_qian" :data-id="行.申请.id" data-zuo="reject" @click="处理入群审核">
+									<text class="ql_biao_qian_xiao ql_wei_xian">拒绝</text>
+								</view>
+								<view class="ql_xiao_an ql_bg_zhu_se ql_ml8" :data-id="行.申请.id" data-zuo="approve" @click="处理入群审核">
+									<text class="ql_biao_qian_xiao ql_bai_se">同意</text>
+								</view>
+							</view>
+						</view>
+					</view>
+				</view>
+				<text v-else class="ql_zheng_wen ql_ci_wen ql_ju_zhong ql_kong_wen">暂无待审核的入群申请</text>
+			</view>
+		</view>
+
+		<!-- 弹窗：移出群成员 -->
+		<view v-if="显示移出弹窗" class="ql_zhe_zhao" @click="关闭移出弹窗">
+			<view class="ql_mian_ban" @click.stop :style="{ paddingBottom: (20 + 窗口底高) + 'px' }">
+				<view class="ql_tan_tou">
+					<text class="ql_zhong_biao_ti ql_zhu_wen">移出群成员</text>
+					<view class="ql_guan_bi" @click="关闭移出弹窗">
+						<image class="ql_tu_20" :src="图标关闭" mode="aspectFit"></image>
+					</view>
+				</view>
+
+				<view class="ql_hui_ka ql_tan_hou">
+					<view v-for="行 in 可移出行" :key="行.成员.id" class="ql_hang_zu">
+						<view v-if="行.有分隔" class="ql_fen_ge_xian"></view>
+						<view class="ql_lie_hang">
+							<view class="ql_heng ql_tan1 ql_cha_zhong">
+								<image class="ql_tou_xiang_40" :src="行.成员.头像" mode="aspectFill"></image>
+								<text class="ql_zheng_wen ql_zhu_wen ql_dan_hang ql_ml12">{{ 行.成员.昵称 }}</text>
+							</view>
+							<view class="ql_xiao_an ql_bg_wei_xian_qian ql_lie_you" :data-id="行.成员.id" @click="移出群成员">
+								<text class="ql_biao_qian_xiao ql_wei_xian">移出</text>
+							</view>
+						</view>
+					</view>
+				</view>
+
+				<text class="ql_fu_zhu ql_ci_wen ql_ju_zhong ql_tan_hou">移出后该成员将不再接收本群消息</text>
+			</view>
+		</view>
+
+		<!-- 轻提示 -->
+		<view v-if="轻提示.显示" class="ql_qing_ti_shi" :style="{ top: (76 + 状态栏高) + 'px' }">
+			<image class="ql_tu_18" :src="图标提示" mode="aspectFit"></image>
+			<text class="ql_biao_qian_zhong ql_ti_shi_wen ql_ml8">{{ 轻提示.文案 }}</text>
+		</view>
+	</view>
+</template>
+
+<style>
+	/* 字体：设计稿标题类用 Plus Jakarta Sans、正文用 Inter；
+	   本地只有 PJS，按字重映射 PJS800/700/600/500/400，App 端不依赖外链。 */
+
+	/* ---------- 排版原子类 ---------- */
+	.ql_da_biao_ti {
+		font-family: 'PJS800';
+		font-size: 22px;
+		line-height: 30px;
+		font-weight: 800;
+		letter-spacing: -0.33px;
+	}
+	.ql_zhong_biao_ti {
+		font-family: 'PJS700';
+		font-size: 19px;
+		line-height: 26px;
+		font-weight: 700;
+		letter-spacing: -0.19px;
+	}
+	.ql_xiao_biao_ti {
+		font-family: 'PJS700';
+		font-size: 16px;
+		line-height: 22px;
+		font-weight: 700;
+	}
+	.ql_biao_qian_da {
+		font-family: 'PJS600';
+		font-size: 15px;
+		line-height: 22px;
+		font-weight: 600;
+	}
+	.ql_biao_qian_zhong {
+		font-family: 'PJS600';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 600;
+	}
+	.ql_biao_qian_xiao {
+		font-family: 'PJS600';
+		font-size: 13px;
+		line-height: 18px;
+		font-weight: 600;
+	}
+	.ql_zheng_wen {
+		font-family: 'PJS400';
+		font-size: 16px;
+		line-height: 24px;
+		font-weight: 400;
+	}
+	.ql_fu_zhu {
+		font-family: 'PJS400';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 400;
+	}
+	.ql_cheng_yuan {
+		font-family: 'PJS500';
+		font-size: 13px;
+		line-height: 18px;
+		font-weight: 500;
+		width: 100%;
+		text-align: center;
+	}
+	.ql_jiao_biao {
+		font-family: 'PJS700';
+		font-size: 11px;
+		line-height: 14px;
+		font-weight: 700;
+		white-space: nowrap;
+	}
+
+	/* ---------- 字色与文本工具 ---------- */
+	.ql_zhu_wen { color: #191C1B; }
+	.ql_ci_wen { color: #40493E; }
+	.ql_jin_yong { color: #8A9488; }
+	.ql_zhu_se { color: #1F6C2C; }
+	.ql_fu_se { color: #406086; }
+	.ql_bai_se { color: #FFFFFF; }
+	.ql_hu_po { color: #8A5300; }
+	.ql_wei_xian { color: #93000A; }
+	.ql_ti_shi_wen { color: #EFF1EF; }
+
+	.ql_ju_zhong { width: 100%; text-align: center; }
+	.ql_kao_you { text-align: right; }
+	.ql_dan_hang { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	/* #ifdef WEB */
+	.ql_deng_kuan { font-variant-numeric: tabular-nums; }
+	/* #endif */
+
+	/* ---------- Flex 与间距工具（不用 gap，App 端同样精确） ---------- */
+	.ql_ye {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		background-color: #F8FAF8;
+		box-sizing: border-box;
+	}
+	.ql_heng { display: flex; flex-direction: row; }
+	.ql_zong { display: flex; flex-direction: column; }
+	.ql_tan1 { flex: 1; min-width: 0; }
+	.ql_bu_suo { flex-shrink: 0; }
+	.ql_cha_zhong { align-items: center; }
+	.ql_cha_ding { align-items: flex-start; }
+	.ql_lie_liangduan { justify-content: space-between; }
+	.ql_zhou_zhong { justify-content: center; }
+	.ql_zhou_you { justify-content: flex-end; }
+	.ql_ml4 { margin-left: 4px; }
+	.ql_ml6 { margin-left: 6px; }
+	.ql_ml8 { margin-left: 8px; }
+	.ql_ml12 { margin-left: 12px; }
+	.ql_lie_you { margin-left: 10px; }
+	.ql_xiang_hou { margin-top: 14px; }
+	.ql_section_hou { margin-top: 10px; }
+	.ql_tan_hou { margin-top: 16px; }
+
+	/* 图标尺寸 */
+	.ql_tu_16 { width: 16px; height: 16px; flex-shrink: 0; }
+	.ql_tu_18 { width: 18px; height: 18px; flex-shrink: 0; }
+	.ql_tu_20 { width: 20px; height: 20px; flex-shrink: 0; }
+	.ql_tu_22 { width: 22px; height: 22px; flex-shrink: 0; }
+
+	/* ---------- 固定顶栏与调试条 ---------- */
+	.ql_ding {
+		display: flex;
+		flex-direction: column;
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		z-index: 20;
+		background-color: rgba(255, 255, 255, 0.96);
+		box-sizing: border-box;
+	}
+	.ql_dao_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		max-width: 440px;
+		height: 60px;
+		margin-left: auto;
+		margin-right: auto;
+		padding-left: 16px;
+		padding-right: 16px;
+		box-sizing: border-box;
+	}
+	.ql_dao_zuo {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		flex: 1;
+		min-width: 0;
+	}
+	.ql_tu_an {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 40px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
+		flex-shrink: 0;
+	}
+	.ql_dao_you {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+	}
+
+	.ql_tiao_shi {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		max-width: 440px;
+		margin-left: auto;
+		margin-right: auto;
+		padding-top: 8px;
+		padding-bottom: 10px;
+		padding-left: 16px;
+		padding-right: 16px;
+		background-color: #FFFFFF;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #ECEEEC;
+		box-sizing: border-box;
+	}
+	.ql_tiao_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+	}
+	.ql_tiao_hang_hou { margin-top: 8px; }
+	.ql_tiao_biao { flex-shrink: 0; margin-right: 12px; }
+	.ql_fen_duan_kuang {
+		display: flex;
+		flex-direction: row;
+		flex: 1;
+		min-width: 0;
+		background-color: #F2F4F2;
+		border-radius: 12px;
+		padding: 3px;
+		box-sizing: border-box;
+	}
+	.ql_fen_duan_xiang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		flex: 1;
+		padding-top: 7px;
+		padding-bottom: 7px;
+		padding-left: 6px;
+		padding-right: 6px;
+		border-radius: 9px;
+		background-color: transparent;
+		box-sizing: border-box;
+	}
+	.ql_fen_duan_xiang_hou { margin-left: 3px; }
+	.ql_fen_duan_huo { background-color: #FFFFFF; }
+	.ql_fen_duan_jin { background-color: transparent; opacity: 0.48; }
+
+	/* ---------- 主体内容 ---------- */
+	.ql_zhu_ti {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		width: 100%;
+		max-width: 440px;
+		margin-left: auto;
+		margin-right: auto;
+		background-color: #F8FAF8;
+		box-sizing: border-box;
+	}
+	.ql_kuai_ka {
+		display: flex;
+		flex-direction: column;
+		background-color: #FFFFFF;
+		padding-top: 18px;
+		padding-bottom: 18px;
+		padding-left: 16px;
+		padding-right: 16px;
+		box-sizing: border-box;
+	}
+	.ql_hui_ka {
+		display: flex;
+		flex-direction: column;
+		background-color: #F8FAF8;
+		border-radius: 14px;
+		box-sizing: border-box;
+	}
+	.ql_fen_ge_xian {
+		height: 1px;
+		width: 100%;
+		background-color: #ECEEEC;
+		flex-shrink: 0;
+	}
+
+	/* 列表行（按钮语义统一用 view，避免 uni-button 伪元素边框污染） */
+	.ql_lie_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		min-height: 52px;
+		padding-top: 12px;
+		padding-bottom: 12px;
+		padding-left: 16px;
+		padding-right: 16px;
+		background-color: transparent;
+		box-sizing: border-box;
+	}
+	.ql_lie_hang_ding { align-items: flex-start; }
+
+	/* 标签胶囊 */
+	.ql_jiao_nang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		padding-left: 10px;
+		padding-right: 10px;
+		padding-top: 3px;
+		padding-bottom: 3px;
+		border-radius: 9999px;
+		background-color: #E8F3E8;
+		flex-shrink: 0;
+	}
+	.ql_jiao_nang_ml8 { margin-left: 8px; }
+	.ql_jiao_nang_hu_po { background-color: #FDF3E7; }
+	.ql_jiao_nang_zhu_se { background-color: #1F6C2C; }
+	.ql_jiao_nang_zhong_xing { background-color: #F2F4F2; }
+
+	/* ---------- 群聊信息卡片 ---------- */
+	.ql_qun_tou_kuang {
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+		width: 64px;
+		height: 64px;
+		border-radius: 14px;
+		background-color: #F2F4F2;
+		padding: 2px;
+		overflow: hidden;
+		flex-shrink: 0;
+		box-sizing: border-box;
+	}
+	.ql_qun_tou_hang {
+		display: flex;
+		flex-direction: row;
+		justify-content: space-between;
+		width: 60px;
+		height: 29px;
+	}
+	.ql_qun_tou_hang_hou { margin-top: 2px; }
+	.ql_qun_tou_ge {
+		width: 29px;
+		height: 29px;
+		border-radius: 5px;
+		overflow: hidden;
+	}
+	.ql_qun_tou_tu { width: 29px; height: 29px; }
+	.ql_qun_xin_xi {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-width: 0;
+		margin-left: 12px;
+	}
+	.ql_qun_ming_hang {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+	}
+	.ql_bian_ji_an {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		padding: 4px;
+		border-radius: 8px;
+		background-color: transparent;
+		flex-shrink: 0;
+		margin-left: 8px;
+	}
+	.ql_qun_jian_jie { margin-top: 4px; }
+
+	/* 归档只读横幅 */
+	.ql_gui_dang_tiao {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding-left: 14px;
+		padding-right: 14px;
+		padding-top: 11px;
+		padding-bottom: 11px;
+		border-radius: 12px;
+		background-color: #E8F3E8;
+		box-sizing: border-box;
+	}
+	.ql_gui_dang_zi { margin-left: 8px; }
+
+	/* 群公告行右侧（flex1 右对齐 + 可选箭头） */
+	.ql_gonggao_you {
+		display: flex;
+		flex-direction: row;
+		align-items: flex-start;
+		justify-content: flex-end;
+		flex: 1;
+		min-width: 0;
+		margin-left: 10px;
+	}
+	/* 公告正文占满剩余宽度再右对齐换行，避免长文本向左溢出 */
+	.ql_gonggao_wen {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* ---------- 关联委托协作 ---------- */
+	.ql_yuan_dian {
+		width: 9px;
+		height: 9px;
+		border-radius: 9999px;
+		flex-shrink: 0;
+	}
+	.ql_yuan_hu_po { background-color: #ECA23F; }
+	.ql_yuan_lv { background-color: #59A55D; }
+	.ql_wei_tuo_ka {
+		padding-top: 14px;
+		padding-bottom: 14px;
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+	.ql_wei_tuo_hao { margin-top: 4px; }
+	.ql_xiao_an {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		padding-left: 12px;
+		padding-right: 12px;
+		padding-top: 8px;
+		padding-bottom: 8px;
+		border-radius: 10px;
+		flex-shrink: 0;
+	}
+	.ql_wei_tuo_an {
+		margin-top: 10px;
+		align-self: flex-start;
+	}
+
+	/* ---------- 群成员网格 ---------- */
+	.ql_kan_quan {
+		padding-top: 4px;
+		padding-bottom: 4px;
+		background-color: transparent;
+	}
+	.ql_cheng_yuan_wang {
+		display: flex;
+		flex-direction: column;
+	}
+	.ql_cheng_yuan_hang {
+		display: flex;
+		flex-direction: row;
+	}
+	.ql_cheng_yuan_ge_zi {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		width: 20%;
+		padding-top: 1px;
+		padding-bottom: 1px;
+		padding-left: 4px;
+		padding-right: 4px;
+		background-color: transparent;
+		box-sizing: border-box;
+	}
+	.ql_tou_xiang_wai {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		position: relative;
+		width: 48px;
+		height: 48px;
+	}
+	.ql_tou_xiang_48 {
+		width: 48px;
+		height: 48px;
+		border-radius: 14px;
+		background-color: #E6E9E7;
+	}
+	.ql_tou_xiang_44 {
+		width: 44px;
+		height: 44px;
+		border-radius: 12px;
+		background-color: #E6E9E7;
+		flex-shrink: 0;
+	}
+	.ql_tou_xiang_40 {
+		width: 40px;
+		height: 40px;
+		border-radius: 12px;
+		background-color: #E6E9E7;
+		flex-shrink: 0;
+	}
+	/* 绝对定位角标容器：铺满头像宽并居中，避免百分比 transform 在 App 端差异 */
+	.ql_jiao_biao_ceng {
+		display: flex;
+		flex-direction: row;
+		justify-content: center;
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: -4px;
+	}
+	.ql_jiao_se_jiao_biao {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		padding-left: 5px;
+		padding-right: 5px;
+		padding-top: 1px;
+		padding-bottom: 1px;
+		border-radius: 5px;
+		background-color: #1F6C2C;
+	}
+	.ql_jiao_se_guan_li { background-color: #406086; }
+	.ql_ming_hou { margin-top: 6px; }
+	.ql_ge_zi_geng_duo {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 48px;
+		height: 48px;
+		border-radius: 14px;
+		background-color: #E8F3E8;
+	}
+	.ql_ge_zi_yao_qing {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 48px;
+		height: 48px;
+		border-radius: 14px;
+		background-color: #F2F4F2;
+	}
+	.ql_ge_zi_yi_chu {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 48px;
+		height: 48px;
+		border-radius: 14px;
+		background-color: rgba(255, 218, 214, 0.7);
+	}
+
+	/* ---------- 开关 ---------- */
+	.ql_kai_guan {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 48px;
+		height: 28px;
+		border-radius: 9999px;
+		padding: 3px;
+		background-color: #D8DAD9;
+		flex-shrink: 0;
+		box-sizing: border-box;
+	}
+	.ql_kai_guan_kai { background-color: #1F6C2C; }
+	.ql_kai_qiu {
+		width: 22px;
+		height: 22px;
+		border-radius: 9999px;
+		background-color: #FFFFFF;
+	}
+	.ql_kai_qiu_kai { transform: translateX(20px); }
+
+	/* ---------- 操作按钮与归档只读提示 ---------- */
+	.ql_quan_an {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 48px;
+		border-radius: 14px;
+		box-sizing: border-box;
+	}
+	.ql_bg_zhong_xing { background-color: #F2F4F2; }
+	.ql_bg_zhu_se { background-color: #1F6C2C; }
+	.ql_bg_hu_po { background-color: #FDF3E7; }
+	.ql_bg_wei_xian_qian { background-color: #FFDAD6; }
+	.ql_bg_wei_xian { background-color: #BA1A1A; }
+
+	.ql_zhi_du_ka {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding-left: 14px;
+		padding-right: 14px;
+		padding-top: 12px;
+		padding-bottom: 12px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
+		box-sizing: border-box;
+	}
+	.ql_zhi_du_zi { margin-left: 8px; }
+
+	/* ---------- 右手单手悬浮返回胶囊 ---------- */
+	.ql_xuan_fu {
+		display: flex;
+		flex-direction: row;
+		justify-content: flex-end;
+		position: fixed;
+		bottom: 22px;
+		left: 0;
+		right: 0;
+		z-index: 30;
+		max-width: 440px;
+		margin-left: auto;
+		margin-right: auto;
+		padding-right: 16px;
+		box-sizing: border-box;
+	}
+	.ql_xuan_fu_an {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		height: 46px;
+		padding-left: 18px;
+		padding-right: 20px;
+		border-radius: 9999px;
+		background-color: #FFFFFF;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #DCE2DC;
+		box-shadow: 0 6px 18px rgba(25, 28, 27, 0.12);
+		box-sizing: border-box;
+	}
+
+	/* ---------- 弹窗 ---------- */
+	.ql_zhe_zhao {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: flex-end;
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 40;
+		background-color: rgba(25, 28, 27, 0.45);
+		box-sizing: border-box;
+	}
+	.ql_mian_ban {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		max-width: 440px;
+		background-color: #FFFFFF;
+		border-top-left-radius: 20px;
+		border-top-right-radius: 20px;
+		padding: 20px;
+		box-sizing: border-box;
+	}
+	.ql_tan_tou {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.ql_guan_bi {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		border-radius: 9999px;
+		background-color: #F2F4F2;
+		flex-shrink: 0;
+	}
+	.ql_tan_an_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+	}
+	.ql_hang_zu {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+	}
+	.ql_kong_wen {
+		margin-top: 16px;
+		padding-top: 16px;
+		padding-bottom: 16px;
+	}
+
+	.ql_sou_kuang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+		background-color: #F8FAF8;
+		border-radius: 12px;
+		padding-left: 12px;
+		padding-right: 12px;
+		box-sizing: border-box;
+	}
+	.ql_sou_ru {
+		flex: 1;
+		min-width: 0;
+		height: 46px;
+		border-width: 0;
+		background-color: transparent;
+		padding-top: 12px;
+		padding-bottom: 12px;
+		padding-left: 2px;
+		padding-right: 2px;
+		font-family: 'PJS400';
+		font-size: 16px;
+		line-height: 22px;
+		color: #191C1B;
+		box-sizing: border-box;
+	}
+	.ql_shu_ru_kuang {
+		width: 100%;
+		border-radius: 12px;
+		background-color: #F8FAF8;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #E6E9E7;
+		padding: 12px;
+		box-sizing: border-box;
+		font-family: 'PJS400';
+		font-size: 16px;
+		line-height: 24px;
+		color: #191C1B;
+	}
+	.ql_zhan_wei {
+		color: #757575;
+		font-family: 'PJS400';
+		font-size: 16px;
+	}
+	.ql_shen_qing_kuang {
+		margin-top: 4px;
+		height: 98px;
+	}
+
+	/* ---------- 顶部深灰胶囊轻提示 ---------- */
+	.ql_qing_ti_shi {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		position: fixed;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 50;
+		padding-left: 18px;
+		padding-right: 18px;
+		padding-top: 10px;
+		padding-bottom: 10px;
+		border-radius: 9999px;
+		background-color: #2E3130;
+	}
+</style>

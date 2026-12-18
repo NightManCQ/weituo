@@ -7,13 +7,14 @@ import { 使用全局变量 } from '../../状态/全局.ts'
  *
  *   外观='会话列表' → 半透明底 + hui_hua 图标 + 会话列表页的文字/角标细节
  *   外观='我的'     → 不透明底 + yong_hu 图标 + 我的页的文字/角标细节
- *   当前页          → '消息' | '联系人' | '世界' | '我的'，决定哪项高亮
+ *   当前页          → '消息' | '世界' | '我的'，决定哪项高亮
  *   未读数          → 「消息」右上角标；0 隐藏，>99 显示 99+
  *   窗口底高        → 对应 App.uvue 里 uni.getSystemInfo 的「窗口底高」，底栏抬到它上面。
  * 本组件只由首页 pages/shou_ye/shou_ye 渲染一份：点击导航项抛 change-tab
  * 交给首页切标签，组件本身不做任何页面跳转（子页面都已不再自带底栏）。
  *
- * 底栏固定 4 项：消息 / 联系人 / 世界 / 我的。
+ * 底栏固定 3 项：消息 / 世界 / 我的（「联系人」已移除，通讯录改为独立页面，
+ * 入口在「我的 → 社交圈」的卡片里，用 uni.navigateTo 打开）。
  * 原「委托广场」「发布」两个入口已按需求移除：这两页现在是 pages.json 注册的
  * 独立页面，由世界页内部入口（快捷探索矩阵、委托广场精选、右下悬浮按钮）
  * 用 uni.navigateTo 页面级跳转打开，不再在首页内切标签。
@@ -32,11 +33,15 @@ const 属性 = defineProps({
 	窗口底高: { type: Number, default: -1 },
 })
 
-/** 向首页抛出目标标签名：'消息' | '联系人' | '世界' | '我的' */
+/** 向首页抛出目标标签名：'消息' | '世界' | '我的' */
 const 事件 = defineEmits(['change-tab'])
 
 const 外观是我 = computed(() => 属性.外观 == '我的')
-const 栏类 = computed(() => 外观是我.value ? 'dl_di_lan_wo' : 'dl_di_lan_hui')
+/* 设计稿 消息列表.htm 底栏：w-[340px] h-[68px] px-2，三页统一宽度 */
+const 栏类 = computed(() => {
+	const 底 = 外观是我.value ? 'dl_di_lan_wo' : 'dl_di_lan_hui'
+	return 底
+})
 // 两页设计稿的文字/角标细节略有差别（我的页多一行高与字距），用修饰类原样保留
 const 文字修饰 = computed(() => 外观是我.value ? 'dl_zi_wo' : '')
 const 角标修饰 = computed(() => 外观是我.value ? 'dl_jiao_wo' : 'dl_jiao_hui')
@@ -54,41 +59,33 @@ const 底部偏移 = computed(() => {
 	const 结果 : any = uni.getSystemInfoSync()
 	return 结果.windowBottom ?? 0
 })
-// 设计稿 .tabbar 是悬浮胶囊，底部留 22px（含安全区由 底部偏移 另计）
-const 底栏样式 = computed(() => ({ bottom: (底部偏移.value + 22) + 'px' }))
+// 设计稿主导航悬浮胶囊 bottom-4(16px)，安全区由 底部偏移 另计
+const 底栏样式 = computed(() => ({ bottom: (底部偏移.value + 16) + 'px' }))
 
-/* 设计稿 tabbar：选中项不凸起，靠图标胶囊底色 + 文字变紫表示选中 */
+/* 设计稿 tabbar：选中项不凸起，靠图标线性描边变绿/加粗 + 图标胶囊绿底 + 文字变绿表示选中 */
 function 选中类(名称 : string) {
 	return 属性.当前页 == 名称 ? 'dl_xiang_ji' : ''
 }
 
+/* 与四个设计稿 aria-label=主导航 完全一致：heroicons 线性图标，选中 stroke #59A55D/2，未选 #6b7280/1.8 */
 const 消息图标 = computed(() => 属性.当前页 == '消息'
-	? '/static/qs_icons/hui_hua/i_chat_bubble.svg'
-	: '/static/qs_icons/yong_hu/chat_bubble.svg')
-// 设计稿联系人页底栏的 contacts 图标：选中紫色、未选中灰色
-const 联系人图标 = computed(() => 属性.当前页 == '联系人'
-	? '/static/qs_icons/lianxiren/contacts_active.svg'
-	: '/static/qs_icons/lianxiren/contacts.svg')
-// 世界页 public 图标：选中紫色、未选中灰色
+	? '/static/lv_icons/tabbar/chat_active.svg'
+	: '/static/lv_icons/tabbar/chat.svg')
 const 世界图标 = computed(() => 属性.当前页 == '世界'
-	? '/static/qs_icons/shijie/public_active.svg'
-	: '/static/qs_icons/shijie/public.svg')
+	? '/static/lv_icons/tabbar/world_active.svg'
+	: '/static/lv_icons/tabbar/world.svg')
 const 我的图标 = computed(() => 属性.当前页 == '我的'
-	? '/static/qs_icons/yong_hu/person.svg'
-	: '/static/qs_icons/hui_hua/i_person.svg')
+	? '/static/lv_icons/tabbar/profile_active.svg'
+	: '/static/lv_icons/tabbar/profile.svg')
 
 const 角标文字 = computed(() => 属性.未读数 > 99 ? '99+' : String(属性.未读数))
 
 const 消息文字类 = computed(() => (属性.当前页 == '消息' ? 'dl_zi_ji ' : '') + 文字修饰.value)
-const 联系人文字类 = computed(() => (属性.当前页 == '联系人' ? 'dl_zi_ji ' : '') + 文字修饰.value)
 const 世界文字类 = computed(() => (属性.当前页 == '世界' ? 'dl_zi_ji ' : '') + 文字修饰.value)
 const 我的文字类 = computed(() => (属性.当前页 == '我的' ? 'dl_zi_ji ' : '') + 文字修饰.value)
 
 function 去消息() {
 	事件('change-tab', '消息')
-}
-function 去联系人() {
-	事件('change-tab', '联系人')
 }
 function 去世界() {
 	事件('change-tab', '世界')
@@ -103,23 +100,20 @@ function 去我的() {
 		<!-- 设计稿 .tabbar：悬浮圆角胶囊，每项 .tab > .ti(图标胶囊) + 文字 -->
 		<view class="dl_di_nei">
 			<view class="dl_xiang" :class="选中类('消息')" @click="去消息">
-				<view class="dl_ti"><image class="dl_tu" :src="消息图标" mode="aspectFit"></image></view>
+				<view class="dl_ti" :class="属性.当前页 == '消息' ? 'dl_ti_xuan' : ''">
+					<image class="dl_tu" :src="消息图标" mode="aspectFit"></image>
+					<text v-if="属性.未读数 > 0" class="dl_jiao" :class="角标修饰">{{ 角标文字 }}</text>
+				</view>
 				<text class="dl_zi" :class="消息文字类">消息</text>
-				<text v-if="属性.未读数 > 0" class="dl_jiao" :class="角标修饰">{{ 角标文字 }}</text>
-			</view>
-
-			<view class="dl_xiang" :class="选中类('联系人')" @click="去联系人">
-				<view class="dl_ti"><image class="dl_tu" :src="联系人图标" mode="aspectFit"></image></view>
-				<text class="dl_zi" :class="联系人文字类">联系人</text>
 			</view>
 
 			<view class="dl_xiang" :class="选中类('世界')" @click="去世界">
-				<view class="dl_ti"><image class="dl_tu" :src="世界图标" mode="aspectFit"></image></view>
+				<view class="dl_ti" :class="属性.当前页 == '世界' ? 'dl_ti_xuan' : ''"><image class="dl_tu" :src="世界图标" mode="aspectFit"></image></view>
 				<text class="dl_zi" :class="世界文字类">世界</text>
 			</view>
 
 			<view class="dl_xiang" :class="选中类('我的')" @click="去我的">
-				<view class="dl_ti"><image class="dl_tu" :src="我的图标" mode="aspectFit"></image></view>
+				<view class="dl_ti" :class="属性.当前页 == '我的' ? 'dl_ti_xuan' : ''"><image class="dl_tu" :src="我的图标" mode="aspectFit"></image></view>
 				<text class="dl_zi" :class="我的文字类">我的</text>
 			</view>
 		</view>
@@ -131,56 +125,67 @@ function 去我的() {
 
 .dl_zi, .dl_jiao { font-family: 'SG600'; }
 
-/* 设计稿 .tabbar：悬浮圆角胶囊，左右各退 14px，底部抬到 windowBottom+22px。
-   bottom 由 :style 覆盖；不设固定高度，由 .dl_di_nei 的 padding + 内容撑开。 */
+/* 设计稿 aria-label=主导航：固定悬浮圆角胶囊 w-[340px] h-[68px] px-2，
+   圆角 full、白底、1px #ECEEEC 描边、shadow-lg；bottom 由 :style 覆盖(windowBottom+16)。 */
 .dl_di_lan {
 	position: fixed;
-	left: 14px;
-	right: 14px;
+	left: 16px;
+	right: 16px;
+	max-width: 340px;
+	height: 68px;
+	margin-left: auto;
+	margin-right: auto;
 	z-index: 50;
-	border-radius: 22px;
-	border: 1px solid #E4E8F1;
+	border-radius: 9999px;
+	border: 1px solid #ECEEEC;
 	background-color: #FFFFFF;
 	overflow: visible;
-	box-shadow: 0 8px 28px rgba(27, 34, 56, 0.14), 0 2px 8px rgba(27, 34, 56, 0.06);
+	box-shadow: 0 10px 15px rgba(25, 28, 27, 0.10), 0 4px 6px rgba(25, 28, 27, 0.05);
+	padding-left: 8px;
+	padding-right: 8px;
 }
 .dl_di_lan_hui { background-color: #FFFFFF; }
 .dl_di_lan_wo { background-color: #FFFFFF; }
 
+/* 设计稿 ul.grid-cols-3 items-center w-full：ucss 用 flex row + flex:1 三等分 */
 .dl_di_nei {
 	display: flex;
 	flex-direction: row;
 	align-items: center;
-	justify-content: space-around;
-	padding-top: 8px;
-	padding-bottom: 8px;
-	padding-left: 6px;
-	padding-right: 6px;
+	width: 100%;
+	height: 100%;
 	overflow: visible;
 }
-/* 设计稿 .tab：纵排、居中、gap 3px、宽 56px */
+/* 设计稿每项 a：w-full flex-col items-center justify-center gap-1 py-1 */
 .dl_xiang {
 	position: relative;
+	flex: 1;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	width: 56px;
+	padding-top: 4px;
+	padding-bottom: 4px;
 	overflow: visible;
 }
-/* 设计稿 .ti：40×26 胶囊图标容器；选中态 .tab.on .ti 变主色容器底 */
+/* 设计稿图标外层 div.relative px-5 py-1（20 图标 → 60x28）；选中态 rounded-full bg-[#E8F3E8] */
 .dl_ti {
+	position: relative;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 40px;
-	height: 26px;
-	border-radius: 99px;
+	width: 60px;
+	height: 28px;
+	border-radius: 9999px;
+	/* 未读角标 absolute -top-0.5 会超出胶囊上沿，必须放行溢出（默认会被 view 裁切） */
+	overflow: visible;
 }
-.dl_xiang_ji .dl_ti { background-color: #E7E7FF; }
+.dl_ti_xuan { background-color: #E8F3E8; }
+/* 设计稿 svg w-5 h-5 = 20x20（描边色/粗细固化在 svg：选中 #1F6C2C/2，未选 #40493E/1.8） */
 .dl_tu { width: 20px; height: 20px; }
 
-/* 设计稿 .nt：未读角标，红底白字，定位在项右上 */
+/* 设计稿未读角标：absolute -top-0.5 right-2 挂在图标胶囊上
+   min-w-4 h-4 px-1 text-[10px] font-bold leading-none bg-[#BA1A1A] text-white border border-white rounded-full */
 .dl_jiao {
 	position: absolute;
 	z-index: 2;
@@ -188,26 +193,31 @@ function 去我的() {
 	right: 8px;
 	min-width: 16px;
 	height: 16px;
-	border-radius: 99px;
-	background-color: #D13B3B;
+	padding-left: 4px;
+	padding-right: 4px;
+	border-radius: 9999px;
+	background-color: #BA1A1A;
 	color: #FFFFFF;
-	font-size: 9px;
+	font-size: 10px;
 	font-weight: 700;
-	line-height: 16px;
+	line-height: 14px;
 	text-align: center;
 	overflow: visible;
-	border: 2px solid #FFFFFF;
+	border-width: 1px;
+	border-style: solid;
+	border-color: #FFFFFF;
 }
-.dl_jiao_hui { padding-left: 3px; padding-right: 3px; }
-.dl_jiao_wo { padding-left: 3px; padding-right: 3px; letter-spacing: 0.3px; }
+.dl_jiao_hui { padding-left: 4px; padding-right: 4px; }
+.dl_jiao_wo { padding-left: 4px; padding-right: 4px; }
 
-/* 设计稿 .tab 文字：10px / 600 / ink-3，选中变品牌紫 */
+/* 设计稿底栏文字：text-[11px] leading-[14px]；未选 text-[#40493E] font-medium(500)，选中 text-[#1F6C2C] font-semibold(600) */
 .dl_zi {
-	margin-top: 3px;
-	color: #939BAD;
-	font-size: 10px;
-	font-weight: 600;
+	margin-top: 4px;
+	color: #40493E;
+	font-size: 11px;
+	line-height: 14px;
+	font-weight: 500;
 }
-.dl_zi_ji { color: #5B5BD6; font-weight: 700; }
-.dl_zi_wo { line-height: 14px; letter-spacing: 0.2px; }
+.dl_zi_ji { color: #1F6C2C; font-weight: 600; }
+.dl_zi_wo { line-height: 14px; }
 </style>

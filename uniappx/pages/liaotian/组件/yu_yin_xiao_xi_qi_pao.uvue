@@ -1,0 +1,390 @@
+<script setup lang="ts">
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { 图标路径 } from './图标'
+
+const 属性 = defineProps({
+  shiWo: { type: Boolean, required: true },
+  shiChang: { type: Number, required: true },
+  weiDu: { type: Boolean, default: false },
+  faSongZhong: { type: Boolean, default: false },
+  yuanJiaoLei: { type: String, default: '' },
+  tongYiBiaoQian: { type: String, default: '' },
+  tingZhiBiaoQian: { type: String, default: '' }
+});
+const 触发 = defineEmits(['yi-bo-fang', 'bu-ke-zhuang-tai', 'ting-zhi']);
+const 正在播放 = ref(false);
+const 播放进度 = ref(0);
+let 进度定时器 = null;
+
+const 气泡宽度样式 = computed(() => {
+  const 限制宽度 = Math.min(256, Math.max(120, 106 + 属性.shiChang * 6));
+  return { width: 限制宽度 + 'px' };
+});
+
+const 声波柱列表 = computed(() => {
+  const 数量 = Math.min(16, Math.max(6, Math.round(5 + 属性.shiChang * 0.55)));
+  const 高度样式表 = ['yu_yin_gao_1', 'yu_yin_gao_3', 'yu_yin_gao_5', 'yu_yin_gao_2', 'yu_yin_gao_4', 'yu_yin_gao_3', 'yu_yin_gao_5', 'yu_yin_gao_2'];
+  const 时长样式表 = ['bo_shi_1', 'bo_shi_2', 'bo_shi_3'];
+  const 列表 = [];
+  for (let 索引 = 0; 索引 < 数量; 索引++) {
+    列表.push({
+      高度类: 高度样式表[索引 % 高度样式表.length],
+      延迟类: 'bo_yan_' + (索引 % 8),
+      时长类: 时长样式表[索引 % 时长样式表.length],
+      阈值: (索引 + 1) / 数量
+    });
+  }
+  return 列表;
+});
+
+const 显示时长 = computed(() => {
+  if (属性.faSongZhong) return '发送中';
+  if (正在播放.value) {
+    const 剩余 = Math.max(1, Math.ceil(属性.shiChang * (1 - 播放进度.value)));
+    return 剩余 + '"';
+  }
+  return 属性.shiChang + '"';
+});
+
+const 播放图标名称 = computed(() => {
+  const 深色图标 = 属性.shiWo ? '_dark' : '';
+  if (属性.faSongZhong) return 'progress_activity' + 深色图标;
+  if (正在播放.value) return 'pause' + 深色图标;
+  return 'play_arrow' + 深色图标;
+});
+
+function 停止播放() {
+  正在播放.value = false;
+  播放进度.value = 0;
+  if (进度定时器) {
+    clearInterval(进度定时器);
+    进度定时器 = null;
+  }
+}
+
+watch(() => 属性.faSongZhong, (正在发送) => {
+  if (正在发送) 停止播放();
+});
+
+watch(() => 属性.tingZhiBiaoQian, (当前标签) => {
+  if (当前标签 !== 属性.tongYiBiaoQian) 停止播放();
+});
+
+function 切换播放() {
+  if (属性.faSongZhong) return;
+  if (正在播放.value) {
+    停止播放();
+    触发('bu-ke-zhuang-tai');
+    return;
+  }
+  正在播放.value = true;
+  播放进度.value = 0.05;
+  触发('yi-bo-fang');
+  触发('bu-ke-zhuang-tai');
+  const 总毫秒 = Math.min(Math.max(属性.shiChang * 350, 1600), 4200);
+  const 步进毫秒 = 60;
+  进度定时器 = setInterval(() => {
+    播放进度.value += 步进毫秒 / 总毫秒;
+    if (播放进度.value >= 1) {
+      停止播放();
+      触发('ting-zhi');
+    }
+  }, 步进毫秒);
+}
+
+onBeforeUnmount(() => {
+  停止播放();
+});
+</script>
+
+<template>
+<view class="heng_pai dui_qi_zhong jian_ju_6">
+          <view
+            class="yu_yin_qi_pao"
+            :class="[shiWo ? 'yu_yin_qi_pao_wo' : 'yu_yin_qi_pao_dui_fang', yuanJiaoLei]"
+            :style="气泡宽度样式"
+            @click="切换播放"
+          >
+            <view
+              class="yu_yin_bo_fang_yuan"
+              :class="[shiWo ? 'yu_yin_bo_fang_wo' : 'yu_yin_bo_fang_dui_fang', 正在播放 ? 'yu_yin_bo_fang_bo_wen' : '']"
+            >
+              <image class="tu_biao_zi_ti tu_biao_16"
+
+                :class="[shiWo ? 'yan_se_shen_lv' : 'yan_se_zhu_se', faSongZhong ? 'yu_yin_fa_song_xuan_zhuan' : '']"
+               :src="图标路径(播放图标名称)" />
+            </view>
+
+            <view class="yu_yin_bo_lang_hang jj_l_10">
+              <view
+                v-for="(柱子, 索引) in 声波柱列表"
+                :key="索引"
+                class="yu_yin_bo_tiao"
+                :class="[
+                  shiWo ? 'yu_yin_bo_tiao_wo' : 'yu_yin_bo_tiao_dui_fang',
+                  柱子.高度类,
+                  正在播放 ? 'yu_yin_bo_fang_zhong' : '',
+                  正在播放 ? 柱子.时长类 : '',
+                  正在播放 ? 柱子.延迟类 : '',
+                  正在播放 && 播放进度 < 柱子.阈值 ? 'yu_yin_bo_tiao_an_dan' : ''
+                ]"
+              ></view>
+            </view>
+
+            <text class="wen_ben_biao_qian_zhong deng_kuan_shu_zi bu_suo_fang jj_l_10" :class="shiWo ? 'yan_se_shen_lv' : 'yan_se_zhu_wen'">
+              {{ 显示时长 }}
+            </text>
+          </view>
+          <view v-if="!shiWo && weiDu" class="yu_yin_wei_du_dian jj_l_6"></view>
+        </view>
+</template>
+
+<style>
+.heng_pai {
+  display: flex;
+      flex-direction: row;
+      box-sizing: border-box;
+}
+
+.bu_suo_fang {
+  flex-shrink: 0;
+}
+
+.dui_qi_zhong {
+  align-items: center;
+}
+
+.yu_yin_qi_pao {
+  display: flex;
+      flex-direction: row;
+      align-items: center;
+      min-width: 112px;
+      max-width: 260px;
+      padding-left: 10px;
+      padding-right: 12px;
+      padding-top: 9px;
+      padding-bottom: 9px;
+      border-top-left-radius: 16px;
+      border-top-right-radius: 16px;
+      border-bottom-left-radius: 16px;
+      border-bottom-right-radius: 16px;
+      box-sizing: border-box;
+      transition-property: width;
+      transition-duration: 200ms;
+}
+
+.yu_yin_qi_pao_dui_fang {
+  background-color: #FFFFFF;
+}
+
+.yu_yin_qi_pao_wo {
+  background-color: #59A55D;
+}
+
+.yu_yin_bo_fang_yuan {
+  display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+}
+
+.yu_yin_bo_fang_dui_fang {
+  background-color: #E8F3E8;
+}
+
+.yu_yin_bo_fang_wo {
+  background-color: rgba(255, 255, 255, 0.35);
+}
+
+.yu_yin_bo_fang_bo_wen {
+  animation: bo_fang_bo_wen 1100ms ease-out infinite;
+}
+
+.yu_yin_bo_lang_hang {
+  display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      height: 22px;
+      flex: 1;
+      min-width: 0;
+}
+
+.yu_yin_bo_tiao {
+  width: 3px;
+      border-radius: 9999px;
+      transform-origin: center;
+      transition-property: opacity, background-color;
+      transition-duration: 180ms;
+}
+
+.yu_yin_bo_tiao_dui_fang {
+  background-color: #1F6C2C;
+}
+
+.yu_yin_bo_tiao_wo {
+  background-color: #00360D;
+}
+
+.yu_yin_bo_tiao_an_dan {
+  opacity: 0.38;
+}
+
+.yu_yin_gao_1 {
+  height: 6px;
+}
+
+.yu_yin_gao_2 {
+  height: 11px;
+}
+
+.yu_yin_gao_3 {
+  height: 16px;
+}
+
+.yu_yin_gao_4 {
+  height: 9px;
+}
+
+.yu_yin_gao_5 {
+  height: 18px;
+}
+
+.yu_yin_bo_fang_zhong {
+  animation-name: sheng_bo_tiao_dong;
+      animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+      animation-iteration-count: infinite;
+}
+
+.bo_shi_1 {
+  animation-duration: 680ms;
+}
+
+.bo_shi_2 {
+  animation-duration: 820ms;
+}
+
+.bo_shi_3 {
+  animation-duration: 940ms;
+}
+
+.yu_yin_fa_song_xuan_zhuan {
+  animation: xuan_zhuan_yi_quan 800ms linear infinite;
+}
+
+.yu_yin_wei_du_dian {
+  width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background-color: #BA1A1A;
+      flex-shrink: 0;
+}
+
+.yuan_jiao_wo_dan {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_wo_shou {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 8px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_wo_zhong {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_wo_wei {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 4px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_dui_dan {
+  border-top-left-radius: 4px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_dui_shou {
+  border-top-left-radius: 4px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 8px;
+}
+
+.yuan_jiao_dui_zhong {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 8px;
+}
+
+.yuan_jiao_dui_wei {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 4px;
+}
+
+/* #ifndef WEB */
+/* 连续消息队列的块间距：App 端 gap 不生效，用 margin-top 兜底；Web 走容器 gap */
+.yuan_jiao_wo_zhong { margin-top: 6px; }
+.yuan_jiao_wo_wei { margin-top: 6px; }
+.yuan_jiao_dui_zhong { margin-top: 6px; }
+.yuan_jiao_dui_wei { margin-top: 6px; }
+/* #endif */
+
+.wen_ben_biao_qian_zhong {
+  font-family: 'PJS600';
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 600;
+      letter-spacing: 0.28px; 
+}
+
+.yan_se_zhu_wen {
+  color: #191C1B;
+}
+
+.yan_se_zhu_se {
+  color: #1F6C2C;
+}
+
+.yan_se_shen_lv {
+  color: #00360D;
+}
+
+.tu_biao_zi_ti {
+  flex-shrink: 0;
+}
+
+
+.tu_biao_16 {
+  font-size: 16px; width: 16px; height: 16px;
+}
+
+/* #ifndef WEB */
+	.jj_l_10 { margin-left: 10px; }
+	.jj_l_6 { margin-left: 6px; }
+/* #endif */
+
+/* #ifdef WEB */
+	.jian_ju_6 { gap: 6px; }
+	.yu_yin_qi_pao { gap: 10px; }
+	.yu_yin_bo_lang_hang { gap: 3px; }
+/* #endif */
+</style>

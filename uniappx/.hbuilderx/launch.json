@@ -2,6 +2,9 @@
     "version" : "1.0",
     "configurations" : [
         {
+            "customPlaygroundType" : "local",
+            "localRepoPath" : "C:/Users/cq/Documents/gong_zuo/jiaz_kz/renwu_xitong/uniappx",
+            "packageName" : "uni.app.UNIF1B5730",
             "playground" : "custom",
             "type" : "uni-app:app-android"
         }

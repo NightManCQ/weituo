@@ -1,0 +1,788 @@
+<script setup lang="ts">
+	import { computed, onUnmounted, ref } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
+
+	// 设计图「设计图/我的/二维码名片.htm」（浅色绿主题）的 1:1 实现。
+	// 结构：固定顶栏（返回 + 个人名片 / 普通群聊 / 委托群聊 三 Tab）
+	// → 白色圆角卡片（身份区 + 委托群聊关联委托横幅 + 二维码区 + 保存图片/分享名片）
+	// → 底部提示条（安全说明 + 刷新样式）→ 顶部深灰胶囊 Toast。
+	//
+	// 交互与设计稿内嵌脚本保持一致：
+	//   - 三 Tab 切换身份、徽章、群名、群标号、关联委托横幅、中心徽标、扫码提示、有效期、脚注、二维码矩阵
+	//   - 点击账号 / 群聊标号复制并提示；刷新样式重置二维码；保存图片 / 分享名片提示
+	//   - 支持 ?tab=personal|group|bounty 直达指定 Tab
+	// 二维码按设计稿的 25×25 矩阵算法（带 qrSalt）离线预生成为 SVG，放在 /static/mingpian/qr/。
+	// 图标为本地 SVG（/static/lv_icons/mingpian/），头像为本地图片，字体用项目 PJS。
+
+	type 名片配置 = {
+		种子 : string
+		群名 : string
+		徽章 : string
+		标号 : string
+		扫码提示 : string
+		有效说明 : string
+		脚注 : string
+	}
+
+	const 个人配置 : 名片配置 = {
+		种子: 'linkquest://user/maya_linqi',
+		群名: '',
+		徽章: '',
+		标号: '@maya_linqi',
+		扫码提示: '扫一扫上面的二维码图案，加我为好友',
+		有效说明: 'LinkQuest 个人数字名片',
+		脚注: '名片支持刷新重置，保护个人社交隐私',
+	}
+	const 群聊配置 : 名片配置 = {
+		种子: 'linkquest://group/GRP-8821',
+		群名: '猫咪表情包交流群',
+		徽章: '6 人',
+		标号: '@GRP-8821',
+		扫码提示: '扫一扫二维码加入群聊 · 7 天内有效',
+		有效说明: '@GRP-8821',
+		脚注: '仅限通过本二维码或群成员邀请入群',
+	}
+	const 委托群配置 : 名片配置 = {
+		种子: 'linkquest://bounty-group/QK-8821',
+		群名: '猫咪表情包协作群',
+		徽章: '委托群聊',
+		标号: '@QK-8821',
+		扫码提示: '扫一扫加入委托协作群 · 需群主审核',
+		有效说明: '@QK-8821 · 关联委托进行中',
+		脚注: '委托协作群聊仅限相关参与方扫码加入',
+	}
+
+	const 系统信息 : any = uni.getSystemInfoSync()
+	const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
+	// 设计稿 body min-h 884px，内容不足一屏时底部提示条贴底
+	const 页面最小高 = ref(Math.max(系统信息.windowHeight ?? 0, 884))
+
+	// 设计稿：个人名片 / 普通群聊 / 委托群聊
+	const 当前标签 = ref('personal')
+	// 设计稿 qrSalt：每次「刷新样式」+1 重绘二维码矩阵；预生成 6 组变体循环使用
+	const 盐值 = ref(0)
+
+	function 取配置(键 : string) : 名片配置 {
+		if (键 == 'group') return 群聊配置
+		if (键 == 'bounty') return 委托群配置
+		return 个人配置
+	}
+
+	const 群名 = computed(() : string => 当前标签.value == 'bounty' ? 委托群配置.群名 : 群聊配置.群名)
+	const 群徽章 = computed(() : string => 当前标签.value == 'bounty' ? 委托群配置.徽章 : 群聊配置.徽章)
+	const 群标号 = computed(() : string => 当前标签.value == 'bounty' ? 委托群配置.标号 : 群聊配置.标号)
+	const 扫码提示 = computed(() : string => 取配置(当前标签.value).扫码提示)
+	const 有效说明 = computed(() : string => 取配置(当前标签.value).有效说明)
+	const 脚注 = computed(() : string => 取配置(当前标签.value).脚注)
+	const 中心图标 = computed(() : string => 当前标签.value == 'bounty'
+		? '/static/lv_icons/mingpian/verified_user_brown.svg'
+		: '/static/lv_icons/mingpian/forum.svg')
+	const 当前二维码 = computed(() : string => {
+		const 序号 = 盐值.value % 6
+		return '/static/mingpian/qr/qr_' + 当前标签.value + '_' + String(序号) + '.svg'
+	})
+
+	// ---------- Toast（设计稿顶部深灰胶囊） ----------
+	const 提示文字 = ref('')
+	let 提示计时器 : any = null
+	function 显示提示(文字 : string) {
+		提示文字.value = 文字
+		if (提示计时器 != null) clearTimeout(提示计时器)
+		提示计时器 = setTimeout(() => {
+			提示文字.value = ''
+			提示计时器 = null
+		}, 2200)
+	}
+	onUnmounted(() => {
+		if (提示计时器 != null) {
+			clearTimeout(提示计时器)
+			提示计时器 = null
+		}
+	})
+
+	// ---------- 交互 ----------
+	function 切到标签(键 : string) {
+		if (键 != 'personal' && 键 != 'group' && 键 != 'bounty') return
+		当前标签.value = 键
+	}
+
+	function 返回() {
+		const 栈 = getCurrentPages()
+		if (栈.length > 1) {
+			uni.navigateBack()
+		} else {
+			显示提示('返回上一页')
+		}
+	}
+
+	// showToast: false —— 设计稿只显示自己的顶部胶囊 Toast，不要 uni 内置的居中提示
+	function 复制内容(值 : string, 名称 : string) {
+		uni.setClipboardData({
+			data: 值,
+			showToast: false,
+			success: () => { 显示提示('已复制' + 名称 + ' ' + 值) },
+			fail: () => { 显示提示('已复制' + 名称 + ' ' + 值) },
+		})
+	}
+
+	// 个人账号按钮 copyCode('@maya_linqi', '账号')；群聊标号按钮 copyCurrentId()
+	function 复制当前标号() {
+		if (当前标签.value == 'personal') {
+			复制内容(个人配置.标号, '账号')
+		} else {
+			复制内容(取配置(当前标签.value).标号, '群聊标号')
+		}
+	}
+
+	// refreshQrCode：qrSalt += 1 重绘矩阵 + 提示
+	function 刷新二维码() {
+		盐值.value = (盐值.value + 1) % 6
+		显示提示('已刷新二维码名片')
+	}
+
+	// saveQrImage / shareQrCard：按设计稿原型行为给出提示
+	function 保存图片() {
+		显示提示('已保存二维码名片到相册')
+	}
+
+	function 分享名片() {
+		if (当前标签.value == 'personal') {
+			显示提示('已生成「个人名片」分享卡片')
+		} else {
+			显示提示('已生成「' + 群名.value + '」分享卡片')
+		}
+	}
+
+	onLoad((参数) => {
+		const 键 = 参数['tab']
+		if (键 == 'group') {
+			当前标签.value = 'group'
+		} else if (键 == 'bounty') {
+			当前标签.value = 'bounty'
+		} else if (键 == 'personal') {
+			当前标签.value = 'personal'
+		}
+	})
+</script>
+
+<template>
+	<view class="mp_ye" :style="{ minHeight: 页面最小高 + 'px' }">
+		<!-- 固定顶栏：返回按钮 + 三段式名片类型切换（设计稿 sticky header + 白底底边） -->
+		<view class="mp_ding" :style="{ paddingTop: 状态栏高 + 'px' }">
+			<view class="mp_ding_hang">
+				<view class="mp_fan_an" @click="返回">
+					<image class="mp_tu_20" src="/static/lv_icons/mingpian/arrow_back.svg" mode="aspectFit"></image>
+				</view>
+			</view>
+			<view class="mp_tab_qu">
+				<view class="mp_tab_ka">
+					<view class="mp_tab_an" :class="当前标签 == 'personal' ? 'mp_tab_an_ji' : ''" @click="切到标签('personal')">
+						<text :class="当前标签 == 'personal' ? 'mp_tab_zi_ji' : 'mp_tab_zi'">个人名片</text>
+					</view>
+					<view class="mp_tab_an mp_tab_an_hou" :class="当前标签 == 'group' ? 'mp_tab_an_ji' : ''" @click="切到标签('group')">
+						<text :class="当前标签 == 'group' ? 'mp_tab_zi_ji' : 'mp_tab_zi'">普通群聊</text>
+					</view>
+					<view class="mp_tab_an mp_tab_an_hou" :class="当前标签 == 'bounty' ? 'mp_tab_an_ji' : ''" @click="切到标签('bounty')">
+						<text :class="当前标签 == 'bounty' ? 'mp_tab_zi_ji' : 'mp_tab_zi'">委托群聊</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 固定顶栏占位：返回行 56 + 切换区（pt 4 + 胶囊 40 + pb 12 + 底边 1） -->
+		<view :style="{ height: (状态栏高 + 113) + 'px' }"></view>
+
+		<!-- Main Content：px-4 pt-5 pb-10，两端对齐（卡片 + 底部提示条） -->
+		<view class="mp_zhu">
+			<!-- QR Card Surface -->
+			<view class="mp_ka">
+				<!-- State 1: 个人名片身份 -->
+				<view v-if="当前标签 == 'personal'" class="mp_shen_fen">
+					<image class="mp_tou_xiang" src="/static/mingpian/avatar_personal.jpg" mode="aspectFill"></image>
+					<view class="mp_shen_wen">
+						<view class="mp_ming_hang">
+							<text class="mp_ming">林栖 · Maya</text>
+							<view class="mp_biao_qian mp_biao_lv"><text class="mp_biao_zi mp_biao_lv_zi">个人账号</text></view>
+						</view>
+						<view class="mp_zhang_hang">
+							<text class="mp_zhang_hao" @click="复制当前标号">@maya_linqi</text>
+						</view>
+					</view>
+				</view>
+
+				<!-- State 2 & 3: 群聊身份（普通群聊 / 委托群聊共用结构） -->
+				<view v-else class="mp_shen_fen">
+					<view class="mp_qun_tou">
+						<view class="mp_qun_hang">
+							<image class="mp_qun_tu mp_qun_tu_you" src="/static/wei_tuo/avatar_maya.jpg" mode="aspectFill"></image>
+							<image class="mp_qun_tu" src="/static/lianxiren/avatars/alan.jpg" mode="aspectFill"></image>
+						</view>
+						<view class="mp_qun_hang mp_qun_hang_xia">
+							<image class="mp_qun_tu mp_qun_tu_you" src="/static/lianxiren/avatars/arthur.jpg" mode="aspectFill"></image>
+							<image class="mp_qun_tu" src="/static/lianxiren/avatars/duxy.jpg" mode="aspectFill"></image>
+						</view>
+					</view>
+					<view class="mp_shen_wen">
+						<view class="mp_ming_hang">
+							<text class="mp_ming">{{ 群名 }}</text>
+							<view class="mp_biao_qian" :class="当前标签 == 'bounty' ? 'mp_biao_cheng' : 'mp_biao_lv'">
+								<text class="mp_biao_zi" :class="当前标签 == 'bounty' ? 'mp_biao_cheng_zi' : 'mp_biao_lv_zi'">{{ 群徽章 }}</text>
+							</view>
+						</view>
+						<view class="mp_zhang_hang">
+							<text class="mp_zhang_hao" @click="复制当前标号">{{ 群标号 }}</text>
+						</view>
+					</view>
+				</view>
+
+				<!-- State 3 Extra: 仅委托群聊显示的关联委托横幅 -->
+				<view v-if="当前标签 == 'bounty'" class="mp_guan_lian">
+					<view class="mp_guan_hang">
+						<view class="mp_guan_zuo">
+							<view class="mp_guan_dian"></view>
+							<text class="mp_guan_zi">关联委托</text>
+						</view>
+						<view class="mp_tuo_guan"><text class="mp_tuo_guan_zi">500 PTS 托管中</text></view>
+					</view>
+					<text class="mp_guan_ming">【群聊委托】赛博像素猫咪表情包</text>
+				</view>
+
+				<!-- QR 码区域 -->
+				<view class="mp_qr_qu">
+					<view class="mp_qr_kuang">
+						<image class="mp_qr_tu" :src="当前二维码" mode="scaleToFill"></image>
+						<!-- 中心徽标遮罩层 -->
+						<view class="mp_qr_zhong_ceng">
+							<view class="mp_qr_zhong">
+								<image v-if="当前标签 == 'personal'" class="mp_qr_tou" src="/static/wei_tuo/avatar_maya.jpg" mode="aspectFill"></image>
+								<image v-else class="mp_qr_tu_22" :src="中心图标" mode="aspectFit"></image>
+							</view>
+						</view>
+					</view>
+					<view class="mp_hint_qu">
+						<text class="mp_hint">{{ 扫码提示 }}</text>
+						<text class="mp_valid">{{ 有效说明 }}</text>
+					</view>
+				</view>
+
+				<!-- 卡片底部快捷操作：保存图片 / 分享名片 -->
+				<view class="mp_an_hang">
+					<view class="mp_an mp_an_hui" @click="保存图片">
+						<image class="mp_tu_18" src="/static/lv_icons/mingpian/download.svg" mode="aspectFit"></image>
+						<text class="mp_an_zi mp_an_zi_hei">保存图片</text>
+					</view>
+					<view class="mp_an mp_an_lv" @click="分享名片">
+						<image class="mp_tu_18" src="/static/lv_icons/mingpian/share_white.svg" mode="aspectFit"></image>
+						<text class="mp_an_zi mp_an_zi_bai">分享名片</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 底部提示条：安全说明 + 刷新样式 -->
+			<view class="mp_dao_hang">
+				<view class="mp_dao_zuo">
+					<image class="mp_dao_tu" src="/static/lv_icons/mingpian/verified_user.svg" mode="aspectFit"></image>
+					<text class="mp_dao_zi">{{ 脚注 }}</text>
+				</view>
+				<text class="mp_shua_xin" @click="刷新二维码">刷新样式</text>
+			</view>
+		</view>
+
+		<!-- 顶部深灰胶囊 Toast -->
+		<view v-if="提示文字 != ''" class="mp_toast" :style="{ top: (80 + 状态栏高) + 'px' }">
+			<image class="mp_toast_tu" src="/static/lv_icons/mingpian/check_circle_lv.svg" mode="aspectFit"></image>
+			<text class="mp_toast_zi">{{ 提示文字 }}</text>
+		</view>
+	</view>
+</template>
+
+<style>
+	/* 字体：设计稿 headline/label 用 Plus Jakarta Sans，body 用 Inter；
+	   本地只有 PJS，统一按字重映射 PJS400/600/700，App 端不依赖外链。 */
+
+	/* 通用图标尺寸 */
+	.mp_tu_20 { width: 20px; height: 20px; }
+	.mp_tu_22 { width: 22px; height: 22px; }
+	.mp_tu_18 { width: 18px; height: 18px; }
+
+	/* 页面：min-h 884，纵向 flex，内容不足一屏时提示条贴底 */
+	.mp_ye {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		background-color: #F8FAF8;
+		overflow: visible;
+	}
+
+	/* ---------- 固定顶栏 ---------- */
+	.mp_ding {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		z-index: 100;
+		background-color: #FFFFFF;
+	}
+	.mp_ding_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+		max-width: 448px;
+		height: 56px;
+		margin-left: auto;
+		margin-right: auto;
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+	.mp_fan_an {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
+		flex-shrink: 0;
+	}
+	.mp_tab_qu {
+		width: 100%;
+		max-width: 448px;
+		margin-left: auto;
+		margin-right: auto;
+		padding-left: 16px;
+		padding-right: 16px;
+		padding-top: 4px;
+		padding-bottom: 12px;
+		background-color: #FFFFFF;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #ECEEEC;
+	}
+	.mp_tab_ka {
+		display: flex;
+		flex-direction: row;
+		align-items: stretch;
+		padding: 4px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
+	}
+	.mp_tab_an {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding-top: 8px;
+		padding-bottom: 8px;
+		padding-left: 8px;
+		padding-right: 8px;
+		border-radius: 8px;
+	}
+	.mp_tab_an_hou { margin-left: 4px; }
+	.mp_tab_an_ji { background-color: #FFFFFF; }
+	.mp_tab_zi {
+		font-family: 'PJS600';
+		font-size: 12px;
+		line-height: 16px;
+		font-weight: 600;
+		letter-spacing: 0.12px;
+		color: #40493E;
+		white-space: nowrap;
+	}
+	.mp_tab_zi_ji {
+		font-family: 'PJS600';
+		font-size: 12px;
+		line-height: 16px;
+		font-weight: 600;
+		letter-spacing: 0.12px;
+		color: #191C1B;
+		white-space: nowrap;
+	}
+
+	/* ---------- Main ---------- */
+	.mp_zhu {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+		width: 100%;
+		max-width: 448px;
+		margin-left: auto;
+		margin-right: auto;
+		padding-left: 16px;
+		padding-right: 16px;
+		padding-top: 20px;
+		padding-bottom: 40px;
+	}
+
+	/* ---------- 主卡片：白底 rounded-2xl(16) p-5(20)，子项间距 20 ---------- */
+	.mp_ka {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		margin-bottom: 20px;
+		padding: 20px;
+		border-radius: 16px;
+		background-color: #FFFFFF;
+		overflow: visible;
+	}
+
+	/* 身份行：头像 56 + gap 14 + 文案列 */
+	.mp_shen_fen {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+		overflow: visible;
+	}
+	.mp_tou_xiang {
+		width: 56px;
+		height: 56px;
+		border-radius: 12px;
+		background-color: #E6E9E7;
+		flex-shrink: 0;
+	}
+	/* 群聊 4 宫格头像：56 圆角 12，p 2 + gap 2，每格 25×25 圆角 4 */
+	.mp_qun_tou {
+		display: flex;
+		flex-direction: column;
+		width: 56px;
+		height: 56px;
+		padding: 2px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
+		flex-shrink: 0;
+		overflow: hidden;
+	}
+	.mp_qun_hang { display: flex; flex-direction: row; }
+	.mp_qun_hang_xia { margin-top: 2px; }
+	.mp_qun_tu { width: 25px; height: 25px; border-radius: 4px; }
+	.mp_qun_tu_you { margin-right: 2px; }
+
+	.mp_shen_wen {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		margin-left: 14px;
+		overflow: visible;
+	}
+	.mp_ming_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+	/* headline-sm：17px / 24px，700，-0.01em */
+	.mp_ming {
+		font-family: 'PJS700';
+		font-size: 17px;
+		line-height: 24px;
+		font-weight: 700;
+		letter-spacing: -0.17px;
+		color: #191C1B;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	/* 徽章：px-2 py-0.5 rounded-full，label-sm 11px / 14px 600 +0.02em */
+	.mp_biao_qian {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		margin-left: 6px;
+		padding-left: 8px;
+		padding-right: 8px;
+		padding-top: 2px;
+		padding-bottom: 2px;
+		border-radius: 9999px;
+		flex-shrink: 0;
+	}
+	.mp_biao_lv { background-color: #E8F3E8; }
+	.mp_biao_cheng { background-color: #FDF3E7; }
+	.mp_biao_zi {
+		font-family: 'PJS600';
+		font-size: 11px;
+		line-height: 14px;
+		font-weight: 600;
+		letter-spacing: 0.22px;
+		white-space: nowrap;
+	}
+	.mp_biao_lv_zi { color: #1F6C2C; }
+	.mp_biao_cheng_zi { color: #8A5300; }
+	/* 标号：body-sm 12 / 18 400 #40493E，与标题行 gap-1(4) */
+	.mp_zhang_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		margin-top: 4px;
+	}
+	.mp_zhang_hao {
+		font-family: 'PJS400';
+		font-size: 12px;
+		line-height: 18px;
+		font-weight: 400;
+		color: #40493E;
+	}
+
+	/* 关联委托横幅：bg #F8FAF8 rounded-xl(12) px-3.5(14) py-3(12)，gap-1.5(6) */
+	.mp_guan_lian {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		margin-top: 20px;
+		padding-left: 14px;
+		padding-right: 14px;
+		padding-top: 12px;
+		padding-bottom: 12px;
+		border-radius: 12px;
+		background-color: #F8FAF8;
+	}
+	.mp_guan_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.mp_guan_zuo {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+	}
+	.mp_guan_dian {
+		width: 8px;
+		height: 8px;
+		border-radius: 4px;
+		background-color: #ECA23F;
+		flex-shrink: 0;
+	}
+	.mp_guan_zi {
+		margin-left: 6px;
+		font-family: 'PJS600';
+		font-size: 11px;
+		line-height: 14px;
+		font-weight: 600;
+		letter-spacing: 0.22px;
+		color: #8A5300;
+		white-space: nowrap;
+	}
+	.mp_tuo_guan {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		padding-left: 8px;
+		padding-right: 8px;
+		padding-top: 2px;
+		padding-bottom: 2px;
+		border-radius: 9999px;
+		background-color: #FDF3E7;
+		flex-shrink: 0;
+	}
+	.mp_tuo_guan_zi {
+		font-family: 'PJS600';
+		font-size: 10px;
+		line-height: 15px;
+		font-weight: 600;
+		color: #8A5300;
+		white-space: nowrap;
+	}
+	.mp_guan_ming {
+		margin-top: 6px;
+		font-family: 'PJS600';
+		font-size: 14px;
+		line-height: 19px;
+		font-weight: 600;
+		color: #191C1B;
+	}
+
+	/* QR 区域：bg #F8FAF8 rounded-2xl(16) p-6(24)，gap-3.5(14) */
+	.mp_qr_qu {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		margin-top: 20px;
+		padding: 24px;
+		border-radius: 16px;
+		background-color: #F8FAF8;
+		overflow: visible;
+	}
+	/* 二维码白框：p-3.5(14) rounded-2xl(16) 1px #ECEEEC，内部 208×208 */
+	.mp_qr_kuang {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 14px;
+		border-radius: 16px;
+		background-color: #FFFFFF;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #ECEEEC;
+		overflow: visible;
+	}
+	.mp_qr_tu { width: 208px; height: 208px; }
+	/* 中心徽标遮罩：absolute inset-0 居中 */
+	.mp_qr_zhong_ceng {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	/* 中心徽标：44×44 rounded-xl(12) bg 白 p-1(4) border 1px #ECEEEC；内容 34×34 */
+	.mp_qr_zhong {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		padding: 4px;
+		border-radius: 12px;
+		background-color: #FFFFFF;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #ECEEEC;
+	}
+	.mp_qr_tou { width: 34px; height: 34px; border-radius: 8px; }
+	.mp_qr_tu_22 { width: 22px; height: 22px; }
+
+	.mp_hint_qu {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		margin-top: 14px;
+	}
+	.mp_hint {
+		font-family: 'PJS400';
+		font-size: 12px;
+		line-height: 18px;
+		font-weight: 400;
+		color: #40493E;
+		text-align: center;
+	}
+	.mp_valid {
+		margin-top: 4px;
+		font-family: 'PJS600';
+		font-size: 11px;
+		line-height: 14px;
+		font-weight: 600;
+		letter-spacing: 0.22px;
+		color: #1F6C2C;
+		text-align: center;
+	}
+
+	/* 快捷操作：两列等宽，gap-2.5(10)，高 44 rounded-xl(12) */
+	.mp_an_hang {
+		display: flex;
+		flex-direction: row;
+		width: 100%;
+		margin-top: 20px;
+	}
+	.mp_an {
+		flex: 1;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		height: 44px;
+		border-radius: 12px;
+	}
+	.mp_an_hui { background-color: #F2F4F2; }
+	.mp_an_lv { margin-left: 10px; background-color: #1F6C2C; }
+	.mp_an_zi {
+		margin-left: 6px;
+		font-family: 'PJS600';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.mp_an_zi_hei { color: #191C1B; }
+	.mp_an_zi_bai { color: #FFFFFF; }
+
+	/* 底部提示条：白底 rounded-xl(12) px-4(16) py-3(12) */
+	.mp_dao_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		padding-left: 16px;
+		padding-right: 16px;
+		padding-top: 12px;
+		padding-bottom: 12px;
+		border-radius: 12px;
+		background-color: #FFFFFF;
+	}
+	.mp_dao_zuo {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+	}
+	.mp_dao_tu {
+		width: 18px;
+		height: 18px;
+		margin-right: 8px;
+		flex-shrink: 0;
+	}
+	.mp_dao_zi {
+		flex: 1;
+		font-family: 'PJS400';
+		font-size: 12px;
+		line-height: 18px;
+		font-weight: 400;
+		color: #40493E;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.mp_shua_xin {
+		margin-left: 8px;
+		flex-shrink: 0;
+		font-family: 'PJS600';
+		font-size: 12px;
+		line-height: 16px;
+		font-weight: 600;
+		letter-spacing: 0.12px;
+		color: #1F6C2C;
+		white-space: nowrap;
+	}
+
+	/* Toast：fixed top-20 left-1/2，px-4 py-2 rounded-full bg #2E3130 */
+	.mp_toast {
+		position: fixed;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 200;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding-left: 16px;
+		padding-right: 16px;
+		padding-top: 8px;
+		padding-bottom: 8px;
+		border-radius: 9999px;
+		background-color: #2E3130;
+		white-space: nowrap;
+	}
+	.mp_toast_tu { width: 16px; height: 16px; flex-shrink: 0; }
+	.mp_toast_zi {
+		margin-left: 6px;
+		font-family: 'PJS600';
+		font-size: 12px;
+		line-height: 16px;
+		font-weight: 600;
+		letter-spacing: 0.12px;
+		color: #EFF1EF;
+		white-space: nowrap;
+	}
+</style>

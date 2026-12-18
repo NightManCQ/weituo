@@ -1,0 +1,113 @@
+<script setup lang="ts">
+import { 图标路径 } from './图标'
+
+const 属性 = defineProps({
+  faBuZhe: { type: String, required: true },
+  shiJian: { type: String, required: true },
+  neiRong: { type: String, required: true }
+});
+</script>
+
+<template>
+<view class="qun_gong_gao_ka">
+          <view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
+            <view class="gong_gao_biao_qian">
+              <image class="tu_biao_zi_ti tu_biao_14 yan_se_zhu_se"  :src="图标路径('campaign')" />
+              <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_4">群公告</text>
+            </view>
+            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi">{{ faBuZhe }} · {{ shiJian }}</text>
+          </view>
+          <text class="wen_ben_zheng_wen_xiao yan_se_zhu_wen wai_ju_ling jj_t_6">{{ neiRong }}</text>
+        </view>
+</template>
+
+<style>
+.heng_pai {
+  display: flex;
+      flex-direction: row;
+      box-sizing: border-box;
+}
+
+.dui_qi_zhong {
+  align-items: center;
+}
+
+.liang_duan_dui_qi {
+  justify-content: space-between;
+}
+
+.qun_gong_gao_ka {
+  display: flex;
+      flex-direction: column;
+      width: 100%;
+      background-color: #FFFFFF;
+      border-radius: 12px;
+      padding: 12px;
+      border-left-width: 3px;
+      border-left-style: solid;
+      border-left-color: #1F6C2C;
+      box-sizing: border-box;
+}
+
+.gong_gao_biao_qian {
+  display: flex;
+      flex-direction: row;
+      align-items: center;
+      padding-left: 6px;
+      padding-right: 6px;
+      padding-top: 2px;
+      padding-bottom: 2px;
+      border-radius: 6px;
+      background-color: #E8F3E8;
+}
+
+.wen_ben_biao_qian_xiao {
+  font-family: 'PJS600';
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 600;
+      letter-spacing: 0.26px; 
+}
+
+.wen_ben_zheng_wen_xiao {
+  font-family: 'PJS400';
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 400;
+}
+
+.yan_se_zhu_wen {
+  color: #191C1B;
+}
+
+.yan_se_ci_wen {
+  color: #40493E;
+}
+
+.yan_se_zhu_se {
+  color: #1F6C2C;
+}
+
+.wai_ju_ling {
+  margin: 0;
+}
+
+.tu_biao_zi_ti {
+  flex-shrink: 0;
+}
+
+
+.tu_biao_14 {
+  font-size: 14px; width: 14px; height: 14px;
+}
+
+/* #ifndef WEB */
+	.jj_l_4 { margin-left: 4px; }
+	.jj_t_6 { margin-top: 6px; }
+/* #endif */
+
+/* #ifdef WEB */
+	.qun_gong_gao_ka { gap: 6px; }
+	.gong_gao_biao_qian { gap: 4px; }
+/* #endif */
+</style>

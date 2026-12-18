@@ -55,7 +55,7 @@ onShow(() => {
 
     <view v-if="当前用户 == null" class="kong_zhuang_tai">
       <text class="ka_pian_biao_ti">登录后创建群聊</text>
-      <button class="zhu_yao_an_niu" @click="uni.switchTab({ url: '/pages/wode/wode' })">前往登录</button>
+      <button class="zhu_yao_an_niu" @click="uni.navigateTo({ url: '/pages/deng_lu/deng_lu' })">前往登录</button>
     </view>
 
     <view v-else class="chuan_jian_qun_biao_dan">

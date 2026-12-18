@@ -1,1352 +1,1723 @@
 <script setup lang="ts">
-import { onShow } from '@dcloudio/uni-app'
-import { computed, onMounted, ref } from 'vue'
-import type { 积分账户, 任务, 用户, 用户详细信息 } from '../../common/类型'
-import { 发送请求, 读取当前用户 } from '../../common/网络'
-// 分类推断与头像散列和委托详情页共用，避免列表与详情的分类对不上
-import { 推断分类, 推断分类名, 取头像 } from './分类'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 /**
- * 设计图/委托广场.html 的迁移版（深色 Bounty Square）。
- *
- * 界面严格按设计稿落地：积分配额卡 → 搜索 + 分类胶囊 → 排序条 → 委托卡流。
- * 顶栏 / 底栏不在本页渲染：本页是 pages.json 注册的独立页面（navigationStyle custom），
- * 由世界页 / 会话列表等入口 uni.navigateTo 打开，不再作为首页 v-if 组件挂载；
- * 本页只留顶部 / 底部占位做内容避让，返回依赖系统返回键 / 手势。
- *
- * 数据接真实接口：
- *   委托列表 → GET /tasks（只返回投标中的委托，和旧版 zhuye.uvue 一致）
- *   可用积分 → GET /my/points
- *   委托人昵称 → GET /users/{编号}（任务表只有发布者编号，逐条补齐，失败就用编号兜底）
- * 后端没有「技能 / 设计 / 跑腿」这类分类字段，所以分类按标题与描述里的关键词推断：
- * 同一个推断结果既给卡片打标签，也给顶部胶囊做筛选，两边永远一致。
- *
- * 页面级滚动：根容器不锁死高度，由卡片流自然撑开，滚动发生在页面上。
- * 图标本地化为 static/wei_tuo/guang_chang/icons/*.svg（按设计稿配色预着色）；
- * 光晕用预烘焙的径向渐隐 PNG（uvue 没有 blur 滤镜，App 端也不支持 radial-gradient）。
+ * 设计图/委托/委托广场.html 1:1 迁移（uni-app x · uvue）。
+ * 结构、类名、数据、交互全部对齐设计稿：
+ * 顶部导航 + 接单模式/委托分类/委托状态 三段切换、实时大厅条、今日配额、
+ * 搜索 + 模式分段 + 分类胶囊 + 排序、四类委托卡片、右滑抢单、空状态重置、Toast。
  */
 
+type 模式项 = { 值 : string, 标签 : string, 图标 : string }
+type 分类项 = { 值 : string, 标签 : string }
+type 状态项 = { 值 : string, 标签 : string, 禁用 : boolean }
+type 排序项 = { 值 : string, 标签 : string }
 
-type 筛选项 = { 键 : string; 标签 : string }
-type 昵称项 = { 编号 : string; 昵称 : string }
-type 坐标 = { 经度 : number; 纬度 : number }
 type 委托卡 = {
-	键 : string
 	编号 : string
 	分类 : string
-	标签 : string
-	标签色 : string
-	紧急 : boolean
-	主推 : boolean
+	模式 : string
+	卡片类型 : string
+	积分 : number
+	发布序 : number
+	距离米 : number
+	截止分钟 : number
+	时间前缀 : string
+	时间高亮 : string
+	时间色 : string
+	时间后缀 : string
 	标题 : string
-	积分 : string
-	头像 : string
-	委托人 : string
+	描述 : string
 	副标题 : string
-	右上主 : string
-	右上副 : string
-	右上样式 : string
-	距离 : string
-	截止 : string
+	关键词 : string
+	竞标人数 : number
+	交付天数 : number
+	交付标准 : string
+	取货距离 : number
+	取货地点 : string
+	取货码 : string
+	配送距离 : string
+	送达总距 : number
+	送达地点 : string
+	目标地点 : string
+	距离文本 : string
+	滑动文案 : string
+	抢单提示 : string
+	已锁定 : boolean
+	偏移 : number
 }
 
-// 窗口信息在 setup 期间同步取值，保证首帧顶部/底部占位就位
 const 系统信息 : any = uni.getSystemInfoSync()
-const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
-const 窗口底高 = ref(系统信息.windowBottom ?? 0)
+let 初始状态栏高 = 0
+if (系统信息 != null && 系统信息.statusBarHeight != null) {
+	初始状态栏高 = 系统信息.statusBarHeight as number
+}
+const 状态栏高 = ref(初始状态栏高)
 
-// 胶囊顺序固定按设计稿，不跟分类规则的匹配优先级走
-const 分类筛选项 : 筛选项[] = [
-	{ 键: '全部', 标签: '全部' },
-	{ 键: '技能开发', 标签: '💻 技能开发' },
-	{ 键: '视觉设计', 标签: '🎨 视觉设计' },
-	{ 键: '跑腿代办', 标签: '🏃 跑腿代办' },
-	{ 键: '学习互助', 标签: '📚 学习互助' },
-	{ 键: '资料调研', 标签: '🔍 资料调研' },
+let 初始窗口宽 = 375
+if (系统信息 != null && 系统信息.windowWidth != null) {
+	初始窗口宽 = 系统信息.windowWidth as number
+}
+const 窗口宽 = ref(初始窗口宽)
+
+/* ---------------- 筛选状态 ---------------- */
+
+const 当前分类 = ref('全部')
+const 当前状态 = ref('全部')
+const 当前模式 = ref('全部')
+const 当前排序 = ref('最新')
+const 搜索关键词 = ref('')
+
+/* ---------------- 今日配额 ---------------- */
+
+const 总配额 = 5
+const 已领配额 = ref(2)
+const 剩余配额 = computed(() : number => {
+	const 剩 = 总配额 - 已领配额.value
+	return 剩 > 0 ? 剩 : 0
+})
+const 配额百分比 = computed(() : number => {
+	const 值 = Math.round((已领配额.value / 总配额) * 100)
+	return 值 > 100 ? 100 : 值
+})
+
+/* ---------------- 选项列表 ---------------- */
+
+const 分类选项列表 : 分类项[] = [
+	{ 值: '全部', 标签: '全部' },
+	{ 值: '通用', 标签: '通用委托' },
+	{ 值: '运输配送', 标签: '运输配送' },
+	{ 值: '现场服务', 标签: '现场服务' }
 ]
 
-const 排序项 : string[] = ['最新发布', '积分最高', '距离最近', '即将截止']
+const 模式选项列表 : 模式项[] = [
+	{ 值: '全部', 标签: '全部模式', 图标: '' },
+	{ 值: '竞标', 标签: '竞标模式', 图标: '/static/wei_tuo/guang_chang/qian/military_lv.svg' },
+	{ 值: '抢单', 标签: '抢单模式', 图标: '/static/wei_tuo/guang_chang/qian/bolt_h.svg' }
+]
 
-// 后端没有每日配额字段，上限沿用设计稿的 5 次
-const 配额上限 = 5
+const 排序选项列表 : 排序项[] = [
+	{ 值: '最新', 标签: '最新发布' },
+	{ 值: '积分', 标签: '积分最高' },
+	{ 值: '距离', 标签: '距离最近' },
+	{ 值: '截止', 标签: '即将截止' }
+]
 
-const 当前用户 = ref<用户 | null>(null)
-const 积分 = ref<积分账户 | null>(null)
-const 委托列表 = ref<任务[]>([])
-const 昵称表 = ref<昵称项[]>([])
-const 我的位置 = ref<坐标 | null>(null)
-const 正在加载 = ref(false)
-const 错误信息 = ref('')
-const 搜索词 = ref('')
-const 分类 = ref('全部')
-const 排序 = ref('最新发布')
+const 可用状态选项 = computed(() : 状态项[] => {
+	const 模式值 = 当前模式.value
+	return [
+		{ 值: '全部', 标签: '全部', 禁用: false },
+		{ 值: '待抢单', 标签: '待抢单', 禁用: 模式值 == '竞标' },
+		{ 值: '已抢单', 标签: '已抢单', 禁用: 模式值 == '竞标' },
+		{ 值: '竞标中', 标签: '竞标中', 禁用: 模式值 == '抢单' },
+		{ 值: '已投标', 标签: '已投标', 禁用: 模式值 == '抢单' }
+	]
+})
 
-/* ---------------- 小工具 ---------------- */
+/* ---------------- 委托数据（设计稿 13 条） ---------------- */
 
-function 时间戳(值 : string | null) : number {
-	if (值 == null || 值 == '') return 0
-	const 数值 = new Date(值).getTime()
-	if (Number.isNaN(数值)) return 0
-	return 数值
-}
+const 委托列表 = ref<委托卡[]>([
+	{
+		编号: 'wt-1', 分类: '通用', 模式: '抢单', 卡片类型: '通用抢单', 积分: 280,
+		发布序: 1, 距离米: 9999, 截止分钟: 180,
+		时间前缀: '今日 ', 时间高亮: '20:00', 时间色: 'yan_se_shen_cheng', 时间后缀: ' 前交付',
+		标题: '整理并校对 30 页产品调研 PDF 文档格式',
+		描述: '需求描述：统一全文标题层级、页眉页脚与数据表格对齐，修正错别字后导出可编辑 Word 及高清 PDF 版本。',
+		副标题: '', 关键词: '通用委托 整理 校对 文档 排版 抢单 积分',
+		竞标人数: 0, 交付天数: 0, 交付标准: '',
+		取货距离: 0, 取货地点: '', 取货码: '', 配送距离: '', 送达总距: 0, 送达地点: '',
+		目标地点: '', 距离文本: '',
+		滑动文案: '向右滑动抢单 · 立即承接', 抢单提示: '已抢单锁定通用委托，请在 20:00 前提交文档',
+		已锁定: false, 偏移: 0
+	},
+	{
+		编号: 'wt-2', 分类: '通用', 模式: '竞标', 卡片类型: '竞标', 积分: 850,
+		发布序: 2, 距离米: 9999, 截止分钟: 2880,
+		时间前缀: '', 时间高亮: '2天', 时间色: 'yan_se_shen_cheng', 时间后缀: '内(05-22 18:00截标)',
+		标题: '需要设计一套可爱风格的猫咪表情包（6个静态）',
+		描述: '', 副标题: '视觉设计 · 需附带 2 张风格参考或过往作品',
+		关键词: '猫咪 表情包 视觉设计 静态 竞标',
+		竞标人数: 3, 交付天数: 5, 交付标准: '交付 PNG 透明底源文件 + 预览图',
+		取货距离: 0, 取货地点: '', 取货码: '', 配送距离: '', 送达总距: 0, 送达地点: '',
+		目标地点: '', 距离文本: '',
+		滑动文案: '', 抢单提示: '',
+		已锁定: false, 偏移: 0
+	},
+	{
+		编号: 'wt-3', 分类: '运输配送', 模式: '抢单', 卡片类型: '运输配送', 积分: 150,
+		发布序: 3, 距离米: 350, 截止分钟: 35,
+		时间前缀: '', 时间高亮: '35分钟', 时间色: 'yan_se_cheng', 时间后缀: '内(18:00前送达)',
+		标题: '中区图书馆一楼自助取书柜 代取《系统设计面试指南》',
+		描述: '', 副标题: '代取《系统设计面试指南》 · 取货点',
+		关键词: '图书馆 代取 系统设计面试指南 跑腿 取货 收货 中区教学楼A栋 抢单',
+		竞标人数: 0, 交付天数: 0, 交付标准: '',
+		取货距离: 350, 取货地点: '中区图书馆一楼自助取书柜', 取货码: '美团:081',
+		配送距离: '500m', 送达总距: 850, 送达地点: '中区教学楼A栋 302 室',
+		目标地点: '', 距离文本: '',
+		滑动文案: '向右滑动抢单 · 帮他代取', 抢单提示: '已抢单锁定跑腿任务，请前往中区图书馆',
+		已锁定: false, 偏移: 0
+	},
+	{
+		编号: 'wt-4', 分类: '现场服务', 模式: '抢单', 卡片类型: '现场服务', 积分: 200,
+		发布序: 4, 距离米: 420, 截止分钟: 150,
+		时间前缀: '今日 ', 时间高亮: '19:30', 时间色: 'yan_se_cheng', 时间后缀: ' 前上门',
+		标题: '实验室投影仪线路排查与无线投屏调试',
+		描述: '', 副标题: '',
+		关键词: '现场服务 投影仪 无线投屏 调试 东区工科楼 目标地点 抢单',
+		竞标人数: 0, 交付天数: 0, 交付标准: '',
+		取货距离: 0, 取货地点: '', 取货码: '', 配送距离: '', 送达总距: 0, 送达地点: '',
+		目标地点: '东区工科楼 B308 创新实验室', 距离文本: '420 m',
+		滑动文案: '向右滑动抢单 · 立即前往', 抢单提示: '已抢单锁定现场服务，请前往东区工科楼 B308',
+		已锁定: false, 偏移: 0
+	},
+	{
+		编号: 'wt-5', 分类: '通用', 模式: '竞标', 卡片类型: '竞标', 积分: 600,
+		发布序: 5, 距离米: 9999, 截止分钟: 180,
+		时间前缀: '', 时间高亮: '3小时', 时间色: 'yan_se_shen_cheng', 时间后缀: '内(今日 21:00截标)',
+		标题: '排查 FastAPI WebSocket 心跳断连报错',
+		描述: '', 副标题: '技能开发 · 需简述排查思路并附带预计工时',
+		关键词: 'fastapi websocket 断连 技能开发 竞标',
+		竞标人数: 5, 交付天数: 1, 交付标准: '线上远程定位修复 + 源码补丁说明',
+		取货距离: 0, 取货地点: '', 取货码: '', 配送距离: '', 送达总距: 0, 送达地点: '',
+		目标地点: '', 距离文本: '',
+		滑动文案: '', 抢单提示: '',
+		已锁定: false, 偏移: 0
+	},
+	{
+		编号: 'wt-6', 分类: '运输配送', 模式: '竞标', 卡片类型: '运输配送', 积分: 480,
+		发布序: 6, 距离米: 620, 截止分钟: 240,
+		时间前缀: '今日 ', 时间高亮: '19:00', 时间色: 'yan_se_shen_cheng', 时间后缀: ' 截标',
+		标题: '东区精密仪器中心 A104 跨校区示波器防震专车转运',
+		描述: '', 副标题: '跨校区示波器防震转运 · 需带包装方案与报价',
+		关键词: '运输配送 竞标 示波器 防震 转运 东区 西区',
+		竞标人数: 4, 交付天数: 0, 交付标准: '',
+		取货距离: 620, 取货地点: '东区精密仪器中心 A104', 取货码: '交接单:09',
+		配送距离: '3.2km', 送达总距: 3820, 送达地点: '西区智能制造实验楼 402',
+		目标地点: '', 距离文本: '',
+		滑动文案: '', 抢单提示: '',
+		已锁定: false, 偏移: 0
+	},
+	{
+		编号: 'wt-7', 分类: '现场服务', 模式: '竞标', 卡片类型: '现场服务', 积分: 520,
+		发布序: 7, 距离米: 680, 截止分钟: 360,
+		时间前缀: '明日 ', 时间高亮: '09:30', 时间色: 'yan_se_shen_cheng', 时间后缀: ' 截标',
+		标题: '学术报告厅多机位录播与无线麦声学调优',
+		描述: '', 副标题: '',
+		关键词: '现场服务 竞标 录播 无线麦 声学 报告厅',
+		竞标人数: 3, 交付天数: 0, 交付标准: '',
+		取货距离: 0, 取货地点: '', 取货码: '', 配送距离: '', 送达总距: 0, 送达地点: '',
+		目标地点: '主楼二层 国际学术报告厅', 距离文本: '680 m',
+		滑动文案: '', 抢单提示: '',
+		已锁定: false, 偏移: 0
+	},
+	{
+		编号: 'wt-8', 分类: '通用', 模式: '竞标', 卡片类型: '竞标', 积分: 420,
+		发布序: 8, 距离米: 9999, 截止分钟: 720,
+		时间前缀: '', 时间高亮: '已提交', 时间色: 'yan_se_zhu_se', 时间后缀: ' · 等待发布者选标',
+		标题: '编写校园二手书交易小程序后端接口文档',
+		描述: '', 副标题: '技术文档 · 需包含 OpenAPI 3.0 规范与鉴权示例',
+		关键词: '通用委托 竞标 接口文档 小程序 已接单',
+		竞标人数: 6, 交付天数: 2, 交付标准: '交付 Swagger JSON + 接口联调说明',
+		取货距离: 0, 取货地点: '', 取货码: '', 配送距离: '', 送达总距: 0, 送达地点: '',
+		目标地点: '', 距离文本: '',
+		滑动文案: '', 抢单提示: '',
+		已锁定: true, 偏移: 0
+	},
+	{
+		编号: 'wt-9', 分类: '运输配送', 模式: '抢单', 卡片类型: '运输配送', 积分: 120,
+		发布序: 9, 距离米: 210, 截止分钟: 25,
+		时间前缀: '已抢单 · ', 时间高亮: '25分钟', 时间色: 'yan_se_zhu_se', 时间后缀: '内送达',
+		标题: '南区菜鸟驿站加急取件送至研究生公寓',
+		描述: '', 副标题: '代取实验耗材包裹 · 已核验取货码',
+		关键词: '运输配送 抢单 菜鸟驿站 取件 已接单',
+		竞标人数: 0, 交付天数: 0, 交付标准: '',
+		取货距离: 210, 取货地点: '南区菜鸟驿站 3 号货架', 取货码: '菜鸟:4-1208',
+		配送距离: '380m', 送达总距: 590, 送达地点: '研究生公寓 6 号楼门岗',
+		目标地点: '', 距离文本: '',
+		滑动文案: '向右滑动抢单 · 帮他代取', 抢单提示: '已抢单锁定跑腿任务',
+		已锁定: true, 偏移: 0
+	},
+	{
+		编号: 'wt-10', 分类: '运输配送', 模式: '竞标', 卡片类型: '运输配送', 积分: 360,
+		发布序: 10, 距离米: 480, 截止分钟: 420,
+		时间前缀: '已投标 · ', 时间高亮: '等待选标', 时间色: 'yan_se_zhu_se', 时间后缀: ' · 明日 10:00 前送达',
+		标题: '北区生命科学楼冷链收发室 样本恒温箱专送',
+		描述: '', 副标题: '生物样本恒温箱跨楼转运 · 已提交保温方案',
+		关键词: '运输配送 竞标 已投标 冷链 恒温箱',
+		竞标人数: 5, 交付天数: 0, 交付标准: '',
+		取货距离: 480, 取货地点: '北区生命科学楼冷链收发室', 取货码: '冷链:12',
+		配送距离: '1.6km', 送达总距: 2080, 送达地点: '中心医院联合实验楼 305',
+		目标地点: '', 距离文本: '',
+		滑动文案: '', 抢单提示: '',
+		已锁定: true, 偏移: 0
+	},
+	{
+		编号: 'wt-11', 分类: '现场服务', 模式: '竞标', 卡片类型: '现场服务', 积分: 550,
+		发布序: 11, 距离米: 530, 截止分钟: 540,
+		时间前缀: '已投标 · ', 时间高亮: '等待选标', 时间色: 'yan_se_zhu_se', 时间后缀: ' · 明日 14:00 进场',
+		标题: '毕业生作品展互动投影装置现场校准与联调',
+		描述: '', 副标题: '',
+		关键词: '现场服务 竞标 已投标 互动投影 校准 联调',
+		竞标人数: 4, 交付天数: 0, 交付标准: '',
+		取货距离: 0, 取货地点: '', 取货码: '', 配送距离: '', 送达总距: 0, 送达地点: '',
+		目标地点: '艺术学院展厅一层 C 区', 距离文本: '530 m',
+		滑动文案: '', 抢单提示: '',
+		已锁定: true, 偏移: 0
+	},
+	{
+		编号: 'wt-12', 分类: '通用', 模式: '抢单', 卡片类型: '通用抢单', 积分: 240,
+		发布序: 12, 距离米: 9999, 截止分钟: 90,
+		时间前缀: '已抢单 · ', 时间高亮: '90分钟', 时间色: 'yan_se_zhu_se', 时间后缀: '内交付',
+		标题: '清洗并合并 3 份问卷调查 Excel 原始数据表',
+		描述: '需求描述：去重无效样本、统一日期格式并生成各维度交叉透视表，输出标准 xlsx 文件。',
+		副标题: '', 关键词: '通用委托 抢单 已抢单 Excel 数据清洗',
+		竞标人数: 0, 交付天数: 0, 交付标准: '',
+		取货距离: 0, 取货地点: '', 取货码: '', 配送距离: '', 送达总距: 0, 送达地点: '',
+		目标地点: '', 距离文本: '',
+		滑动文案: '向右滑动抢单 · 立即承接', 抢单提示: '已抢单锁定通用委托',
+		已锁定: true, 偏移: 0
+	},
+	{
+		编号: 'wt-13', 分类: '现场服务', 模式: '抢单', 卡片类型: '现场服务', 积分: 180,
+		发布序: 13, 距离米: 310, 截止分钟: 60,
+		时间前缀: '已抢单 · ', 时间高亮: '1小时', 时间色: 'yan_se_zhu_se', 时间后缀: '内上门',
+		标题: '宿舍楼宇无线路由器桥接与信号盲区排查',
+		描述: '', 副标题: '',
+		关键词: '现场服务 抢单 已抢单 路由器 排查',
+		竞标人数: 0, 交付天数: 0, 交付标准: '',
+		取货距离: 0, 取货地点: '', 取货码: '', 配送距离: '', 送达总距: 0, 送达地点: '',
+		目标地点: '西区竹园 4 号楼 512 室', 距离文本: '310 m',
+		滑动文案: '向右滑动抢单 · 立即前往', 抢单提示: '已抢单锁定现场服务',
+		已锁定: true, 偏移: 0
+	}
+])
 
-function 两位数(值 : number) : string {
-	return 值 < 10 ? '0' + 值 : '' + 值
-}
+/* ---------------- 筛选与排序 ---------------- */
 
-/** 2450 -> 2,450：设计稿的积分是大字展示，必须带千分位 */
-function 格式化数量(值 : number) : string {
-	const 原样 = '' + Math.round(值)
-	let 结果 = ''
-	let 计数 = 0
-	for (let i = 原样.length - 1; i >= 0; i--) {
-		结果 = 原样.slice(i, i + 1) + 结果
-		计数++
-		if (计数 % 3 == 0 && i > 0) 结果 = ',' + 结果
+const 筛选后委托列表 = computed(() : 委托卡[] => {
+	const 词 = 搜索关键词.value.trim().toLowerCase()
+	const 结果 : 委托卡[] = []
+	const 列表 = 委托列表.value
+	for (let i = 0; i < 列表.length; i++) {
+		const 项 = 列表[i]
+		const 匹配分类 = 当前分类.value == '全部' || 项.分类 == 当前分类.value
+		const 匹配模式 = 当前模式.value == '全部' || 项.模式 == 当前模式.value
+		let 匹配状态 = true
+		if (当前状态.value == '待抢单') {
+			匹配状态 = 项.模式 == '抢单' && !项.已锁定
+		} else if (当前状态.value == '已抢单') {
+			匹配状态 = 项.模式 == '抢单' && 项.已锁定
+		} else if (当前状态.value == '竞标中') {
+			匹配状态 = 项.模式 == '竞标' && !项.已锁定
+		} else if (当前状态.value == '已投标') {
+			匹配状态 = 项.模式 == '竞标' && 项.已锁定
+		}
+		const 匹配关键词 = 词 == ''
+			|| 项.标题.toLowerCase().includes(词)
+			|| 项.关键词.toLowerCase().includes(词)
+		if (匹配分类 && 匹配模式 && 匹配状态 && 匹配关键词) 结果.push(项)
+	}
+
+	const 排序值 = 当前排序.value
+	if (排序值 == '积分') {
+		结果.sort((甲 : 委托卡, 乙 : 委托卡) : number => 乙.积分 - 甲.积分)
+	} else if (排序值 == '距离') {
+		结果.sort((甲 : 委托卡, 乙 : 委托卡) : number => 甲.距离米 - 乙.距离米)
+	} else if (排序值 == '截止') {
+		结果.sort((甲 : 委托卡, 乙 : 委托卡) : number => 甲.截止分钟 - 乙.截止分钟)
+	} else {
+		结果.sort((甲 : 委托卡, 乙 : 委托卡) : number => 甲.发布序 - 乙.发布序)
 	}
 	return 结果
+})
+
+/* ---------------- 分类胶囊/图标映射 ---------------- */
+
+function 分类胶囊类(分类 : string) : string {
+	if (分类 == '运输配送') return 'xiao_jiao_nang_lv'
+	if (分类 == '现场服务') return 'xiao_jiao_nang_cheng'
+	return 'xiao_jiao_nang_hui'
 }
 
-/** 发布者编号做稳定散列，保证同一个人每次都是同一张头像 */
-function 发布文案(时间 : string) : string {
-	const 数值 = 时间戳(时间)
-	if (数值 == 0) return '刚刚发布'
-	const 差 = Date.now() - 数值
-	if (差 < 60 * 1000) return '刚刚发布'
-	if (差 < 3600 * 1000) return Math.floor(差 / 60000) + ' 分钟前发布'
-	if (差 < 24 * 3600 * 1000) return Math.floor(差 / 3600000) + ' 小时前发布'
-	return Math.floor(差 / 86400000) + ' 天前发布'
+function 分类图标(分类 : string) : string {
+	if (分类 == '运输配送') return '/static/wei_tuo/guang_chang/qian/two_wheeler_lv.svg'
+	if (分类 == '现场服务') return '/static/wei_tuo/guang_chang/qian/home_cheng.svg'
+	return '/static/wei_tuo/guang_chang/qian/assignment_lv.svg'
 }
 
-/** 卡片右上第一行：优先投标截止时间，没有就退回任务截止时间 */
-function 剩余文案(委托 : 任务) : string {
-	const 数值 = 时间戳(委托.投标截止时间) > 0 ? 时间戳(委托.投标截止时间) : 时间戳(委托.截止时间)
-	if (数值 == 0) return '不限时'
-	const 差 = 数值 - Date.now()
-	if (差 <= 0) return '已截止'
-	const 分钟 = Math.floor(差 / 60000)
-	if (分钟 < 60) return '剩余 ' + (分钟 < 1 ? 1 : 分钟) + ' 分钟'
-	const 小时 = Math.floor(分钟 / 60)
-	if (小时 < 24) return '剩余 ' + 小时 + ' 小时'
-	return '剩余 ' + Math.floor(小时 / 24) + ' 天'
+function 分类文字色类(分类 : string) : string {
+	if (分类 == '运输配送') return 'yan_se_zhu_se'
+	if (分类 == '现场服务') return 'yan_se_shen_cheng'
+	return 'yan_se_ci_wen'
 }
 
-/** 卡片右下截止时间：今天显示「今日 18:00 前」，其余显示「11-08 18:00 前」 */
-function 截止文案(委托 : 任务) : string {
-	const 数值 = 时间戳(委托.截止时间) > 0 ? 时间戳(委托.截止时间) : 时间戳(委托.投标截止时间)
-	if (数值 == 0) return '不限截止'
-	const 日 = new Date(数值)
-	const 现在 = new Date()
-	const 时刻 = 两位数(日.getHours()) + ':' + 两位数(日.getMinutes())
-	const 同一天 = 日.getFullYear() == 现在.getFullYear()
-		&& 日.getMonth() == 现在.getMonth()
-		&& 日.getDate() == 现在.getDate()
-	if (同一天) return '今日 ' + 时刻 + ' 前'
-	return 两位数(日.getMonth() + 1) + '-' + 两位数(日.getDate()) + ' ' + 时刻 + ' 前'
+/* ---------------- 轻提示 ---------------- */
+
+const 提示内容 = ref('')
+let 提示定时器 : any = null
+
+function 弹出提示(消息 : string) {
+	提示内容.value = 消息
+	if (提示定时器 != null) clearTimeout(提示定时器)
+	提示定时器 = setTimeout(() => {
+		提示内容.value = ''
+		提示定时器 = null
+	}, 2200)
 }
 
-/** 委托地点：没有坐标就是线上委托 */
-function 位置短文案(委托 : 任务) : string {
-	const 位置 = 委托.位置
-	if (位置 == null) return '线上委托'
-	const 地址 = 位置.地址
-	if (地址 != null && 地址 != '') return 地址
-	const 片段 : string[] = []
-	if (位置.市 != null && 位置.市 != '') 片段.push(位置.市)
-	if (位置.县 != null && 位置.县 != '') 片段.push(位置.县)
-	if (片段.length == 0) return '线上委托'
-	return 片段.join(' · ')
-}
+/* ---------------- 顶部/筛选交互 ---------------- */
 
-/** 球面距离（公里）：只在拿到用户位置后用于「距离最近」排序与卡片上的距离文案 */
-function 球面距离(经一 : number, 纬一 : number, 经二 : number, 纬二 : number) : number {
-	const 弧度 = Math.PI / 180
-	const 纬差 = (纬二 - 纬一) * 弧度
-	const 经差 = (经二 - 经一) * 弧度
-	const 甲 = Math.sin(纬差 / 2) * Math.sin(纬差 / 2)
-		+ Math.cos(纬一 * 弧度) * Math.cos(纬二 * 弧度) * Math.sin(经差 / 2) * Math.sin(经差 / 2)
-	return 6371 * 2 * Math.atan2(Math.sqrt(甲), Math.sqrt(1 - 甲))
-}
-
-function 委托距离(委托 : 任务) : number {
-	const 位置 = 我的位置.value
-	if (位置 == null || 委托.位置 == null) return -1
-	return 球面距离(位置.经度, 位置.纬度, 委托.位置.经度, 委托.位置.纬度)
-}
-
-function 距离文案(委托 : 任务) : string {
-	const 公里 = 委托距离(委托)
-	if (公里 < 0) return 位置短文案(委托)
-	if (公里 < 1) return '距离 ' + Math.round(公里 * 1000) + 'm'
-	return '距离 ' + 公里.toFixed(1) + 'km'
-}
-
-/* ---------------- 分类推断 ---------------- */
-
-function 取昵称(编号 : string) : string {
-	for (let i = 0; i < 昵称表.value.length; i++) {
-		if (昵称表.value[i].编号 == 编号) return 昵称表.value[i].昵称
+function 返回上一页() {
+	const 页数 = getCurrentPages().length
+	if (页数 > 1) {
+		uni.navigateBack({ delta: 1 })
+	} else {
+		弹出提示('返回上一页')
 	}
+}
+
+function 我的接单() {
+	弹出提示('已打开我的委托记录')
+}
+
+function 发布新委托() {
+	弹出提示('正在前往发布委托...')
+}
+
+function 高级筛选() {
+	弹出提示('筛选面板：按积分区间与信用分过滤')
+}
+
+function 取键(事件 : any) : string {
+	const 值 = 事件.currentTarget.dataset['key']
+	if (typeof 值 == 'string') return 值 as string
 	return ''
 }
 
-/* ---------------- 委托列表 → 设计稿卡片 ---------------- */
-
-function 转卡片(委托 : 任务) : 委托卡 {
-	const 规则 = 推断分类(委托.标题, 委托.描述)
-	const 分类名 = 规则 == null ? '综合' : 规则.名称
-	const 剩余毫秒 = 时间戳(委托.投标截止时间) - Date.now()
-	const 紧急 = 剩余毫秒 > 0 && 剩余毫秒 <= 6 * 3600 * 1000
-	const 昵称 = 取昵称(委托.发布者编号)
-	const 编号 = 委托.发布者编号
-	const 报酬 = 委托.报酬积分
-
-	// 右上角三种样式对应设计稿三种卡片：技能卡看剩余时间、设计卡看报名状态、跑腿卡看截止时间
-	let 右上样式 = '状态'
-	let 右上主 = 委托.任务状态
-	let 右上副 = ''
-	if (分类名 == '技能开发') {
-		右上样式 = '剩余'
-		右上主 = 剩余文案(委托)
-		右上副 = 截止文案(委托)
-	} else if (分类名 == '跑腿代办') {
-		右上样式 = '截止'
-	} else if (分类名 == '学习互助') {
-		右上样式 = '按钮'
-	}
-
-	return {
-		键: 委托.任务编号,
-		编号: 委托.任务编号,
-		分类: 分类名,
-		标签: 规则 == null ? '📌 综合委托' : 规则.标签,
-		标签色: 规则 == null ? 'zi' : 规则.色,
-		紧急: 紧急,
-		主推: 紧急,
-		标题: 委托.标题,
-		积分: 报酬 == null ? '待定' : '+' + 格式化数量(报酬) + ' 积分',
-		头像: 取头像(编号),
-		委托人: 昵称 != '' ? 昵称 : '委托方 ' + 编号.slice(0, 6),
-		副标题: 分类名 == '跑腿代办' ? 位置短文案(委托) : 发布文案(委托.创建时间),
-		右上主: 右上主,
-		右上副: 右上副,
-		右上样式: 右上样式,
-		距离: 距离文案(委托),
-		截止: 截止文案(委托),
-	}
+function 切换分类(事件 : any) {
+	const 键 = 取键(事件)
+	if (键 != '') 当前分类.value = 键
 }
 
-function 截止权重(委托 : 任务) : number {
-	const 数值 = 时间戳(委托.投标截止时间) > 0 ? 时间戳(委托.投标截止时间) : 时间戳(委托.截止时间)
-	if (数值 == 0) return 9999999999999
-	return 数值
+function 切换模式(事件 : any) {
+	const 键 = 取键(事件)
+	if (键 == '') return
+	当前模式.value = 键
+	const 选项 = 可用状态选项.value
+	let 仍可用 = false
+	for (let i = 0; i < 选项.length; i++) {
+		if (选项[i].值 == 当前状态.value && !选项[i].禁用) 仍可用 = true
+	}
+	if (!仍可用) 当前状态.value = '全部'
 }
 
-function 排序委托(列表 : 任务[]) {
-	if (排序.value == '积分最高') {
-		列表.sort((甲 : 任务, 乙 : 任务) : number => (乙.报酬积分 ?? 0) - (甲.报酬积分 ?? 0))
-		return
-	}
-	if (排序.value == '即将截止') {
-		列表.sort((甲 : 任务, 乙 : 任务) : number => 截止权重(甲) - 截止权重(乙))
-		return
-	}
-	if (排序.value == '距离最近' && 我的位置.value != null) {
-		列表.sort((甲 : 任务, 乙 : 任务) : number => {
-			const 甲距 = 委托距离(甲)
-			const 乙距 = 委托距离(乙)
-			const 甲值 = 甲距 < 0 ? 99999999 : 甲距
-			const 乙值 = 乙距 < 0 ? 99999999 : 乙距
-			return 甲值 - 乙值
-		})
-		return
-	}
-	// 默认排序，以及「距离最近」还没拿到定位时的兜底：按最新发布
-	列表.sort((甲 : 任务, 乙 : 任务) : number => 时间戳(乙.创建时间) - 时间戳(甲.创建时间))
-}
-
-/* ---------------- 计算属性 ---------------- */
-
-const 卡片列表 = computed(() : 委托卡[] => {
-	const 词 = 搜索词.value.trim().toLowerCase()
-	const 筛选后 : 任务[] = []
-	for (let i = 0; i < 委托列表.value.length; i++) {
-		const 委托 = 委托列表.value[i]
-		if (分类.value != '全部' && 推断分类名(委托.标题, 委托.描述) != 分类.value) continue
-		if (词 != '') {
-			const 文本 = (委托.标题 + ' ' + 委托.描述 + ' ' + 位置短文案(委托)).toLowerCase()
-			if (!文本.includes(词)) continue
-		}
-		筛选后.push(委托)
-	}
-	排序委托(筛选后)
-	const 结果 : 委托卡[] = []
-	for (let i = 0; i < 筛选后.length; i++) 结果.push(转卡片(筛选后[i]))
-	return 结果
-})
-
-const 积分文案 = computed(() : string => {
-	const 账户 = 积分.value
-	if (账户 == null) return '—'
-	return 格式化数量(账户.可用积分)
-})
-
-// 「今日已领」= 当前列表里被我接下的条数
-const 今日已领 = computed(() : number => {
-	const 我 = 当前用户.value
-	if (我 == null) return 0
-	let 数 = 0
-	for (let i = 0; i < 委托列表.value.length; i++) {
-		if (委托列表.value[i].接单者编号 == 我.用户编号) 数++
-	}
-	return 数
-})
-
-const 剩余次数 = computed(() : number => {
-	const 剩 = 配额上限 - 今日已领.value
-	return 剩 > 0 ? 剩 : 0
-})
-
-const 进度宽 = computed(() : number => Math.round(今日已领.value * 100 / 配额上限))
-
-const 列表为空 = computed(() : boolean => 卡片列表.value.length == 0)
-
-/* ---------------- 接口 ---------------- */
-
-async function 刷新委托() {
-	正在加载.value = true
-	错误信息.value = ''
-	try {
-		const 列表 = await 发送请求<任务[]>('/tasks')
-		// 任务里只有发布者编号，先补昵称再一次性赋值渲染：
-		// 先把列表画出来再异步回填昵称，卡片不会跟着重绘（实测停在「委托方 编号」）
-		await 补充昵称(列表)
-		委托列表.value = 列表
-	} catch (原因) {
-		错误信息.value = 原因 instanceof Error ? 原因.message : '加载委托失败'
-	} finally {
-		正在加载.value = false
-	}
-}
-
-async function 刷新积分() {
-	当前用户.value = 读取当前用户()
-	if (当前用户.value == null) {
-		积分.value = null
-		return
-	}
-	try {
-		积分.value = await 发送请求<积分账户>('/my/points')
-	} catch {
-		// 积分只是顶部展示，失败不影响列表
-		积分.value = null
-	}
-}
-
-// 任务接口只给发布者编号：逐条补昵称，最多补 12 条，查不到就继续用编号兜底。
-// 已经查过的编号记在 昵称表 里，切换标签再回来不会重复请求。
-async function 补充昵称(列表 : 任务[]) {
-	const 待查 : string[] = []
-	const 我 = 当前用户.value
-	for (let i = 0; i < 列表.length && 待查.length < 12; i++) {
-		const 编号 = 列表[i].发布者编号
-		if (编号 == '') continue
-		if (我 != null && 编号 == 我.用户编号) continue
-		if (取昵称(编号) != '' || 待查.includes(编号)) continue
-		待查.push(编号)
-	}
-	if (待查.length == 0) return
-
-	const 新昵称 : 昵称项[] = []
-	for (let i = 0; i < 待查.length; i++) {
-		try {
-			const 资料 = await 发送请求<用户详细信息>('/users/' + encodeURIComponent(待查[i]))
-			新昵称.push({ 编号: 待查[i], 昵称: 资料.昵称 })
-		} catch {
-			// 查不到就保留编号，不影响列表
+function 切换状态(事件 : any) {
+	const 键 = 取键(事件)
+	if (键 == '') return
+	const 选项 = 可用状态选项.value
+	for (let i = 0; i < 选项.length; i++) {
+		if (选项[i].值 == 键) {
+			if (选项[i].禁用) return
+			当前状态.value = 键
+			return
 		}
 	}
-	if (新昵称.length == 0) return
-	昵称表.value = 昵称表.value.concat(新昵称)
 }
 
-/* ---------------- 交互 ---------------- */
-
-function 切换分类(事件 : { currentTarget : { dataset : Record<string, unknown> } }) {
-	const 键 = 事件.currentTarget.dataset['key']
-	if (typeof 键 != 'string') return
-	分类.value = 键
+function 切换排序(事件 : any) {
+	const 键 = 取键(事件)
+	if (键 != '') 当前排序.value = 键
 }
 
-function 切换排序(事件 : { currentTarget : { dataset : Record<string, unknown> } }) {
-	const 键 = 事件.currentTarget.dataset['key']
-	if (typeof 键 != 'string') return
-	排序.value = 键
-	// 只在用户点「距离最近」时请求定位：不主动弹权限，失败退回最新发布
-	if (键 == '距离最近' && 我的位置.value == null) 获取我的位置()
+function 清空搜索() {
+	搜索关键词.value = ''
 }
 
-function 获取我的位置() {
-	uni.getLocation({
-		type: 'gcj02',
-		success: (结果) => {
-			我的位置.value = { 经度: 结果.longitude, 纬度: 结果.latitude }
-		},
-		fail: () => {
-			uni.showToast({ title: '未获取到当前位置，已按最新发布排序', icon: 'none' })
-			排序.value = '最新发布'
-		},
-	})
+function 重置全部筛选() {
+	当前模式.value = '全部'
+	当前分类.value = '全部'
+	当前状态.value = '全部'
+	搜索关键词.value = ''
+	弹出提示('已重置全部筛选条件')
 }
 
-// 卡片与按钮统一进详情页：投标 / 撤回 / 选人都在详情里，列表不再重复实现一套
-function 打开委托(事件 : { currentTarget : { dataset : Record<string, unknown> } }) {
-	const 编号 = 事件.currentTarget.dataset['id']
-	if (typeof 编号 != 'string' || 编号 == '') return
-	uni.navigateTo({ url: '/pages/weituo/weituo?id=' + encodeURIComponent(编号) })
+/* ---------------- 右滑抢单 ---------------- */
+
+function 取轨道基准宽() : number {
+	const 宽 = 窗口宽.value > 440 ? 440 : 窗口宽.value
+	return 宽 - 32
 }
 
-/** 独立页面内回首页标签：reLaunch 带 tab 参数，首页 onLoad 会据此定位标签 */
-function 看积分攻略() {
-	uni.reLaunch({ url: '/pages/shou_ye/shou_ye?tab=我的' })
+const 最大偏移 = computed(() : number => {
+	const 值 = 取轨道基准宽() - 44
+	return 值 > 40 ? 值 : 40
+})
+
+const 拖动键 = ref('')
+const 起始X = ref(0)
+const 正在滑动 = ref(false)
+
+function 找卡(编号 : string) : 委托卡 | null {
+	const 列表 = 委托列表.value
+	for (let i = 0; i < 列表.length; i++) {
+		if (列表[i].编号 == 编号) return 列表[i]
+	}
+	return null
 }
 
-function 去发布() {
-	uni.navigateTo({ url: '/pages/fabuweituo/fa_bu_w_t' })
+function 取触点X(事件 : any) : number {
+	const 触点 = 事件.touches
+	if (触点 == null || 触点.length == 0) return -99999
+	return 触点[0].clientX as number
 }
 
-function 提示(文字 : string) {
-	uni.showToast({ title: 文字, icon: 'none' })
+function 开始滑动抢单(事件 : any) {
+	const 键 = 取键(事件)
+	if (键 == '') return
+	const 卡 = 找卡(键)
+	if (卡 == null || 卡.已锁定) return
+	if (剩余配额.value <= 0) {
+		弹出提示('今日接单配额已用完，请明日再来')
+		return
+	}
+	const 触点X = 取触点X(事件)
+	if (触点X == -99999) return
+	拖动键.value = 键
+	正在滑动.value = true
+	起始X.value = 触点X - 卡.偏移
 }
 
-// onShow 覆盖「从详情页返回」，onMounted 覆盖页面首次载入
-// （本页现在是独立页面，两个生命周期都会触发），再用 400ms 节流避免首帧双跑
-let 上次初始化 = 0
-function 初始化页面() {
-	const 现在 = Date.now()
-	if (现在 - 上次初始化 < 400) return
-	上次初始化 = 现在
+function 移动滑动抢单(事件 : any) {
+	if (!正在滑动.value || 拖动键.value == '') return
+	const 卡 = 找卡(拖动键.value)
+	if (卡 == null || 卡.已锁定) return
+	const 触点X = 取触点X(事件)
+	if (触点X == -99999) return
+	let 偏移 = 触点X - 起始X.value
+	if (偏移 < 0) 偏移 = 0
+	if (偏移 > 最大偏移.value) 偏移 = 最大偏移.value
+	卡.偏移 = 偏移
+}
+
+function 结束滑动抢单() {
+	const 键 = 拖动键.value
+	if (键 == '') return
+	const 卡 = 找卡(键)
+	拖动键.value = ''
+	正在滑动.value = false
+	if (卡 == null || 卡.已锁定) return
+	if (卡.偏移 >= 最大偏移.value * 0.8) {
+		卡.已锁定 = true
+		卡.偏移 = 最大偏移.value
+		卡.时间前缀 = '已抢单 · '
+		卡.时间色 = 'yan_se_zhu_se'
+		if (已领配额.value < 总配额) 已领配额.value = 已领配额.value + 1
+		if (卡.抢单提示 != '') {
+			弹出提示(卡.抢单提示)
+		} else {
+			弹出提示('已抢单锁定')
+		}
+	} else {
+		卡.偏移 = 0
+	}
+}
+
+function 获取滑动填充百分比(卡 : 委托卡) : number {
+	if (最大偏移.value <= 0) return 0
+	const 值 = Math.round((卡.偏移 / 最大偏移.value) * 100)
+	return 值 > 100 ? 100 : 值
+}
+
+function 前往委托详情(事件 : any) {
+	const 键 = 取键(事件)
+	if (键 == '') return
+	uni.navigateTo({ url: '/pages/weituo/weituo?id=' + encodeURIComponent(键) })
+}
+
+/* ---------------- 呼吸圆点（设计稿 1.8s 脉冲） ---------------- */
+
+const 脉冲 = ref(false)
+let 脉冲定时器 : any = null
+
+onMounted(() => {
+	脉冲定时器 = setInterval(() => {
+		脉冲.value = !脉冲.value
+	}, 900)
+	/* 重新取一次窗口宽度，兼容旋转/分屏 */
 	const 信息 : any = uni.getSystemInfoSync()
-	状态栏高.value = 信息.statusBarHeight ?? 0
-	窗口底高.value = 信息.windowBottom ?? 0
-	当前用户.value = 读取当前用户()
-	void 刷新委托()
-	void 刷新积分()
-}
-onShow(初始化页面)
-onMounted(初始化页面)
+	if (信息 != null && 信息.windowWidth != null) 窗口宽.value = 信息.windowWidth as number
+})
+
+onUnmounted(() => {
+	if (脉冲定时器 != null) {
+		clearInterval(脉冲定时器)
+		脉冲定时器 = null
+	}
+	if (提示定时器 != null) {
+		clearTimeout(提示定时器)
+		提示定时器 = null
+	}
+})
+
+const 脉冲样式 = computed(() : any => {
+	return {
+		transform: 脉冲.value ? 'scale(1.35)' : 'scale(1)',
+		opacity: 脉冲.value ? 0.4 : 0.9,
+		transitionProperty: 'transform, opacity',
+		transitionDuration: '900ms',
+		transitionTimingFunction: 'ease-in-out'
+	}
+})
+
+const 顶栏占位高 = computed(() : string => (状态栏高.value + 183) + 'px')
+const 提示层顶 = computed(() : string => (状态栏高.value + 96) + 'px')
 </script>
 
 <template>
-	<view class="gc_ye">
-		<view
-			class="gc_nei_rong"
-			:style="{ paddingTop: (68 + 状态栏高) + 'px', paddingBottom: (82 + 窗口底高) + 'px' }"
-		>
-			<!-- 1. 积分钱包 + 今日配额 -->
-			<view class="gc_ji_fen_ka">
-				<image class="gc_guang_zi" src="/static/guang/zi_08.png" mode="scaleToFill"></image>
-				<image class="gc_guang_lv" src="/static/guang/lv_10.png" mode="scaleToFill"></image>
+	<view class="ying_yong_gen">
+		<view class="ye_mian_wai_ke">
 
-				<view class="gc_ji_fen_nei">
-					<view class="gc_ji_fen_hang">
-						<view class="gc_ji_fen_zuo">
-							<view class="gc_ji_fen_biao">
-								<image class="gc_tu_16" src="/static/wei_tuo/guang_chang/icons/toll.svg" mode="aspectFit"></image>
-								<text class="gc_ji_fen_biao_zi">我的可用积分</text>
-							</view>
-							<view class="gc_ji_fen_shu_hang">
-								<text class="gc_ji_fen_shu">{{ 积分文案 }}</text>
-								<text class="gc_ji_fen_dan">PTS</text>
-							</view>
+			<!-- 顶部导航栏 + 委托分类/委托状态切换栏（吸顶） -->
+			<view class="ding_bu_dao_hang" :style="{ paddingTop: 状态栏高 + 'px' }">
+				<view class="dao_hang_nei_rong">
+					<view class="heng_pai zhan_man dui_qi_zhong jian_ju_10">
+						<view class="tu_biao_an_niu" @click="返回上一页">
+							<image class="tu_biao_20" src="/static/wei_tuo/guang_chang/qian/arrow_back.svg" mode="aspectFit"></image>
 						</view>
-						<view class="gc_gong_lue" @click="看积分攻略">
-							<image class="gc_tu_16" src="/static/wei_tuo/guang_chang/icons/lightbulb.svg" mode="aspectFit"></image>
-							<text class="gc_gong_lue_zi">赚积分攻略</text>
+						<text class="wen_ben_biao_ti_da yan_se_zhu_wen wai_ju_ling jj_l_10">委托广场</text>
+						<view class="zhuang_tai_jiao_nang jj_l_10">
+							<view class="zhuang_tai_yuan_dian" :style="脉冲样式"></view>
+							<text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_5">320+ 委托</text>
 						</view>
 					</view>
 
-					<view class="gc_pei_e_hang">
-						<view class="gc_pei_e_zuo">
-							<view class="gc_pei_e_wen">
-								<text class="gc_pei_e_biao">今日已领任务配额</text>
-								<text class="gc_pei_e_shu">{{ 今日已领 }} / {{ 配额上限 }}</text>
-							</view>
-							<view class="gc_jin_du_cao">
-								<view class="gc_jin_du_tiao" :style="{ width: 进度宽 + '%' }"></view>
+					<view class="heng_pai dui_qi_zhong jian_ju_8 bu_suo_fang">
+						<view class="tu_biao_an_niu" @click="我的接单">
+							<image class="tu_biao_20" src="/static/wei_tuo/guang_chang/qian/assignment_h.svg" mode="aspectFit"></image>
+						</view>
+						<view class="tu_biao_an_niu tu_biao_an_niu_zhu_se" @click="发布新委托">
+							<image class="tu_biao_20" src="/static/wei_tuo/guang_chang/qian/add.svg" mode="aspectFit"></image>
+						</view>
+					</view>
+				</view>
+
+				<!-- 接单模式 / 委托分类 / 委托状态 Tab -->
+				<view class="zhuang_tai_qie_huan_lan">
+					<view class="heng_pai dui_qi_zhong jian_ju_12">
+						<text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">接单模式</text>
+						<view class="fen_duan_gui_dao jj_l_12">
+							<view
+								v-for="模式 in 模式选项列表"
+								:key="模式.值"
+								class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou"
+								:class="当前模式 == 模式.值 ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+								:data-key="模式.值"
+								@click="切换模式"
+							>
+								<image v-if="模式.图标 != ''" class="tu_biao_13" :src="模式.图标" mode="aspectFit"></image>
+								<text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve jj_l_2" :class="当前模式 == 模式.值 ? 'yan_se_zhu_wen zi_zhong_cu' : 'yan_se_ci_wen'">{{ 模式.标签 }}</text>
 							</view>
 						</view>
-						<view class="gc_sheng_yu">
-							<view class="gc_sheng_yu_dian"></view>
-							<text class="gc_sheng_yu_zi">今日剩余 {{ 剩余次数 }} 次机会</text>
+					</view>
+
+					<view class="heng_pai dui_qi_zhong jian_ju_12">
+						<text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">委托分类</text>
+						<view class="fen_duan_gui_dao jj_l_12">
+							<view
+								v-for="分类 in 分类选项列表"
+								:key="分类.值"
+								class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou"
+								:class="当前分类 == 分类.值 ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+								:data-key="分类.值"
+								@click="切换分类"
+							>
+								<text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="当前分类 == 分类.值 ? 'yan_se_zhu_wen zi_zhong_cu' : 'yan_se_ci_wen'">{{ 分类.标签 }}</text>
+							</view>
+						</view>
+					</view>
+
+					<view class="heng_pai dui_qi_zhong jian_ju_12">
+						<text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">委托状态</text>
+						<view class="fen_duan_gui_dao jj_l_12">
+							<view
+								v-for="状态项 in 可用状态选项"
+								:key="状态项.值"
+								class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou"
+								:class="当前状态 == 状态项.值 ? 'fen_duan_xuan_xiang_ji_huo' : (状态项.禁用 ? 'fen_duan_xuan_xiang_jin_yong' : '')"
+								:data-key="状态项.值"
+								@click="切换状态"
+							>
+								<text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="状态项.禁用 ? 'yan_se_jin_yong' : (当前状态 == 状态项.值 ? 'yan_se_zhu_wen zi_zhong_cu' : 'yan_se_ci_wen')">{{ 状态项.标签 }}</text>
+							</view>
 						</view>
 					</view>
 				</view>
 			</view>
 
-			<!-- 2. 搜索框 + 分类胶囊 -->
-			<view class="gc_sou_suo_qu">
-				<view class="gc_sou_suo">
-					<image class="gc_sou_suo_zuo" src="/static/wei_tuo/guang_chang/icons/search.svg" mode="aspectFit"></image>
-					<input
-						class="gc_sou_suo_kuang"
-						v-model="搜索词"
-						placeholder="搜索任务关键词、技能、地点..."
-						placeholder-class="gc_zhan_wei"
-					/>
-					<view class="gc_sou_suo_you" @click="提示('筛选条件即将上线')">
-						<image class="gc_tu_18" src="/static/wei_tuo/guang_chang/icons/tune.svg" mode="aspectFit"></image>
+			<!-- 固定顶栏占位 -->
+			<view :style="{ height: 顶栏占位高 }"></view>
+
+			<!-- 主体内容区 -->
+			<view class="zhu_ti_nei_rong">
+
+				<!-- 实时大厅状态条 -->
+				<view class="shi_shi_heng_tiao">
+					<view class="heng_pai dui_qi_zhong jian_ju_6">
+						<image class="tu_biao_14" src="/static/wei_tuo/guang_chang/qian/radar.svg" mode="aspectFit"></image>
+						<text class="wen_ben_biao_qian_xiao yan_se_zhu_se">实时大厅 · 128 位探索者在线</text>
+					</view>
+					<view class="bai_se_jiao_nang jj_t_8">
+						<image class="tu_biao_13" src="/static/wei_tuo/guang_chang/qian/verified_user.svg" mode="aspectFit"></image>
+						<text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_t_8">智能托管中</text>
 					</view>
 				</view>
 
-				<scroll-view class="gc_shai_tiao" direction="horizontal" :show-scrollbar="false">
-					<view class="gc_shai_hang">
+				<!-- 1. 今日配额区块 -->
+				<view class="bai_se_qu_kuai bai_se_qu_kuai_jin_cou">
+					<view class="pei_e_ka_pian">
+						<view class="shu_pai zhan_man jian_ju_6">
+							<view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
+								<text class="wen_ben_biao_qian_xiao yan_se_ci_wen">今日已领任务配额</text>
+								<text class="wen_ben_biao_qian_xiao yan_se_zhu_wen zi_zhong_cu deng_kuan_shu_zi">{{ 已领配额 }} / {{ 总配额 }}</text>
+							</view>
+							<view class="jin_du_gui_dao jj_t_6">
+								<view class="jin_du_tian_chong" :style="{ width: 配额百分比 + '%' }"></view>
+							</view>
+						</view>
+						<view class="xiao_jiao_nang_lv jj_l_12">
+							<view class="zhuang_tai_yuan_dian"></view>
+							<text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi jj_l_4">今日剩余 {{ 剩余配额 }} 次机会</text>
+						</view>
+					</view>
+				</view>
+
+				<!-- 2. 搜索、模式筛选与排序区块 -->
+				<view class="bai_se_qu_kuai">
+					<view class="sou_suo_rong_qi">
+						<image class="tu_biao_20" src="/static/wei_tuo/guang_chang/qian/search_ruo.svg" mode="aspectFit"></image>
+						<input
+							v-model="搜索关键词"
+							class="sou_suo_shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_t_12"
+							placeholder="搜索任务关键词、技能、地点..."
+							placeholder-class="zhan_wei_wen"
+							:maxlength="60"
+						/>
+						<view v-if="搜索关键词 != ''" class="sou_suo_shai_xuan_an_niu jj_t_12" @click="清空搜索">
+							<image class="tu_biao_16" src="/static/wei_tuo/guang_chang/qian/close_ruo.svg" mode="aspectFit"></image>
+						</view>
+						<view class="sou_suo_shai_xuan_an_niu" @click="高级筛选">
+							<image class="tu_biao_18" src="/static/wei_tuo/guang_chang/qian/tune.svg" mode="aspectFit"></image>
+						</view>
+					</view>
+
+					<!-- 模式分段过滤 -->
+					<view class="fen_duan_gui_dao">
 						<view
-							v-for="项 in 分类筛选项"
-							:key="项.键"
-							class="gc_shai_an"
-							:class="分类 == 项.键 ? 'gc_shai_an_ji' : ''"
-							:data-key="项.键"
+							v-for="模式 in 模式选项列表"
+							:key="模式.值"
+							class="fen_duan_xuan_xiang"
+							:class="当前模式 == 模式.值 ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+							:data-key="模式.值"
+							@click="切换模式"
+						>
+							<image v-if="模式.图标 != ''" class="tu_biao_15" :src="模式.图标" mode="aspectFit"></image>
+							<text class="wen_ben_biao_qian_zhong jj_l_2" :class="当前模式 == 模式.值 ? 'yan_se_zhu_wen zi_zhong_cu' : 'yan_se_ci_wen'">{{ 模式.标签 }}</text>
+						</view>
+					</view>
+
+					<!-- 委托分类筛选（中正对称布局） -->
+					<view class="heng_pai dui_qi_zhong jian_ju_6 ju_zhong">
+						<view
+							v-for="分类 in 分类选项列表"
+							:key="分类.值"
+							class="fen_lei_jiao_nang"
+							:class="当前分类 == 分类.值 ? 'fen_lei_jiao_nang_ji_huo' : ''"
+							:data-key="分类.值"
 							@click="切换分类"
 						>
-							<text class="gc_shai_zi" :class="分类 == 项.键 ? 'gc_shai_zi_ji' : ''">{{ 项.标签 }}</text>
+							<text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="当前分类 == 分类.值 ? 'yan_se_zhu_se zi_zhong_cu' : 'yan_se_ci_wen'">{{ 分类.标签 }}</text>
 						</view>
 					</view>
-				</scroll-view>
+
+					<!-- 排序栏（中正对称且兼顾单手触达） -->
+					<view class="heng_pai dui_qi_zhong ju_zhong">
+						<view class="heng_pai dui_qi_zhong jian_ju_12">
+							<view
+								v-for="排序 in 排序选项列表"
+								:key="排序.值"
+								class="pai_xu_an_niu"
+								:data-key="排序.值"
+								@click="切换排序"
+							>
+								<text class="wen_ben_biao_qian_zhong" :class="当前排序 == 排序.值 ? 'yan_se_zhu_se zi_zhong_cu' : 'yan_se_ci_wen'">{{ 排序.标签 }}</text>
+								<image
+									v-if="排序.值 == '最新' && 当前排序 == '最新'"
+									class="tu_biao_15 jj_l_2"
+									src="/static/wei_tuo/guang_chang/qian/arrow_drop_down_lv.svg"
+									mode="aspectFit"
+								></image>
+							</view>
+						</view>
+					</view>
+				</view>
+
+				<!-- 3. 委托卡片流 -->
+				<view v-if="筛选后委托列表.length > 0" class="wei_tuo_lie_biao">
+					<view v-for="委托 in 筛选后委托列表" :key="委托.编号" class="bai_se_qu_kuai">
+						<!-- 顶行：截止时间 + 分类标签 + 委托积分 -->
+						<view class="heng_pai dui_qi_zhong liang_duan_dui_qi jian_ju_8">
+							<view class="heng_pai zhan_man dui_qi_zhong jian_ju_8">
+								<view class="heng_pai dui_qi_zhong jian_ju_4 ke_shuo_fang">
+									<image class="tu_biao_18" src="/static/wei_tuo/guang_chang/qian/timer.svg" mode="aspectFit"></image>
+									<view class="heng_pai dui_qi_zhong ke_shuo_fang jj_l_8">
+										<text class="wen_ben_zheng_wen yan_se_zhu_wen zi_zhong_cu">{{ 委托.时间前缀 }}</text>
+										<text class="wen_ben_zheng_wen zi_zhong_cu" :class="委托.时间色">{{ 委托.时间高亮 }}</text>
+										<text class="wen_ben_zheng_wen yan_se_zhu_wen zi_zhong_cu">{{ 委托.时间后缀 }}</text>
+									</view>
+								</view>
+								<view class="jj_l_8" :class="分类胶囊类(委托.分类)">
+									<image class="tu_biao_12" :src="分类图标(委托.分类)" mode="aspectFit"></image>
+									<text class="wen_ben_biao_qian_xiao jj_l_8" :class="分类文字色类(委托.分类)">{{ 分类胶囊类(委托.分类) == 'xiao_jiao_nang_hui' ? '通用委托' : 委托.分类 }}</text>
+								</view>
+								<view v-if="委托.模式 == '竞标' && 委托.卡片类型 != '竞标'" class="xiao_jiao_nang_lv jj_t_12">
+									<image class="tu_biao_12" src="/static/wei_tuo/guang_chang/qian/military_lv.svg" mode="aspectFit"></image>
+									<text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi jj_t_12">{{ 委托.竞标人数 }}人竞标</text>
+								</view>
+							</view>
+							<text class="wen_ben_ji_fen_zhong yan_se_zhu_se deng_kuan_shu_zi bu_suo_fang">{{ 委托.积分 }}</text>
+						</view>
+
+						<!-- 卡片主体 A：通用抢单型（标题 + 需求描述框） -->
+						<view v-if="委托.卡片类型 == '通用抢单'" class="shu_pai jian_ju_6">
+							<text class="wen_ben_biao_ti_xiao yan_se_zhu_wen wai_ju_ling">{{ 委托.标题 }}</text>
+							<view class="xu_qiu_miao_shu_he jj_t_6">
+								<text class="wen_ben_zheng_wen_xiao yan_se_ci_wen wai_ju_ling">{{ 委托.描述 }}</text>
+							</view>
+						</view>
+
+						<!-- 卡片主体 B：竞标结构化双行 -->
+						<view v-else-if="委托.卡片类型 == '竞标'" class="shu_pai jian_ju_4">
+							<view class="lu_xian_hang">
+								<view class="ju_li_zuo_lie">
+									<text class="wen_ben_zheng_wen_da yan_se_zhu_wen deng_kuan_shu_zi">{{ 委托.竞标人数 }}</text>
+									<text class="wen_ben_biao_qian_xiao yan_se_ci_wen">人竞标</text>
+								</view>
+								<view class="shu_pai zhan_man jian_ju_2 jj_l_12">
+									<text class="wen_ben_biao_ti_xiao yan_se_zhu_wen wai_ju_ling">{{ 委托.标题 }}</text>
+									<text class="wen_ben_zheng_wen_xiao yan_se_ci_wen wai_ju_ling jj_t_2">{{ 委托.副标题 }}</text>
+								</view>
+							</view>
+
+							<view class="lu_xian_hang dui_qi_zhong jj_t_4">
+								<view class="ju_li_zuo_lie nei_shang_ling">
+									<view class="lu_xian_lian_jie_xian"></view>
+								</view>
+								<view class="zhan_man jj_l_12"></view>
+							</view>
+
+							<view class="lu_xian_hang dui_qi_zhong jj_t_4">
+								<view class="ju_li_zuo_lie nei_shang_ling">
+									<text class="wen_ben_zheng_wen_da yan_se_zhu_wen deng_kuan_shu_zi">{{ 委托.交付天数 }}</text>
+									<text class="wen_ben_biao_qian_xiao yan_se_ci_wen">天交付</text>
+								</view>
+								<view class="zhan_man jj_l_12">
+									<text class="wen_ben_biao_ti_xiao yan_se_zhu_wen">{{ 委托.交付标准 }}</text>
+								</view>
+							</view>
+						</view>
+
+						<!-- 卡片主体 C：运输配送路线（取货点 -> 距离 -> 送达点） -->
+						<view v-else-if="委托.卡片类型 == '运输配送'" class="shu_pai jian_ju_4">
+							<view class="lu_xian_hang">
+								<view class="ju_li_zuo_lie">
+									<text class="wen_ben_zheng_wen_da yan_se_zhu_wen deng_kuan_shu_zi">{{ 委托.取货距离 }}</text>
+									<text class="wen_ben_biao_qian_xiao yan_se_ruo_wen">m</text>
+								</view>
+								<view class="shu_pai zhan_man jian_ju_2 jj_l_12">
+									<text class="wen_ben_biao_ti_xiao yan_se_zhu_wen wai_ju_ling">{{ 委托.取货地点 }}</text>
+									<text class="wen_ben_zheng_wen_xiao yan_se_ci_wen wai_ju_ling jj_t_2">{{ 委托.副标题 }}</text>
+									<view class="qu_huo_ma_biao jj_t_6">
+										<image class="tu_biao_14" src="/static/wei_tuo/guang_chang/qian/confirmation_number.svg" mode="aspectFit"></image>
+										<text class="wen_ben_biao_qian_zhong yan_se_shen_cheng jj_t_2">取货码</text>
+										<text class="wen_ben_biao_qian_zhong yan_se_zhu_wen zi_zhong_cu deng_kuan_shu_zi jj_t_2">{{ 委托.取货码 }}</text>
+									</view>
+								</view>
+							</view>
+
+							<view class="lu_xian_hang dui_qi_zhong">
+								<view class="ju_li_zuo_lie nei_shang_ling">
+									<view class="lu_xian_lian_jie_duan"></view>
+									<view class="xiao_jiao_nang_lv wai_shang_xia_2">
+										<text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi">{{ 委托.配送距离 }}</text>
+									</view>
+									<view class="lu_xian_lian_jie_duan"></view>
+								</view>
+								<view class="zhan_man jj_l_12"></view>
+							</view>
+
+							<view class="lu_xian_hang dui_qi_zhong">
+								<view class="ju_li_zuo_lie nei_shang_ling">
+									<text class="wen_ben_zheng_wen_da yan_se_zhu_wen deng_kuan_shu_zi">{{ 委托.送达总距 }}</text>
+									<text class="wen_ben_biao_qian_xiao yan_se_ruo_wen">m</text>
+								</view>
+								<view class="zhan_man jj_l_12">
+									<text class="wen_ben_biao_ti_xiao yan_se_zhu_wen">{{ 委托.送达地点 }}</text>
+								</view>
+							</view>
+						</view>
+
+						<!-- 卡片主体 D：现场服务（标题 + 目标地点卡） -->
+						<view v-else-if="委托.卡片类型 == '现场服务'" class="shu_pai jian_ju_8">
+							<text class="wen_ben_biao_ti_xiao yan_se_zhu_wen wai_ju_ling">{{ 委托.标题 }}</text>
+							<view class="di_dian_ka_pian jj_t_8">
+								<view class="heng_pai zhan_man dui_qi_zhong jian_ju_8">
+									<image class="tu_biao_18" src="/static/wei_tuo/guang_chang/qian/where_to_vote.svg" mode="aspectFit"></image>
+									<view class="shu_pai zhan_man jian_ju_2 jj_l_8">
+										<text class="wen_ben_biao_qian_xiao yan_se_ruo_wen">目标地点</text>
+										<text class="wen_ben_zheng_wen yan_se_zhu_wen zi_zhong_cu wen_ben_sheng_lve jj_t_2">{{ 委托.目标地点 }}</text>
+									</view>
+								</view>
+								<view class="xiao_jiao_nang_lv jj_t_8">
+									<image class="tu_biao_13" src="/static/wei_tuo/guang_chang/qian/near_me.svg" mode="aspectFit"></image>
+									<text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi jj_t_8">{{ 委托.距离文本 }}</text>
+								</view>
+							</view>
+						</view>
+
+						<!-- 底部操作区：竞标按钮 vs 右滑抢单条 -->
+						<view
+							v-if="委托.模式 == '竞标'"
+							class="zhu_se_an_niu"
+							:class="委托.已锁定 ? 'zhu_se_an_niu_yi_tou' : ''"
+							:data-key="委托.编号"
+							@click="前往委托详情"
+						>
+							<image
+								class="tu_biao_18"
+								:src="委托.已锁定 ? '/static/wei_tuo/guang_chang/qian/military_lv.svg' : '/static/wei_tuo/guang_chang/qian/military_w.svg'"
+								mode="aspectFit"
+							></image>
+							<text class="wen_ben_biao_qian_zhong zi_zhong_cu" :class="委托.已锁定 ? 'yan_se_zhu_se' : 'yan_se_bai'">查看委托</text>
+						</view>
+
+						<view
+							v-else
+							class="hua_dong_qiang_dan_gui_dao"
+							:class="委托.已锁定 ? 'hua_dong_qiang_dan_yi_suo_ding' : ''"
+							:data-key="委托.编号"
+							@touchstart="开始滑动抢单"
+							@touchmove="移动滑动抢单"
+							@touchend="结束滑动抢单"
+							@touchcancel="结束滑动抢单"
+						>
+							<view
+								v-if="!委托.已锁定"
+								class="hua_dong_tian_chong"
+								:style="{ width: 获取滑动填充百分比(委托) + '%' }"
+							></view>
+							<view class="hua_dong_wen_an" :class="委托.已锁定 ? 'hua_dong_wen_an_yi_suo_ding' : ''">
+								<text class="wen_ben_biao_qian_zhong zi_zhong_cu" :class="委托.已锁定 ? 'yan_se_bai' : 'yan_se_shen_cheng'">{{ 委托.已锁定 ? '已抢单锁定' : 委托.滑动文案 }}</text>
+								<image
+									v-if="!委托.已锁定"
+									class="tu_biao_16 jj_l_4"
+									src="/static/wei_tuo/guang_chang/qian/keyboard_double_arrow_right.svg"
+									mode="aspectFit"
+								></image>
+							</view>
+							<view
+								class="hua_dong_hua_kuai"
+								:style="{ left: (委托.已锁定 ? (最大偏移 + 4) : (4 + 委托.偏移)) + 'px' }"
+							>
+								<image
+									class="tu_biao_18"
+									:src="委托.已锁定 ? '/static/wei_tuo/guang_chang/qian/check_h.svg' : '/static/wei_tuo/guang_chang/qian/bolt_cheng.svg'"
+									mode="aspectFit"
+								></image>
+							</view>
+						</view>
+					</view>
+				</view>
+
+				<!-- 空筛选状态 -->
+				<view v-else class="kong_zhuang_tai_he">
+					<image class="tu_biao_32" src="/static/wei_tuo/guang_chang/qian/search_off_ruo.svg" mode="aspectFit"></image>
+					<text class="wen_ben_zheng_wen yan_se_zhu_wen zi_zhong_cu">暂无匹配的委托任务</text>
+					<text class="wen_ben_zheng_wen_xiao yan_se_ci_wen">尝试切换分类、状态或清空搜索关键词</text>
+					<view class="zhong_zhi_an_niu" @click="重置全部筛选">
+						<image class="tu_biao_14" src="/static/wei_tuo/guang_chang/qian/refresh_lv.svg" mode="aspectFit"></image>
+						<text class="wen_ben_biao_qian_xiao yan_se_zhu_se zi_zhong_cu">重置全部筛选</text>
+					</view>
+				</view>
+
 			</view>
+		</view>
 
-			<!-- 3. 排序条 -->
-			<view class="gc_pai_xu">
-				<view class="gc_pai_xu_zuo">
-					<view v-for="项 in 排序项" :key="项" class="gc_pai_xu_an" :data-key="项" @click="切换排序">
-						<text class="gc_pai_xu_zi" :class="排序 == 项 ? 'gc_pai_xu_zi_ji' : ''">{{ 项 }}</text>
-						<image
-							v-if="排序 == 项"
-							class="gc_tu_14"
-							src="/static/wei_tuo/guang_chang/icons/arrow_drop_down.svg"
-							mode="aspectFit"
-						></image>
-					</view>
-				</view>
-				<view class="gc_shi_tu" @click="提示('切换视图')">
-					<image class="gc_tu_18" src="/static/wei_tuo/guang_chang/icons/view_agenda.svg" mode="aspectFit"></image>
-				</view>
-			</view>
-
-			<!-- 4. 委托卡流 -->
-			<view class="gc_ka_liu">
-				<view v-if="正在加载 && 列表为空" class="gc_kong_ka">
-					<text class="gc_kong_biao_ti">正在加载委托…</text>
-				</view>
-
-				<view v-else-if="错误信息 != '' && 列表为空" class="gc_kong_ka">
-					<text class="gc_kong_biao_ti">委托加载失败</text>
-					<text class="gc_kong_fu">{{ 错误信息 }}</text>
-					<view class="gc_kong_an" @click="刷新委托">
-						<text class="gc_kong_an_zi">重新加载</text>
-					</view>
-				</view>
-
-				<view v-else-if="列表为空" class="gc_kong_ka">
-					<text class="gc_kong_biao_ti">{{ 委托列表.length == 0 ? '暂时没有进行中的委托' : '没有匹配的委托' }}</text>
-					<text class="gc_kong_fu">发布一条委托，或者换个关键词再找找。</text>
-					<view class="gc_kong_an" @click="去发布">
-						<text class="gc_kong_an_zi">去发布委托</text>
-					</view>
-				</view>
-
-				<view
-					v-for="卡 in 卡片列表"
-					:key="卡.键"
-					class="gc_ka"
-					:class="卡.主推 ? 'gc_ka_zhu' : ''"
-					:data-id="卡.编号"
-					@click="打开委托"
-				>
-					<image
-						v-if="卡.主推"
-						class="gc_re_guang"
-						src="/static/wei_tuo/guang_chang/hong_20.png"
-						mode="scaleToFill"
-					></image>
-
-					<!-- 卡头：分类标签 / HOT / 距离 + 积分数 -->
-					<view class="gc_ka_tou">
-						<view class="gc_ka_tou_zuo">
-							<view class="gc_biao_qian">
-								<text class="gc_biao_qian_zi" :class="卡.标签色 == 'lv' ? 'gc_biao_qian_zi_lv' : ''">{{ 卡.标签 }}</text>
-								<text v-if="卡.紧急" class="gc_biao_qian_ji"> · 紧急</text>
-							</view>
-							<view v-if="卡.主推" class="gc_hot">
-								<text class="gc_hot_zi">HOT</text>
-							</view>
-							<view v-if="卡.分类 == '跑腿代办'" class="gc_ju_li">
-								<image class="gc_tu_13" src="/static/wei_tuo/guang_chang/icons/location_on.svg" mode="aspectFit"></image>
-								<text class="gc_ju_li_zi">{{ 卡.距离 }}</text>
-							</view>
-						</view>
-						<view class="gc_ji_fen">
-							<image class="gc_tu_16" src="/static/wei_tuo/guang_chang/icons/mint.svg" mode="aspectFit"></image>
-							<text class="gc_ji_fen_zi">{{ 卡.积分 }}</text>
-						</view>
-					</view>
-
-					<text class="gc_ka_biao_ti">{{ 卡.标题 }}</text>
-
-					<!-- 委托人 + 右侧信息 -->
-					<view class="gc_ka_fu">
-						<view class="gc_tou_xiang_qu">
-							<image class="gc_tou_xiang" :src="卡.头像" mode="aspectFill"></image>
-							<view class="gc_tou_wen">
-								<text class="gc_tou_ming">{{ 卡.委托人 }}</text>
-								<text class="gc_tou_fu">{{ 卡.副标题 }}</text>
-							</view>
-						</view>
-
-						<view v-if="卡.右上样式 == '剩余'" class="gc_ka_you">
-							<view class="gc_sheng_yu_hang">
-								<image class="gc_tu_14" src="/static/wei_tuo/guang_chang/icons/timer.svg" mode="aspectFit"></image>
-								<text class="gc_sheng_yu_hang_zi">{{ 卡.右上主 }}</text>
-							</view>
-							<text class="gc_jie_biao">{{ 卡.右上副 }}</text>
-						</view>
-
-						<view v-else-if="卡.右上样式 == '截止'" class="gc_jie_zhi">
-							<image class="gc_tu_14" src="/static/wei_tuo/guang_chang/icons/schedule.svg" mode="aspectFit"></image>
-							<text class="gc_jie_zhi_zi">{{ 卡.截止 }}</text>
-						</view>
-
-						<view v-else-if="卡.右上样式 == '按钮'" class="gc_dui_lian">
-							<text class="gc_dui_lian_zi">参与对练</text>
-						</view>
-
-						<view v-else class="gc_zhuang_tai">
-							<view class="gc_zhuang_tai_dian"></view>
-							<text class="gc_zhuang_tai_zi">{{ 卡.右上主 }}</text>
-						</view>
-					</view>
-
-					<!-- 操作区：按分类给不同主按钮，和设计稿四张卡一致（学习互助只保留右上那枚按钮） -->
-					<view v-if="卡.分类 != '学习互助'" class="gc_ka_an">
-						<view v-if="卡.分类 == '技能开发'" class="gc_liao_an">
-							<image class="gc_tu_20" src="/static/wei_tuo/guang_chang/icons/chat.svg" mode="aspectFit"></image>
-						</view>
-						<view v-if="卡.分类 == '技能开发'" class="gc_zhu_an">
-							<image class="gc_tu_18" src="/static/wei_tuo/guang_chang/icons/bolt.svg" mode="aspectFit"></image>
-							<text class="gc_zhu_an_zi">立即抢单</text>
-						</view>
-
-						<view v-if="卡.分类 == '跑腿代办'" class="gc_dai_an">
-							<image class="gc_tu_18" src="/static/wei_tuo/guang_chang/icons/walk.svg" mode="aspectFit"></image>
-							<text class="gc_dai_an_zi">帮他代取</text>
-						</view>
-
-						<view v-if="卡.分类 != '技能开发' && 卡.分类 != '跑腿代办'" class="gc_ci_an">
-							<text class="gc_ci_an_zi">查看详情</text>
-						</view>
-						<view v-if="卡.分类 != '技能开发' && 卡.分类 != '跑腿代办'" class="gc_ci_an_qiang">
-							<text class="gc_ci_an_qiang_zi">申请接单</text>
-						</view>
-					</view>
-				</view>
-
-				<!-- 已有数据时的刷新失败：单独一条，不淹没列表 -->
-				<view v-if="错误信息 != '' && !列表为空" class="gc_cuo_wu_tiao" @click="刷新委托">
-					<text class="gc_cuo_wu_zi">{{ 错误信息 }}（点击重试）</text>
-				</view>
+		<!-- 轻提示 Toast -->
+		<view v-if="提示内容 != ''" class="qing_ti_shi_ceng" :style="{ top: 提示层顶 }">
+			<view class="qing_ti_shi_jiao_nang">
+				<image class="tu_biao_18" src="/static/wei_tuo/guang_chang/qian/check_circle.svg" mode="aspectFit"></image>
+				<text class="wen_ben_zheng_wen_xiao yan_se_bai">{{ 提示内容 }}</text>
 			</view>
 		</view>
 	</view>
 </template>
 
 <style>
-	/* 设计稿字体：Plus Jakarta Sans（标题/正文）、Space Grotesk（标签/按钮）。
-	   按字重落地为本地 ttf，web 与 App 都不依赖 Google Fonts 外链。 */
+	/* ==========================================================================
+	   uni-app x（uvue / ucss）样式：仅 class 选择器、仅 flex 与定位、样式不继承。
+	   类名与设计稿 委托广场.html 完全一致，便于逐项对照。
+	   ========================================================================== */
 
-	/* uni-app x 的 text 不继承父 view 字体，每类文字单独指定 */
-	.gc_ka_biao_ti, .gc_tou_ming, .gc_kong_biao_ti {
-		font-family: 'PJS700';
-	}
-	.gc_tou_fu, .gc_sou_suo_kuang, .gc_zhan_wei, .gc_kong_fu, .gc_cuo_wu_zi {
-		font-family: 'PJS400';
-	}
-	.gc_ji_fen_shu {
-		font-family: 'PJS800';
-	}
-	.gc_ji_fen_biao_zi, .gc_gong_lue_zi, .gc_pei_e_biao, .gc_pei_e_shu, .gc_sheng_yu_zi,
-	.gc_shai_zi, .gc_shai_zi_ji, .gc_pai_xu_zi, .gc_pai_xu_zi_ji, .gc_biao_qian_zi,
-	.gc_biao_qian_ji, .gc_hot_zi, .gc_ji_fen_zi, .gc_ju_li_zi, .gc_sheng_yu_hang_zi,
-	.gc_jie_biao, .gc_jie_zhi_zi, .gc_zhuang_tai_zi, .gc_dui_lian_zi, .gc_zhu_an_zi,
-	.gc_ci_an_zi, .gc_ci_an_qiang_zi, .gc_dai_an_zi, .gc_kong_an_zi, .gc_ji_fen_dan,
-	.gc_biao_qian_zi_lv {
-		font-family: 'SG600';
-	}
-
-	/* ---------- 页面骨架（页面级滚动，不锁死高度） ---------- */
-	.gc_ye {
+	/* --- 1. 视口与页面级布局基础类 --- */
+	.ying_yong_gen {
 		display: flex;
 		flex-direction: column;
 		width: 100%;
-		background-color: #0b1326;
+		max-width: 440px;
+		margin-left: auto;
+		margin-right: auto;
+		margin-top: 0;
+		margin-bottom: 0;
+		padding: 0;
+		background-color: #F8FAF8;
+		box-sizing: border-box;
+		position: relative;
 	}
-	.gc_nei_rong {
+
+	.ye_mian_wai_ke {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		flex: 1;
+		box-sizing: border-box;
+	}
+
+	.shu_pai {
+		display: flex;
+		flex-direction: column;
+		box-sizing: border-box;
+	}
+
+	.heng_pai {
+		display: flex;
+		flex-direction: row;
+		box-sizing: border-box;
+	}
+
+	.heng_pai_huan_hang {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+		box-sizing: border-box;
+	}
+
+	.zhan_man {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.bu_suo_fang {
+		flex-shrink: 0;
+	}
+
+	/* uni-app x 默认 flex-shrink 为 0，设计稿依赖默认值 1 让时间文案换行收缩 */
+	.ke_shuo_fang {
+		flex-shrink: 1;
+	}
+
+	.dui_qi_zhong {
+		align-items: center;
+	}
+
+	.dui_qi_shang {
+		align-items: flex-start;
+	}
+
+	.dui_qi_ji_xian {
+		align-items: flex-end;
+	}
+	
+
+	.liang_duan_dui_qi {
+		justify-content: space-between;
+	}
+
+	.ju_zhong {
+		justify-content: center;
+	}
+
+	/* --- 2. 顶部导航与切换栏（吸顶） --- */
+	.ding_bu_dao_hang {
+		display: flex;
+		flex-direction: column;
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		width: 100%;
+		max-width: 440px;
+		margin-left: auto;
+		margin-right: auto;
+		z-index: 20;
+		background-color: #FFFFFF;
+		flex-shrink: 0;
+		box-sizing: border-box;
+	}
+
+	.dao_hang_nei_rong {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		height: 56px;
+		padding-left: 16px;
+		padding-right: 16px;
+		background-color: #FFFFFF;
+		box-sizing: border-box;
+	}
+
+	.tu_biao_an_niu {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 40px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
+		border-width: 0;
+		padding: 0;
+		flex-shrink: 0;
+	}
+
+	.tu_biao_an_niu_zhu_se {
+		background-color: #59A55D;
+	}
+
+	.zhuang_tai_jiao_nang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding-left: 8px;
+		padding-right: 8px;
+		padding-top: 3px;
+		padding-bottom: 3px;
+		border-radius: 9999px;
+		background-color: #E8F3E8;
+		flex-shrink: 0;
+	}
+
+	.zhuang_tai_yuan_dian {
+		width: 6px;
+		height: 6px;
+		border-radius: 9999px;
+		background-color: #59A55D;
+		flex-shrink: 0;
+	}
+
+	.zhuang_tai_qie_huan_lan {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		padding-top: 6px;
+		padding-bottom: 6px;
+		padding-left: 16px;
+		padding-right: 16px;
+		background-color: #FFFFFF;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #ECEEEC;
+		box-sizing: border-box;
+	}
+
+	.fen_duan_gui_dao {
+		display: flex;
+		flex-direction: row;
+		flex: 1;
+		min-width: 0;
+		padding: 2px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
+		box-sizing: border-box;
+	}
+
+	.fen_duan_xuan_xiang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		flex: 1;
+		min-width: 0;
+		padding-top: 6px;
+		padding-bottom: 6px;
+		padding-left: 8px;
+		padding-right: 8px;
+		border-radius: 10px;
+		background-color: #00000000;
+		border-width: 0;
+		box-sizing: border-box;
+	}
+
+	.fen_duan_xuan_xiang_jin_cou {
+		padding-left: 3px;
+		padding-right: 3px;
+	}
+
+	.fen_duan_xuan_xiang_ji_huo {
+		background-color: #FFFFFF;
+	}
+
+	.fen_duan_xuan_xiang_jin_yong {
+		opacity: 0.45;
+		background-color: #E6E9E7;
+	}
+
+	/* --- 3. 主体内容与区块 --- */
+	.zhu_ti_nei_rong {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		width: 100%;
+		padding-bottom: 24px;
+		background-color: #F8FAF8;
+		box-sizing: border-box;
+	}
+
+	.shi_shi_heng_tiao {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		padding-left: 16px;
+		padding-right: 16px;
+		padding-top: 6px;
+		padding-bottom: 6px;
+		background-color: #F2F4F2;
+		box-sizing: border-box;
+	}
+
+	.bai_se_jiao_nang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding-left: 8px;
+		padding-right: 8px;
+		padding-top: 2px;
+		padding-bottom: 2px;
+		border-radius: 9999px;
+		background-color: #FFFFFF;
+		flex-shrink: 0;
+	}
+
+	.bai_se_qu_kuai {
 		display: flex;
 		flex-direction: column;
 		width: 100%;
 		padding-left: 16px;
 		padding-right: 16px;
-		/* 上下留白由模板绑定：顶部让出 64 顶栏 + 状态栏 + 4，底部让出 24 + 58 底栏 */
+		padding-top: 14px;
+		padding-bottom: 14px;
+		background-color: #FFFFFF;
+		box-sizing: border-box;
 	}
 
-	/* ---------- 1. 积分钱包卡 ---------- */
-	.gc_ji_fen_ka {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		overflow: hidden;
-		padding: 16px;
-		margin-bottom: 16px;
-		border-radius: 12px;
-		background-color: #222a3d;
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-	}
-	/* 设计稿是 bg-primary/10 与 bg-secondary/10 + blur，用预烘焙径向渐隐 PNG 等价实现 */
-	.gc_guang_zi {
-		position: absolute;
-		top: -32px;
-		right: -32px;
-		width: 176px;
-		height: 176px;
-	}
-	.gc_guang_lv {
-		position: absolute;
-		right: 48px;
-		bottom: 0px;
-		width: 112px;
-		height: 112px;
-	}
-	.gc_ji_fen_nei {
-		position: relative;
-		z-index: 1;
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-	}
-	.gc_ji_fen_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: flex-start;
-		justify-content: space-between;
-	}
-	.gc_ji_fen_zuo {
-		display: flex;
-		flex-direction: column;
-	}
-	.gc_ji_fen_biao {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.gc_ji_fen_biao_zi {
-		margin-left: 4px;
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 16px;
-		letter-spacing: 0.36px;
-	}
-	.gc_ji_fen_shu_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: flex-end;
-		margin-top: 2px;
-	}
-	.gc_ji_fen_shu {
-		color: #dae2fd;
-		font-size: 30px;
-		line-height: 36px;
-		letter-spacing: -0.75px;
-	}
-	.gc_ji_fen_dan {
-		margin-left: 4px;
-		margin-bottom: 5px;
-		color: #4edea3;
-		font-size: 12px;
-		line-height: 16px;
-		font-weight: 700;
-		letter-spacing: 0.36px;
-	}
-	.gc_gong_lue {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		padding: 6px 12px;
-		border-radius: 9999px;
-		background-color: #2d3449;
-	}
-	.gc_gong_lue_zi {
-		margin-left: 4px;
-		color: #c0c1ff;
-		font-size: 12px;
-		line-height: 16px;
-		letter-spacing: 0.36px;
-	}
-	.gc_pei_e_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		margin-top: 20px;
-	}
-	.gc_pei_e_zuo {
-		display: flex;
-		flex-direction: column;
-		width: 210px;
-	}
-	.gc_pei_e_wen {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-	}
-	.gc_pei_e_biao {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-		letter-spacing: 0.5px;
-	}
-	.gc_pei_e_shu {
-		color: #dae2fd;
-		font-size: 10px;
-		line-height: 14px;
-		font-weight: 700;
-		letter-spacing: 0.5px;
-	}
-	.gc_jin_du_cao {
-		width: 100%;
-		height: 8px;
-		margin-top: 4px;
-		border-radius: 9999px;
-		background-color: #060e20;
-		overflow: hidden;
-	}
-	.gc_jin_du_tiao {
-		height: 8px;
-		border-radius: 9999px;
-		/* 设计稿 from-primary to-secondary；App 端支持 linear-gradient */
-		background-image: linear-gradient(to right, #c0c1ff, #4edea3);
-		background-color: #c0c1ff;
-	}
-	.gc_sheng_yu {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		padding: 4px 10px;
-		border-radius: 9999px;
-		background-color: #060e20;
-	}
-	.gc_sheng_yu_dian {
-		width: 6px;
-		height: 6px;
-		margin-right: 6px;
-		border-radius: 3px;
-		background-color: #4edea3;
-	}
-	.gc_sheng_yu_zi {
-		color: #6ffbbe;
-		font-size: 10px;
-		line-height: 14px;
-		letter-spacing: 0.5px;
+	.bai_se_qu_kuai_jin_cou {
+		padding-top: 10px;
+		padding-bottom: 10px;
 	}
 
-	/* ---------- 2. 搜索 + 分类胶囊 ---------- */
-	.gc_sou_suo_qu {
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-		margin-bottom: 16px;
-	}
-	.gc_sou_suo {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-	}
-	.gc_sou_suo_zuo {
-		position: absolute;
-		top: 10px;
-		left: 14px;
-		width: 20px;
-		height: 20px;
-		z-index: 2;
-	}
-	.gc_sou_suo_you {
-		position: absolute;
-		top: 11px;
-		right: 14px;
-		z-index: 2;
-	}
-	.gc_sou_suo_kuang {
-		width: 100%;
-		height: 40px;
-		padding-left: 40px;
-		padding-right: 40px;
-		border-radius: 12px;
-		background-color: #131b2e;
-		color: #dae2fd;
-		font-size: 14px;
-		line-height: 20px;
-	}
-	.gc_zhan_wei {
-		color: #908fa0;
-		font-size: 14px;
-		line-height: 20px;
-	}
-	.gc_shai_tiao {
-		width: 100%;
-		margin-top: 8px;
-	}
-	.gc_shai_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		padding-top: 4px;
-		padding-bottom: 4px;
-	}
-	.gc_shai_an {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		padding: 6px 14px;
-		margin-right: 4px;
-		border-radius: 9999px;
-		background-color: #222a3d;
-	}
-	.gc_shai_an_ji {
-		background-color: #c0c1ff;
-		box-shadow: 0 4px 12px rgba(192, 193, 255, 0.2);
-	}
-	.gc_shai_zi {
-		color: #dae2fd;
-		font-size: 12px;
-		line-height: 16px;
-		letter-spacing: 0.36px;
-	}
-	.gc_shai_zi_ji {
-		color: #1000a9;
-		font-weight: 700;
-	}
-
-	/* ---------- 3. 排序条 ---------- */
-	.gc_pai_xu {
+	.pei_e_ka_pian {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
-		padding-top: 2px;
-		margin-bottom: 16px;
-	}
-	.gc_pai_xu_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.gc_pai_xu_an {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		margin-right: 8px;
-	}
-	.gc_pai_xu_zi {
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 16px;
-		letter-spacing: 0.36px;
-	}
-	.gc_pai_xu_zi_ji {
-		color: #c0c1ff;
-		font-weight: 700;
-	}
-	.gc_shi_tu {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-
-	/* ---------- 4. 委托卡 ---------- */
-	.gc_ka_liu {
-		display: flex;
-		flex-direction: column;
 		width: 100%;
-	}
-	.gc_ka {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		overflow: hidden;
-		padding: 16px;
-		margin-bottom: 16px;
-		border-radius: 12px;
-		background-color: #222a3d;
-		box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-	}
-	.gc_ka_zhu {
-		box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
-	}
-	/* 主推卡右上角的红色环境光（设计稿 -top-6 -right-6 64px + blur-xl） */
-	.gc_re_guang {
-		position: absolute;
-		top: -24px;
-		right: -24px;
-		width: 96px;
-		height: 96px;
-	}
-	.gc_ka_tou {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-	}
-	.gc_ka_tou_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
-	}
-	.gc_biao_qian {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		padding: 4px 10px;
-		border-radius: 9999px;
-		background-color: #2d3449;
-	}
-	.gc_biao_qian_zi {
-		color: #c0c1ff;
-		font-size: 10px;
-		line-height: 14px;
-		font-weight: 700;
-		letter-spacing: 0.5px;
-	}
-	.gc_biao_qian_zi_lv {
-		color: #6ffbbe;
-	}
-	.gc_biao_qian_ji {
-		color: #ffb4ab;
-		font-size: 10px;
-		line-height: 14px;
-		font-weight: 700;
-		letter-spacing: 0.5px;
-	}
-	.gc_hot {
-		margin-left: 6px;
-		padding: 2px 8px;
-		border-radius: 9999px;
-		background-color: #93000a;
-	}
-	.gc_hot_zi {
-		color: #ffdad6;
-		font-size: 10px;
-		line-height: 14px;
-		font-weight: 700;
-		letter-spacing: 0.5px;
-	}
-	.gc_ju_li {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		margin-left: 6px;
-		flex-shrink: 1;
-	}
-	.gc_ju_li_zi {
-		margin-left: 2px;
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-		letter-spacing: 0.5px;
-	}
-	.gc_ji_fen {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		padding: 4px 12px;
-		border-radius: 9999px;
-		background-color: rgba(78, 222, 163, 0.15);
-	}
-	.gc_ji_fen_zi {
-		margin-left: 4px;
-		color: #4edea3;
-		font-size: 12px;
-		line-height: 16px;
-		font-weight: 700;
-		letter-spacing: 0.36px;
-	}
-	.gc_ka_biao_ti {
-		margin-top: 8px;
-		color: #dae2fd;
-		font-size: 18px;
-		line-height: 24px;
-		font-weight: 700;
-		letter-spacing: -0.18px;
-	}
-	.gc_ka_fu {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		margin-top: 10px;
-	}
-	.gc_tou_xiang_qu {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
-	}
-	.gc_tou_xiang {
-		width: 32px;
-		height: 32px;
-		margin-right: 8px;
-		border-radius: 16px;
-	}
-	.gc_tou_wen {
-		display: flex;
-		flex-direction: column;
-		flex: 1;
-	}
-	.gc_tou_ming {
-		color: #dae2fd;
-		font-size: 12px;
-		line-height: 16px;
-		font-weight: 700;
-		letter-spacing: 0.36px;
-	}
-	.gc_tou_fu {
-		margin-top: 2px;
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 16px;
-		letter-spacing: 0.12px;
-	}
-	.gc_ka_you {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-	}
-	.gc_sheng_yu_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.gc_sheng_yu_hang_zi {
-		margin-left: 2px;
-		color: #ffb4ab;
-		font-size: 10px;
-		line-height: 14px;
-		font-weight: 700;
-		letter-spacing: 0.5px;
-	}
-	.gc_jie_biao {
-		margin-top: 2px;
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 16px;
-		letter-spacing: 0.12px;
-	}
-	.gc_jie_zhi {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.gc_jie_zhi_zi {
-		margin-left: 2px;
-		color: #ffb95f;
-		font-size: 10px;
-		line-height: 14px;
-		font-weight: 700;
-		letter-spacing: 0.5px;
-	}
-	.gc_zhuang_tai {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		padding: 4px 10px;
-		border-radius: 9999px;
-		background-color: #171f33;
-	}
-	.gc_zhuang_tai_dian {
-		width: 6px;
-		height: 6px;
-		margin-right: 6px;
-		border-radius: 3px;
-		background-color: #ffb95f;
-	}
-	.gc_zhuang_tai_zi {
-		color: #ffb95f;
-		font-size: 10px;
-		line-height: 14px;
-		letter-spacing: 0.5px;
-	}
-	.gc_dui_lian {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		padding: 8px 16px;
-		border-radius: 12px;
-		background-color: #c0c1ff;
-	}
-	.gc_dui_lian_zi {
-		color: #1000a9;
-		font-size: 12px;
-		line-height: 16px;
-		font-weight: 700;
-		letter-spacing: 0.36px;
-	}
-	.gc_ka_an {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		margin-top: 12px;
-	}
-	.gc_liao_an {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 44px;
-		height: 44px;
-		margin-right: 8px;
-		border-radius: 12px;
-		background-color: #2d3449;
-	}
-	.gc_zhu_an {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		flex: 1;
+		padding-left: 12px;
+		padding-right: 12px;
 		padding-top: 10px;
 		padding-bottom: 10px;
 		border-radius: 12px;
-		background-color: #c0c1ff;
-		box-shadow: 0 8px 20px rgba(192, 193, 255, 0.25);
+		background-color: #F8FAF8;
+		box-sizing: border-box;
 	}
-	.gc_zhu_an_zi {
-		margin-left: 4px;
-		color: #1000a9;
-		font-size: 14px;
-		line-height: 18px;
-		font-weight: 700;
-		letter-spacing: 0.28px;
+
+	.jin_du_gui_dao {
+		width: 100%;
+		height: 6px;
+		border-radius: 9999px;
+		background-color: #E6E9E7;
+		overflow: hidden;
+		display: flex;
+		flex-direction: row;
 	}
-	.gc_dai_an {
+
+	.jin_du_tian_chong {
+		height: 100%;
+		border-radius: 9999px;
+		background-color: #59A55D;
+	}
+
+	.xiao_jiao_nang_lv {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding-left: 8px;
+		padding-right: 8px;
+		padding-top: 3px;
+		padding-bottom: 3px;
+		border-radius: 9999px;
+		background-color: #E8F3E8;
+		flex-shrink: 0;
+	}
+
+	.xiao_jiao_nang_cheng {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding-left: 8px;
+		padding-right: 8px;
+		padding-top: 3px;
+		padding-bottom: 3px;
+		border-radius: 9999px;
+		background-color: #FDF3E7;
+		flex-shrink: 0;
+	}
+
+	.xiao_jiao_nang_hui {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding-left: 8px;
+		padding-right: 8px;
+		padding-top: 3px;
+		padding-bottom: 3px;
+		border-radius: 9999px;
+		background-color: #F2F4F2;
+		flex-shrink: 0;
+	}
+
+	/* --- 4. 搜索、模式筛选与排序栏 --- */
+	.sou_suo_rong_qi {
+		position: relative;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+		height: 48px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
+		padding-left: 12px;
+		padding-right: 8px;
+		box-sizing: border-box;
+	}
+
+	.sou_suo_shu_ru_kuang {
+		flex: 1;
+		min-width: 0;
+		height: 100%;
+		border-width: 0;
+		padding: 0;
+		background-color: #00000000;
+	}
+
+	.sou_suo_shai_xuan_an_niu {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 30px;
+		height: 30px;
+		border-radius: 8px;
+		background-color: #00000000;
+		border-width: 0;
+		padding: 0;
+		flex-shrink: 0;
+	}
+
+	.pai_xu_an_niu {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		background-color: #00000000;
+		border-width: 0;
+		padding: 0;
+		flex-shrink: 0;
+	}
+
+	.fen_lei_jiao_nang {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
 		flex: 1;
-		height: 38px;
-		border-radius: 12px;
-		background-color: #2d3449;
-	}
-	.gc_dai_an_zi {
-		margin-left: 4px;
-		color: #dae2fd;
-		font-size: 12px;
-		line-height: 16px;
-		font-weight: 700;
-		letter-spacing: 0.36px;
-	}
-	.gc_ci_an {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex: 1;
-		height: 32px;
-		margin-right: 8px;
-		border-radius: 12px;
-		background-color: #2d3449;
-	}
-	.gc_ci_an_zi {
-		color: #dae2fd;
-		font-size: 12px;
-		line-height: 16px;
-		font-weight: 700;
-		letter-spacing: 0.36px;
-	}
-	.gc_ci_an_qiang {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex: 1;
-		height: 32px;
-		border-radius: 12px;
-		background-color: #8083ff;
-	}
-	.gc_ci_an_qiang_zi {
-		color: #0d0096;
-		font-size: 12px;
-		line-height: 16px;
-		font-weight: 700;
-		letter-spacing: 0.36px;
+		min-width: 0;
+		height: 34px;
+		padding-left: 8px;
+		padding-right: 8px;
+		border-radius: 9999px;
+		background-color: #F2F4F2;
+		border-width: 0;
+		box-sizing: border-box;
 	}
 
-	/* ---------- 空 / 加载 / 错误 ---------- */
-	.gc_kong_ka {
+	.fen_lei_jiao_nang_ji_huo {
+		background-color: #E8F3E8;
+	}
+
+	/* --- 5. 委托卡片流与路线/竞标布局 --- */
+	.wei_tuo_lie_biao {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+	}
+
+	.xu_qiu_miao_shu_he {
+		padding-left: 12px;
+		padding-right: 12px;
+		padding-top: 10px;
+		padding-bottom: 10px;
+		border-radius: 12px;
+		background-color: #F8FAF8;
+		box-sizing: border-box;
+	}
+
+	.di_dian_ka_pian {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		padding-left: 12px;
+		padding-right: 12px;
+		padding-top: 10px;
+		padding-bottom: 10px;
+		border-radius: 12px;
+		background-color: #F8FAF8;
+		box-sizing: border-box;
+	}
+
+	.lu_xian_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: flex-start;
+		width: 100%;
+	}
+
+	.ju_li_zuo_lie {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		padding: 32px 24px;
-		margin-bottom: 16px;
-		border-radius: 12px;
-		background-color: #222a3d;
+		width: 54px;
+		padding-top: 2px;
+		flex-shrink: 0;
 	}
-	.gc_kong_biao_ti {
-		color: #dae2fd;
-		font-size: 14px;
-		line-height: 20px;
-	}
-	.gc_kong_fu {
-		margin-top: 6px;
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 16px;
-		text-align: center;
-	}
-	.gc_kong_an {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		margin-top: 14px;
-		padding: 8px 18px;
+
+	.lu_xian_lian_jie_xian {
+		width: 2px;
+		height: 12px;
 		border-radius: 9999px;
-		background-color: #c0c1ff;
+		background-color: #E6E9E7;
 	}
-	.gc_kong_an_zi {
-		color: #1000a9;
-		font-size: 12px;
-		line-height: 16px;
-		font-weight: 700;
-		letter-spacing: 0.36px;
+
+	.lu_xian_lian_jie_duan {
+		width: 2px;
+		height: 8px;
+		border-radius: 9999px;
+		background-color: #E6E9E7;
 	}
-	.gc_cuo_wu_tiao {
+
+	.qu_huo_ma_biao {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding-left: 8px;
+		padding-right: 8px;
+		padding-top: 3px;
+		padding-bottom: 3px;
+		border-radius: 8px;
+		background-color: #FDF3E7;
+		align-self: flex-start;
+		margin-top: 4px;
+	}
+
+	.zhu_se_an_niu {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
-		padding: 10px 14px;
-		border-radius: 10px;
-		background-color: rgba(147, 0, 10, 0.35);
-	}
-	.gc_cuo_wu_zi {
-		color: #ffdad6;
-		font-size: 12px;
-		line-height: 16px;
+		width: 100%;
+		height: 48px;
+		border-radius: 12px;
+		background-color: #1F6C2C;
+		border-width: 0;
 	}
 
-	/* ---------- 图标尺寸 ---------- */
-	.gc_tu_13 { width: 13px; height: 13px; }
-	.gc_tu_14 { width: 14px; height: 14px; }
-	.gc_tu_16 { width: 16px; height: 16px; }
-	.gc_tu_18 { width: 18px; height: 18px; }
-	.gc_tu_20 { width: 20px; height: 20px; }
+	.zhu_se_an_niu_yi_tou {
+		background-color: #E8F3E8;
+	}
+
+	/* --- 6. 右滑抢单组件 --- */
+	.hua_dong_qiang_dan_gui_dao {
+		position: relative;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 48px;
+		border-radius: 12px;
+		background-color: #F9E7CE;
+		overflow: hidden;
+	}
+		
+
+	.hua_dong_qiang_dan_yi_suo_ding {
+		background-color: #8A5300;
+	}
+
+	.hua_dong_tian_chong {
+		position: absolute;
+		left: 0;
+		top: 0;
+		bottom: 0;
+		background-color: #F5D8B0;
+	}
+
+	.hua_dong_hua_kuai {
+		position: absolute;
+		top: 4px;
+		bottom: 4px;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		border-radius: 9px;
+		background-color: #FDF3E7;
+		z-index: 4;
+	}
+
+	.hua_dong_wen_an {
+		position: relative;
+		z-index: 2;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding-left: 28px;
+	}
+
+	.hua_dong_wen_an_yi_suo_ding {
+		padding-left: 0;
+		padding-right: 24px;
+	}
+
+	.kong_zhuang_tai_he {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		padding-left: 16px;
+		padding-right: 16px;
+		padding-top: 40px;
+		padding-bottom: 40px;
+		background-color: #FFFFFF;
+		box-sizing: border-box;
+	}
+
+	.zhong_zhi_an_niu {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		margin-top: 4px;
+		padding-left: 14px;
+		padding-right: 14px;
+		height: 36px;
+		border-radius: 9999px;
+		background-color: #E8F3E8;
+		border-width: 0;
+	}
+
+	.nei_shang_ling {
+		padding-top: 0;
+	}
+
+	.wai_shang_xia_2 {
+		margin-top: 2px;
+		margin-bottom: 2px;
+	}
+
+	/* --- 7. 轻提示 --- */
+	.qing_ti_shi_ceng {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 96px;
+		z-index: 60;
+		display: flex;
+		flex-direction: row;
+		justify-content: center;
+	}
+
+	.qing_ti_shi_jiao_nang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		max-width: 380px;
+		padding-left: 14px;
+		padding-right: 14px;
+		padding-top: 9px;
+		padding-bottom: 9px;
+		border-radius: 9999px;
+		background-color: rgba(25, 28, 27, 0.9);
+	}
+
+	/* --- 8. 文本样式类（非继承，直接写在文本元素自身） --- */
+	.wen_ben_biao_ti_da {
+		font-family: 'PJS800';
+		font-size: 22px;
+		line-height: 30px;
+		font-weight: 800;
+		letter-spacing: -0.33px;
+	}
+
+	.wen_ben_biao_ti_xiao {
+		font-family: 'PJS700';
+		font-size: 18px;
+		line-height: 26px;
+		font-weight: 700;
+	}
+
+	.wen_ben_zheng_wen_da {
+		font-family: 'PJS700';
+		font-size: 17px;
+		line-height: 24px;
+		font-weight: 700;
+	}
+
+	.wen_ben_zheng_wen {
+		font-family: 'PJS500';
+		font-size: 16px;
+		line-height: 24px;
+		font-weight: 500;
+	}
+
+	.wen_ben_zheng_wen_xiao {
+		font-family: 'PJS400';
+		font-size: 15px;
+		line-height: 22px;
+		font-weight: 400;
+	}
+
+	.wen_ben_biao_qian_zhong {
+		font-family: 'PJS600';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 600;
+	}
+
+	.wen_ben_biao_qian_xiao {
+		font-family: 'PJS600';
+		font-size: 13px;
+		line-height: 18px;
+		font-weight: 600;
+	}
+
+	.wen_ben_ji_fen_zhong {
+		font-family: 'PJS800';
+		font-size: 22px;
+		line-height: 26px;
+		font-weight: 800;
+	}
+
+	/* 颜色与修饰覆盖类 */
+	.yan_se_zhu_wen { color: #191C1B; }
+	.yan_se_ci_wen { color: #40493E; }
+	.yan_se_ruo_wen { color: #5C665A; }
+	.yan_se_zhu_se { color: #1F6C2C; }
+	.yan_se_zhu_rong_qi { color: #59A55D; }
+	.yan_se_bai { color: #FFFFFF; }
+	.yan_se_cheng { color: #ECA23F; }
+	.yan_se_shen_cheng { color: #8A5300; }
+	.yan_se_jin_yong { color: #8A9488; }
+	.zi_zhong_cu { font-weight: 700; }
+	.wen_ben_sheng_lve {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.wai_ju_ling { margin: 0; }
+	.zhan_wei_wen {
+		color: #707A6D;
+		font-size: 16px;
+	}
+
+	/* --- 9. 图标尺寸类（image 使用） --- */
+	.tu_biao_12 { width: 12px; height: 12px; flex-shrink: 0; }
+	.tu_biao_13 { width: 13px; height: 13px; flex-shrink: 0; }
+	.tu_biao_14 { width: 14px; height: 14px; flex-shrink: 0; }
+	.tu_biao_15 { width: 15px; height: 15px; flex-shrink: 0; }
+	.tu_biao_16 { width: 16px; height: 16px; flex-shrink: 0; }
+	.tu_biao_18 { width: 18px; height: 18px; flex-shrink: 0; }
+	.tu_biao_20 { width: 20px; height: 20px; flex-shrink: 0; }
+	.tu_biao_32 { width: 32px; height: 32px; flex-shrink: 0; }
+
+
+/* #ifndef WEB */
+	.jj_l_10 { margin-left: 10px; }
+	.jj_l_12 { margin-left: 12px; }
+	.jj_l_2 { margin-left: 2px; }
+	.jj_l_4 { margin-left: 4px; }
+	.jj_l_5 { margin-left: 5px; }
+	.jj_l_8 { margin-left: 8px; }
+	.jj_t_12 { margin-top: 12px; }
+	.jj_t_2 { margin-top: 2px; }
+	.jj_t_4 { margin-top: 4px; }
+	.jj_t_6 { margin-top: 6px; }
+	.jj_t_8 { margin-top: 8px; }
+/* #endif */
+
+
+/* #ifdef WEB */
+	.dao_hang_nei_rong { gap: 10px; }
+	.zhuang_tai_jiao_nang { gap: 5px; }
+	.zhuang_tai_qie_huan_lan { gap: 6px; }
+	.fen_duan_gui_dao { gap: 2px; }
+	.fen_duan_xuan_xiang { gap: 4px; }
+	/* --- 3. 主体内容与区块 --- */
+	.zhu_ti_nei_rong { gap: 8px; }
+	.bai_se_jiao_nang { gap: 4px; }
+	.bai_se_qu_kuai { gap: 12px; }
+	.bai_se_qu_kuai_jin_cou { gap: 8px; }
+	.pei_e_ka_pian { gap: 12px; }
+	.xiao_jiao_nang_lv { gap: 4px; }
+	.xiao_jiao_nang_cheng { gap: 4px; }
+	.xiao_jiao_nang_hui { gap: 4px; }
+	/* --- 4. 搜索、模式筛选与排序栏 --- */
+	.sou_suo_rong_qi { gap: 8px; }
+	.pai_xu_an_niu { gap: 2px; }
+	/* --- 5. 委托卡片流与路线/竞标布局 --- */
+	.wei_tuo_lie_biao { gap: 8px; }
+	.di_dian_ka_pian { gap: 8px; }
+	.lu_xian_hang { gap: 12px; }
+	.qu_huo_ma_biao { gap: 4px; }
+	.zhu_se_an_niu { gap: 6px; }
+	.hua_dong_wen_an { gap: 4px; }
+	.kong_zhuang_tai_he { gap: 8px; }
+	.zhong_zhi_an_niu { gap: 4px; }
+	.qing_ti_shi_jiao_nang { gap: 6px; }
+
+	.jian_ju_2 { gap: 2px; }
+	.jian_ju_4 { gap: 4px; }
+	.jian_ju_6 { gap: 6px; }
+	.jian_ju_8 { gap: 8px; }
+	.jian_ju_10 { gap: 10px; }
+	.jian_ju_12 { gap: 12px; }
+	.jian_ju_14 { gap: 14px; }
+	.jian_ju_16 { gap: 16px; }
+/* #endif */
+
 </style>

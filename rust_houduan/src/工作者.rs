@@ -95,7 +95,7 @@ async fn 处理过期任务(数据库: &PgPool) -> Result<()> {
                   t."任务状态",
                   (SELECT g."群组编号" FROM "群_群组" g
                        WHERE g."关联任务编号" = t."任务编号") AS "群组编号"
-               FROM "任务" t
+               FROM "委托" t
                WHERE t."任务状态" IN ('待接单', '投标中') AND t."截止时间" <= now()
                ORDER BY t."截止时间"
                LIMIT 50
@@ -117,7 +117,7 @@ async fn 处理过期任务(数据库: &PgPool) -> Result<()> {
             let 事件编号 = Uuid::new_v4();
             // 先确认状态确实流转为「已过期」，成功后再退款，避免状态未变更却已退款。
             let 更新结果 = sqlx::query(
-                r#"UPDATE "任务"
+                r#"UPDATE "委托"
                    SET "任务状态" = '已过期', "版本号" = "版本号" + 1, "更新时间" = now()
                    WHERE "任务编号" = $1 AND "任务状态" IN ('待接单', '投标中')"#,
             )
@@ -129,7 +129,7 @@ async fn 处理过期任务(数据库: &PgPool) -> Result<()> {
             }
             crate::接口::积分::退款委托报酬(&mut 事务, 任务编号, None, None).await?;
             sqlx::query(
-                r#"INSERT INTO "任务事件"
+                r#"INSERT INTO "委托_事件"
                    ("事件编号", "任务编号", "操作者编号", "事件类型", "原状态", "新状态")
                    VALUES ($1, $2, NULL, 'task.expired',
                            $3, '已过期')"#,
@@ -190,10 +190,14 @@ pub(crate) async fn 连接消息代理() -> Result<消息发布器> {
             过期时间: None,
             用户名: 消息用户名.clone(),
             访问控制: 消息访问控制 {
+                // c/+ 是好友私聊主题（数据源 好友_会话.会话编号）。
+                // 缺这一条时 broker 仍会回 PUBACK，但消息被 ACL 静默丢弃，
+                // 发件箱会标记「已投递」而客户端永远收不到私聊消息。
                 发布权限: vec![
                     "renwu/+/events".to_owned(),
                     "q/+".to_owned(),
                     "u/+".to_owned(),
+                    "c/+".to_owned(),
                 ],
                 订阅权限: Vec::new(),
             },

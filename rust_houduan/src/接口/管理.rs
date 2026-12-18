@@ -31,7 +31,7 @@ async fn 设置用户状态(
     }
     let mut 事务 = 应用状态.数据库.begin().await?;
     let 记录 = sqlx::query(
-        r#"UPDATE "用户" SET "账号状态" = $2
+        r#"UPDATE "系统_用户" SET "账号状态" = $2
            WHERE "用户编号" = $1
            RETURNING "用户编号", "账号状态""#,
     )
@@ -41,7 +41,7 @@ async fn 设置用户状态(
     .await?
     .ok_or_else(|| 应用错误::未找到("用户不存在".into()))?;
     sqlx::query(
-        r#"INSERT INTO "操作审计"
+        r#"INSERT INTO "系统_操作审计"
            ("审计编号", "操作者编号", "目标用户编号", "操作类型", "操作内容")
            VALUES ($1, $2, $3, $4, $5)"#,
     )

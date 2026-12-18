@@ -282,7 +282,7 @@ pub(super) async fn 查询群详情(
     let 成员记录 = sqlx::query(
         r#"SELECT u."用户编号", u."登录名", u."昵称", m."成员角色", m."加入时间"
            FROM "群_成员" m
-           JOIN "用户" u ON u."用户编号" = m."用户编号"
+           JOIN "系统_用户" u ON u."用户编号" = m."用户编号"
            WHERE m."群组编号" = $1 AND m."成员状态" = '有效'
            ORDER BY CASE m."成员角色" WHEN '群主' THEN 0 WHEN '管理员' THEN 1 ELSE 2 END,
                     m."加入时间", u."用户编号""#,
@@ -367,7 +367,7 @@ pub(super) async fn 邀请群成员(
         ));
     }
     let 目标用户有效: Option<i32> = sqlx::query_scalar(
-        r#"SELECT 1 FROM "用户"
+        r#"SELECT 1 FROM "系统_用户"
            WHERE "用户编号" = $1 AND "账号状态" = '正常'"#,
     )
     .bind(内容.用户编号)
@@ -725,7 +725,7 @@ pub(super) async fn 查询群消息(
                ORDER BY message."群内序号" DESC
                LIMIT $4
            ) m
-           JOIN "用户" u ON u."用户编号" = m."发送者编号"
+           JOIN "系统_用户" u ON u."用户编号" = m."发送者编号"
            ORDER BY m."群内序号""#,
     )
     .bind(群组编号)
@@ -776,7 +776,7 @@ pub(super) async fn 发送群消息(
            FROM "群_群组" g
            JOIN "群_成员" m ON m."群组编号" = g."群组编号"
                             AND m."用户编号" = $2 AND m."成员状态" = '有效'
-           JOIN "用户" u ON u."用户编号" = $2 AND u."账号状态" = '正常'
+           JOIN "系统_用户" u ON u."用户编号" = $2 AND u."账号状态" = '正常'
            WHERE g."群组编号" = $1 AND g."群组状态" = '正常'
            FOR UPDATE OF g"#,
     )
@@ -790,7 +790,7 @@ pub(super) async fn 发送群消息(
                   sender."昵称" AS "发送者昵称", message."客户端消息编号",
                   message."消息正文", message."创建时间"
            FROM "群_消息" message
-           JOIN "用户" sender ON sender."用户编号" = message."发送者编号"
+           JOIN "系统_用户" sender ON sender."用户编号" = message."发送者编号"
            WHERE message."群组编号" = $1 AND message."发送者编号" = $2
              AND message."客户端消息编号" = $3"#,
     )
@@ -943,7 +943,7 @@ mod 数据库集成测试 {
             (后续接单者编号, "worker2"),
         ] {
             sqlx::query(
-                r#"INSERT INTO "用户" ("用户编号", "登录名", "密码摘要", "昵称")
+                r#"INSERT INTO "系统_用户" ("用户编号", "登录名", "密码摘要", "昵称")
                    VALUES ($1, $2, 'test-only', $3)"#,
             )
             .bind(用户编号)
@@ -954,7 +954,7 @@ mod 数据库集成测试 {
             .expect("创建测试用户失败");
         }
         sqlx::query(
-            r#"INSERT INTO "任务"
+            r#"INSERT INTO "委托"
                ("任务编号", "发布者编号", "标题", "描述", "任务状态")
                VALUES ($1, $2, '事务测试委托', '', '待接单')"#,
         )
@@ -995,7 +995,7 @@ mod 数据库集成测试 {
             .await
             .expect("更新测试群序号失败");
         sqlx::query(
-            r#"UPDATE "任务" SET "任务状态" = '已接单', "接单者编号" = $2 WHERE "任务编号" = $1"#,
+            r#"UPDATE "委托" SET "任务状态" = '已接单', "接单者编号" = $2 WHERE "任务编号" = $1"#,
         )
         .bind(任务编号)
         .bind(首位接单者编号)
@@ -1025,7 +1025,7 @@ mod 数据库集成测试 {
         .execute(&mut *事务)
         .await
         .expect("释放原接单者群成员失败");
-        sqlx::query(r#"UPDATE "任务" SET "接单者编号" = $2 WHERE "任务编号" = $1"#)
+        sqlx::query(r#"UPDATE "委托" SET "接单者编号" = $2 WHERE "任务编号" = $1"#)
             .bind(任务编号)
             .bind(后续接单者编号)
             .execute(&mut *事务)

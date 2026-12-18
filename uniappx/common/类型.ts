@@ -171,6 +171,19 @@ export type 好友消息 = {
   创建时间: string
 }
 
+/**
+ * 好友私聊与群聊消息共用的字段：聊天页的去重、合并与渲染只用到这几项，
+ * 所以两种会话共用一份消息列表，不为群聊另建一套结构。
+ */
+export type 聊天消息 = {
+  消息编号: string
+  发送者编号: string
+  发送者昵称: string
+  客户端消息编号: string
+  消息正文: string
+  创建时间: string
+}
+
 /** POST /my/friend-requests/{申请编号}/accept 的返回：会话编号来自 好友_会话 表 */
 export type 同意好友申请结果 = {
   消息: string

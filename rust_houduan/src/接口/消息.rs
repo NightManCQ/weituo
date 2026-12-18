@@ -65,13 +65,13 @@ pub(super) async fn 查询我的消息会话(
                       NULL::timestamptz AS "过期时间",
                       NULL::text AS "申请人登录名",
                       NULL::text AS "申请附言"
-               FROM "任务" t
+               FROM "委托" t
                JOIN "群_群组" g ON g."关联任务编号" = t."任务编号"
                                   AND g."群组状态" = '正常'
                JOIN "群_成员" own ON own."群组编号" = g."群组编号"
                                  AND own."用户编号" = $1
                                  AND own."成员状态" = '有效'
-               LEFT JOIN "用户" 联系人 ON 联系人."用户编号" = CASE
+               LEFT JOIN "系统_用户" 联系人 ON 联系人."用户编号" = CASE
                    WHEN t."发布者编号" = $1 THEN t."接单者编号"
                    ELSE t."发布者编号"
                END
@@ -107,7 +107,7 @@ pub(super) async fn 查询我的消息会话(
                       NULL::text AS "申请附言"
                FROM "群_邀请" i
                JOIN "群_群组" g ON g."群组编号" = i."群组编号"
-               JOIN "用户" inviter ON inviter."用户编号" = i."邀请人编号"
+               JOIN "系统_用户" inviter ON inviter."用户编号" = i."邀请人编号"
                WHERE i."受邀用户编号" = $1
                  AND i."邀请状态" = '待接受'
                  AND i."过期时间" > now()
@@ -133,7 +133,7 @@ pub(super) async fn 查询我的消息会话(
                       applicant."登录名" AS "申请人登录名",
                       a."申请附言" AS "申请附言"
                FROM "好友_申请" a
-               JOIN "用户" applicant ON applicant."用户编号" = a."申请人编号"
+               JOIN "系统_用户" applicant ON applicant."用户编号" = a."申请人编号"
                WHERE a."目标用户编号" = $1
                  AND a."申请状态" = '待处理'
                ORDER BY a."创建时间" DESC
@@ -160,7 +160,7 @@ pub(super) async fn 查询我的消息会话(
                JOIN "好友_关系" f
                  ON f."用户甲编号" = s."用户甲编号"
                 AND f."用户乙编号" = s."用户乙编号"
-               JOIN "用户" contact ON contact."用户编号" = CASE
+               JOIN "系统_用户" contact ON contact."用户编号" = CASE
                    WHEN s."用户甲编号" = $1 THEN s."用户乙编号"
                    ELSE s."用户甲编号"
                END

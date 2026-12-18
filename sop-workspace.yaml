@@ -1,0 +1,39 @@
+# SOP.md v0.3 工作区索引 — 任务发布与接单系统（多子项目协同）
+# 本文件只放非涉密常量；密码、JWT 密钥、数据库口令一律留在各子项目 .env，禁止写入本文件或任何 .sop.md。
+workspace_version: "0.3"
+name: "renwu-xitong"
+
+# 非涉密运行时默认值；子 SOP 用 env.<key> 符号引用，避免跨文件漂移
+env:
+  houduan_dir: "rust_houduan"
+  uniappx_dir: "uniappx"
+  api_addr: "127.0.0.1:8080"
+  pg_emqx_host: "192.168.1.107"
+  mqtt_tcp_port: "1884"
+  mqtt_ws_port: "8085"
+
+# 逻辑挂载：物理目录原地不动，SOP 内用 @alias/... 引用
+mounts:
+  houduan: "./rust_houduan"
+  uniappx: "./uniappx"
+  wx_mcp: "./微信读取MCP"
+  wx_reply: "./微信自动回复"
+  wx_live: "./微信活人感脚本"
+  deploy: "./部署"
+  docs: "./设计文档"
+
+# 跨项目复用的共享 Sub-SOP（Master 用 sop://<key> 引用）
+registry:
+  shared/guard-no-secrets: ".sop/shared/guard-no-secrets.sop.md"
+  shared/backend-gate: ".sop/shared/backend-gate.sop.md"
+  shared/wx-risk-gate: ".sop/shared/wx-risk-gate.sop.md"
+
+masters:
+  - ".sop/masters/local-dev-up.sop.md"
+  - ".sop/masters/backend-release.sop.md"
+  - ".sop/masters/wx-automation-run.sop.md"
+  - ".sop/masters/ui-design-align.sop.md"
+
+# 流程目录、执行状态与路由日志统一收在 .sop/ 下，仓库根只留本索引文件
+trails_file: ".sop/trails.log"
+runs_dir: ".sop/runs"

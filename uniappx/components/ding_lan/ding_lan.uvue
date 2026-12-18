@@ -46,7 +46,7 @@ function 返回() {
 		]"
 		:style="{ paddingTop: 顶栏状态栏高 + 'px' }"
 	>
-		<view class="dl_ding_nei">
+		<view class="dl_ding_nei" :class="属性.浅色 ? 'dl_ding_nei_qian' : ''">
 			<!-- 浅色主题：严格按设计稿 .topbar > .tb-l —— 只有纯标题，无 logo / 无品牌字 -->
 			<view v-if="属性.浅色" class="tb_l">
 				<text class="tb_title">{{ 属性.标题 }}</text>
@@ -85,7 +85,7 @@ function 返回() {
 			</view>
 
 			<!-- 右侧：浅色首页注入设计稿紫色加号菜单；深色页沿用原插槽 -->
-			<view class="tb_r">
+			<view class="tb_r" :class="属性.浅色 ? 'tb_r_qian' : ''">
 				<slot></slot>
 			</view>
 		</view>
@@ -207,29 +207,28 @@ function 返回() {
 
 /* ============ 浅色主题（Dawn Light）：仅首页四个主 Tab 页启用 ============
    通过 浅色 prop 加 .dl_qian 修饰类；其余深色页面不传，保持上方深色外观不变。 */
-.dl_qian.dl_ding_lan_hui { background-color: rgba(255, 255, 255, 0.92); border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #E4E8F1; box-shadow: 0 2px 10px rgba(27, 34, 56, 0.05); }
+/* ============ 自然绿主题顶栏（设计稿 topbar）============
+   白底 + 1px 底边 #e5e7eb，左标题 text-xl(20px)/700 #1f2937，右绿色圆角加号。
+   仅首页四个主 Tab 通过 浅色 prop 启用；其余深色页面保持上方原样。 */
+.dl_qian.dl_ding_lan_hui { background-color: #FFFFFF; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #ECEEEC; }
 .dl_qian.dl_ding_lan_wei { background-color: #FFFFFF; }
-.dl_qian.dl_ding_lan_wd { background-color: #FFFFFF; box-shadow: 0 2px 10px rgba(27, 34, 56, 0.05); }
-.dl_qian .dl_pin_pai { color: #5B5BD6; }
-.dl_qian .dl_pin_pai_fu { color: #0C9A6E; }
-.dl_qian .dl_ye_biao_ti { color: #1B2238; }
-.dl_qian .dl_pin_pai_zhu { color: #1B2238; }
-.dl_qian .dl_wd_biao_ti { color: #1B2238; }
-/* ============ 设计稿 .topbar 结构（浅色四处 Tab 页）============
-   .tb-l 纯标题 / .tb-r 右侧加号按钮区。深色页右侧也复用 .tb_r 容器，仅图标由插槽注入。 */
+.dl_qian.dl_ding_lan_wd { background-color: #FFFFFF; }
+/* 浅色顶栏只渲染 .tb_title，品牌字在 v-else 分支不会出现，
+   原 .dl_qian .dl_* 连级选择器在任何平台都不会命中，已移除 */
+/* 设计稿 topbar：.tb-l 纯标题 / .tb-r 右侧加号区（插槽注入） */
 .tb_l { display: flex; flex-direction: row; align-items: center; }
 .tb_r { display: flex; flex-direction: row; align-items: center; position: relative; }
 .tb_title {
-	color: #1B2238;
-	font-size: 17px;
+	color: #191C1B;
+	font-size: 20px;
 	font-weight: 700;
-	line-height: 22px;
-	letter-spacing: -0.3px;
+	line-height: 28px;
+	letter-spacing: -0.5px;
 	font-family: 'PJS600';
 }
-/* 浅色 topbar 用设计稿的左右 18px 内边距 */
-.dl_qian .dl_ding_nei { padding-left: 18px; padding-right: 18px; }
+/* 设计稿 topbar px-4（左右16px）；高度取 py-3 + 36px 按钮 = 60px + 1px 底边 = 61px */
+.dl_ding_nei_qian { padding-left: 16px; padding-right: 16px; height: 60px; }
 /* 弹出菜单要溢出顶栏显示，uvue 的 view 默认 overflow:hidden，须显式放开 */
 .dl_qian.dl_ding_lan_hui { overflow: visible; }
-.dl_qian .tb_r { overflow: visible; }
+.tb_r_qian { overflow: visible; }
 </style>

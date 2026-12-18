@@ -50,10 +50,10 @@ const 分类项 : 分类项类型[] = [
 	{ 键: '线下搭子', 图开: 图 + 'diversity_on.svg', 图关: 图 + 'diversity_off.svg' },
 ]
 
-// 设计稿的三个「快速导入需求模板」
-const 模板视觉 = '【视觉交付标准】\n1. 规格尺寸：PNG 透明底 1024x1024 / 支持矢量源文件。\n2. 配色基调：深冷霓虹高反差，赛博风。\n3. 阶段节点：提交草稿选拔 -> 确认方向 -> 终稿完工。'
-const 模板源码 = '【开发协作规范】\n1. 技术栈：Vue3 / TypeScript / Tailwind CSS。\n2. 验收指标：完整复现 Bug 修复、附带单测与 GitHub PR。\n3. 交付期限：48 小时内给出解决原型方案。'
-const 模板跑腿 = '【跑腿代送清单】\n1. 取件点：软件园 3 号楼前台。\n2. 送达点：中区图书馆 B 座 203 研修室。\n3. 物品类型：书籍资料与密封信封，请轻拿轻放。'
+// 设计稿 insertTemplate() 的三段原文（视觉创作 / 源码联调 / 跑腿代送），逐字对齐交互原型
+const 模板视觉 = '### 视觉创作需求\n- **主题风格**：简约扁平 / 赛博像素，色彩明快\n- **参考方向**：需贴合社区轻科技感调性，避免杂乱背景'
+const 模板源码 = '### 源码联调需求\n- **技术栈**：Vue3 / React + TypeScript + Tailwind CSS\n- **背景说明**：需与现有接口规范对齐，附带 README 说明'
+const 模板跑腿 = '### 跑腿代送清单\n- **取件地点**：指定园区前台 / 驿站\n- **注意事项**：轻拿轻放，避免受潮或折损'
 
 // 1 PTS 按设计稿的估值口径 ≈ ¥0.1
 const 估值系数 = 0.1
@@ -66,7 +66,7 @@ const 当前用户 = ref<用户 | null>(null)
 const 积分 = ref<积分账户 | null>(null)
 const 积分错误 = ref('')
 
-const 模式 = ref('竞标')
+const 模式 = ref('抢单')
 const 分类 = ref('视觉设计')
 
 const 标题 = ref('')
@@ -82,7 +82,7 @@ const 地点模式 = ref('线上')
 const 位置 = ref<任务位置 | null>(null)
 
 const 信用门槛 = ref(true)
-const 实名要求 = ref(true)
+const 实名要求 = ref(false)
 
 const 附件列表 = ref<附件项[]>([])
 const 草稿时间 = ref('')
@@ -396,6 +396,12 @@ async function 提交() {
 		提示('请填写委托标题')
 		return
 	}
+	// 设计稿 submit-btn 校验：验收标准必填，且须含「节点验收交付标准」与「交付清单」模板关键字
+	const 清理验收 = 验收标准.value.trim()
+	if (清理验收 == '' || !清理验收.includes('节点验收交付标准') || !清理验收.includes('交付清单')) {
+		提示('验收标准须严格遵守「节点验收交付标准」与「交付清单」模板编写')
+		return
+	}
 	const 分段 = 金额数.value
 	if (!Number.isInteger(分段) || 分段 < 0 || 分段 > 积分上限) {
 		提示('积分必须是 0 到 10 亿之间的整数')
@@ -490,1473 +496,886 @@ onMounted(() => {
 // 底部发布坞按设计稿「fixed bottom-0」贴页面底部：本页是独立页面，
 // 不再有首页底栏 / 中间凸起发布胶囊，所以不再额外抬高 86px。
 // 内容底部占位 = 坞高 72 + 系统安全区 + 12 余量，保证滚到底不被坞遮住。
-const 顶部占位 = computed(() : number => 64 + 状态栏高.value)
-const 底部占位 = computed(() : number => 72 + 窗口底高.value + 12)
+const 顶部占位 = computed(() : number => 90 + 状态栏高.value)
+const 底部占位 = computed(() : number => 64 + 窗口底高.value + 12)
 const 坞底距 = computed(() : number => 窗口底高.value)
+
+
+/* ================= 设计稿浅色页增补状态（不改动上述任何业务逻辑） ================= */
+
+/** 顶栏返回：独立页自行处理返回，退无可退时回主看板 */
+function 返回() {
+	uni.navigateBack({
+		fail: () => { uni.reLaunch({ url: '/pages/shou_ye/shou_ye?tab=消息' }) },
+	})
+}
+
+/** 设计稿顶栏状态条：草稿同步文案（未存草稿时给设计稿示例时间） */
+const 同步文案 = computed(() : string => 草稿时间.value == '' ? '草稿已同步 10:42' : '草稿已同步 ' + 草稿时间.value)
+
+/** 设计稿分类（通用委托 / 运输配送 / 现场服务），驱动履约区块显隐 */
+const 稿分类 = ref('general')
+const 稿分类项 = [
+	{ 键: 'general', 名: '通用委托' },
+	{ 键: 'errand', 名: '运输配送' },
+	{ 键: 'onsite', 名: '现场服务' },
+]
+// v-for 内直接传参会命中闭包首项（web 端），沿用项目 dataset 写法
+function 选稿分类(事件 : { currentTarget : { dataset : Record<string, unknown> } }) {
+	const 键 = 事件.currentTarget.dataset['key']
+	if (typeof 键 != 'string') return
+	稿分类.value = 键
+}
+const 显示履约 = computed(() : boolean => 稿分类.value != 'general')
+const 显示取货 = computed(() : boolean => 稿分类.value == 'errand')
+const 显示收货 = computed(() : boolean => 稿分类.value == 'errand' || 稿分类.value == 'onsite')
+const 收货标题 = computed(() : string => 稿分类.value == 'onsite' ? '目标地点' : '收货地点')
+const 收货占位 = computed(() : string => 稿分类.value == 'onsite'
+	? '请输入目标地点（如：教学楼A栋302 / 宿舍楼下）'
+	: '请输入收货地点（如：教学楼A栋302 / 宿舍楼下）')
+
+/** 开始时间文案随模式切换（设计稿：抢单=接单后立即开始，竞标=中标后立即开始） */
+const 开始文案 = computed(() : string => 抢单中.value ? '接单后立即开始' : '中标后立即开始')
+
+/** 验收标准（设计稿必填 + 默认模板内容） */
+const 验收模板文本 = '节点验收交付标准\n\n\n节点标题1：描述1\n\n节点标题2：描述2\n\n交付清单\n\n\n交付1：描述1\n\n交付2：描述2'
+const 验收标准 = ref(验收模板文本)
+function 重置验收模板() {
+	验收标准.value = 验收模板文本
+	提示('已重置为节点验收交付模板')
+}
+
+/** 时间不紧张开关（设计稿默认关闭） */
+const 时间不紧张 = ref(false)
+
+/** 取货 / 收货（目标）地点与联系人字段 */
+const 取货地点 = ref('')
+const 取货联系人 = ref('')
+const 取货电话 = ref('')
+const 收货地点 = ref('')
+const 收货联系人 = ref('')
+const 收货电话 = ref('')
+
+/** 通讯录选择弹窗 */
+const 通讯显示 = ref(false)
+const 通讯目标 = ref('pickup')
+const 通讯标题 = computed(() : string => 通讯目标.value == 'pickup'
+	? '选择取货联系人'
+	: (稿分类.value == 'onsite' ? '选择现场联系人' : '选择收货联系人'))
+type 联系人类型 = { 名 : string; 话 : string; 址 : string }
+const 通讯录 : 联系人类型[] = [
+	{ 名: '陈晨', 话: '138 0013 8821', 址: '中区教学楼A栋302' },
+	{ 名: '张晓宇', 话: '139 1024 6678', 址: '西区菜鸟驿站2号柜' },
+	{ 名: '林栖', 话: '136 5512 9043', 址: '创新创业园3楼前台' },
+]
+function 开通讯录(目标 : string) {
+	通讯目标.value = 目标
+	通讯显示.value = true
+}
+function 关通讯录() {
+	通讯显示.value = false
+}
+function 选联系人(项 : 联系人类型) {
+	if (通讯目标.value == 'pickup') {
+		取货联系人.value = 项.名
+		取货电话.value = 项.话
+		if (取货地点.value.trim() == '') 取货地点.value = 项.址
+	} else {
+		收货联系人.value = 项.名
+		收货电话.value = 项.话
+		if (收货地点.value.trim() == '') 收货地点.value = 项.址
+	}
+	通讯显示.value = false
+	提示('已填入联系人：' + 项.名)
+}
+
+/** 附件计数（设计稿展示 N/6，实际上传上限沿用原业务逻辑） */
+const 附件计数文案 = computed(() : string => '(' + 附件列表.value.length + '/6)')
 </script>
+
 
 <template>
 	<view class="fb_ye">
-		<!-- 固定顶栏：共用 components/ding_lan 的「委托详情」外观（设计稿 Connect & Create / LINKQUEST NET）。
-		     显示返回给独立页提供屏内返回入口（组件内按页面栈 navigateBack），右侧插槽放圆形头像按钮 -->
-		<ding_lan 外观="委托详情" :显示返回="true" :状态栏高="状态栏高">
-			<view class="fb_ding_tou" @click="点头像">
-				<image class="fb_ding_tou_tu" src="/static/fabuweituo/icons/person.svg" mode="aspectFit"></image>
-			</view>
-		</ding_lan>
-
-		<view class="fb_nei" :style="{ paddingTop: 顶部占位 + 'px', paddingBottom: 底部占位 + 'px' }">
-
-			<!-- ① 草稿同步条 -->
-			<view class="fb_fu_tiao">
-				<view class="fb_cao_gao">
-					<view class="fb_cao_dian"></view>
-					<text class="fb_cao_zi">{{ 草稿文案 }}</text>
+		<!-- 浅色顶栏（设计稿 sticky header，本页自绘，不改共用 ding_lan） -->
+		<view class="fb_ding" :style="{ paddingTop: 状态栏高 + 'px' }">
+			<view class="fb_ding_zhu">
+				<view class="fb_ding_zuo">
+					<view class="fb_ding_fan" @click="返回">
+						<image class="fb_ding_fan_tu" src="/static/fabuweituo/icons_qian/arrow_back.svg" mode="aspectFit"></image>
+					</view>
+					<text class="fb_ding_biao">发布委托</text>
+					<view class="fb_ding_gao">
+						<view class="fb_ding_gao_dian"></view>
+						<text class="fb_ding_gao_zi">智能草稿</text>
+					</view>
 				</view>
-				<view class="fb_fu_you">
-					<view class="fb_fu_an" @click="存草稿">
-						<image class="fb_fu_tu" src="/static/fabuweituo/icons/save.svg" mode="aspectFit"></image>
-						<text class="fb_fu_zi">存草稿</text>
-					</view>
-					<view class="fb_fu_an" @click="看规则">
-						<image class="fb_fu_tu" src="/static/fabuweituo/icons/help.svg" mode="aspectFit"></image>
-						<text class="fb_fu_zi">发单规则</text>
-					</view>
+				<view class="fb_ding_cun" @click="存草稿">
+					<image class="fb_ding_cun_tu" src="/static/fabuweituo/icons_qian/save.svg" mode="aspectFit"></image>
+					<text class="fb_ding_cun_zi">存草稿</text>
 				</view>
 			</view>
-
-			<!-- ② 可用赏金池 -->
-			<view class="fb_qian_bao">
-				<image class="fb_qian_guang" src="/static/guang/zi_08.png" mode="scaleToFill"></image>
-				<view class="fb_qian_zuo">
-					<view class="fb_qian_tu_kuang">
-						<image class="fb_qian_tu" src="/static/fabuweituo/icons/wallet.svg" mode="aspectFit"></image>
-					</view>
-					<view class="fb_qian_wen">
-						<text class="fb_qian_biao">当前可用赏金池</text>
-						<view class="fb_qian_shu_hang">
-							<text class="fb_qian_shu">{{ 积分文本 }}</text>
-							<text class="fb_qian_dan">PTS 积分</text>
-						</view>
-					</view>
+			<view class="fb_zhuang_tiao">
+				<view class="fb_zt_zuo">
+					<image class="fb_zt_sync" src="/static/fabuweituo/icons_qian/sync.svg" mode="aspectFit"></image>
+					<text class="fb_zt_zi">{{ 同步文案 }}</text>
 				</view>
-				<view class="fb_qian_you">
-					<view class="fb_tuo_guan">
-						<image class="fb_tuo_tu" src="/static/fabuweituo/icons/verified.svg" mode="aspectFit"></image>
-						<text class="fb_tuo_zi">智能托管保障中</text>
+				<view class="fb_zt_you">
+					<view class="fb_zt_qian">
+						<image class="fb_zt_qian_tu" src="/static/fabuweituo/icons_qian/wallet.svg" mode="aspectFit"></image>
+						<text class="fb_zt_qian_zi">赏金池&nbsp;</text>
+						<text class="fb_zt_qian_shu">{{ 积分文本 }} PTS</text>
 					</view>
-					<text class="fb_tuo_fu">发单即冻结 · 验收后结算</text>
+					<view class="fb_zt_shou">
+						<image class="fb_zt_shou_tu" src="/static/fabuweituo/icons_qian/verified_user.svg" mode="aspectFit"></image>
+						<text class="fb_zt_shou_zi">智能托管中</text>
+					</view>
 				</view>
 			</view>
+		</view>
 
-			<!-- ③ 选择委托模式 -->
-			<view class="fb_mo">
-				<view class="fb_mo_biao">
-					<text class="fb_mo_biao_zhu">选择委托模式</text>
-					<text class="fb_mo_biao_fu">决定接单者与您的协作流转</text>
+		<scroll-view class="fb_nei" :style="{ paddingTop: 顶部占位 + 'px', paddingBottom: 底部占位 + 'px' }">
+
+			<!-- 1. 委托模式 -->
+			<view class="fb_sec">
+				<view class="fb_sec_tou">
+					<text class="fb_sec_zi">委托模式</text>
 				</view>
 				<view class="fb_mo_ge">
-					<view class="fb_mo_ka" :class="模式 == '抢单' ? 'fb_mo_ka_xuan' : ''" @click="选模式('抢单')">
-						<view v-if="模式 == '抢单'" class="fb_mo_hui">
-							<text class="fb_mo_hui_zi">已选</text>
-						</view>
-						<view class="fb_mo_nei">
-							<view class="fb_mo_tu_kuang fb_mo_tu_cheng">
-								<image class="fb_mo_tu" src="/static/fabuweituo/icons/bolt.svg" mode="aspectFit"></image>
+					<view class="fb_mo_ka" :class="模式 == '抢单' ? 'fb_mo_ka_xuan' : 'fb_mo_ka_bid'" @click="选模式('抢单')">
+						<view class="fb_mo_top">
+							<view class="fb_mo_tu_kuang" :class="模式 == '抢单' ? 'fb_mo_tu_cheng' : 'fb_mo_tu_hui'">
+								<image class="fb_mo_tu" src="/static/fabuweituo/icons_qian/bolt.svg" mode="aspectFit"></image>
 							</view>
-							<text class="fb_mo_ka_biao">抢单模式</text>
-							<text class="fb_mo_ka_shuo">先到先得，一人极速锁定任务，立竿见影。</text>
-							<view class="fb_mo_jiao">
-								<image class="fb_mo_jiao_tu" src="/static/fabuweituo/icons/speed.svg" mode="aspectFit"></image>
-								<text class="fb_mo_jiao_zi fb_mo_jiao_cheng">适合跑腿 / 紧急修Bug</text>
+							<view class="fb_mo_tag" :class="模式 == '抢单' ? 'fb_mo_tag_xuan' : ''">
+								<text class="fb_mo_tag_zi" :class="模式 == '抢单' ? 'fb_mo_tag_zi_xuan' : ''">极速锁定</text>
 							</view>
 						</view>
-					</view>
-					<view class="fb_mo_ka" :class="模式 == '竞标' ? 'fb_mo_ka_xuan' : ''" @click="选模式('竞标')">
-						<view v-if="模式 == '竞标'" class="fb_mo_hui fb_mo_hui_pu">
-							<text class="fb_mo_hui_zi fb_mo_hui_zi_pu">推荐 · 方案优选</text>
-						</view>
-						<view class="fb_mo_nei">
-							<view class="fb_mo_ding"></view>
-							<view class="fb_mo_tu_kuang fb_mo_tu_zi">
-								<image class="fb_mo_tu" src="/static/fabuweituo/icons/medal.svg" mode="aspectFit"></image>
-							</view>
-							<text class="fb_mo_ka_biao">竞标模式</text>
-							<text class="fb_mo_ka_shuo">多方提交报价与样稿，截止前选定最优人选。</text>
-							<view class="fb_mo_jiao">
-								<image class="fb_mo_jiao_tu" src="/static/fabuweituo/icons/auto_awesome.svg" mode="aspectFit"></image>
-								<text class="fb_mo_jiao_zi fb_mo_jiao_zi">适合设计 / 定制方案</text>
-							</view>
+						<text class="fb_mo_title" :class="模式 == '抢单' ? 'fb_bai_zi' : ''">抢单模式</text>
+						<text class="fb_mo_desc" :class="模式 == '抢单' ? 'fb_bai_95' : ''">先到先得，一人极速锁定任务</text>
+						<view class="fb_mo_hint">
+							<image class="fb_mo_hint_tu" src="/static/fabuweituo/icons_qian/speed.svg" mode="aspectFit"></image>
+							<text class="fb_mo_hint_zi" :class="模式 == '抢单' ? 'fb_mo_hint_huang' : 'fb_mo_hint_cheng'">适合跑腿 / 紧急修Bug</text>
 						</view>
 					</view>
-				</view>
-			</view>
-
-			<!-- ④ 委托分类 -->
-			<view class="fb_mo">
-				<text class="fb_fen_biao">委托分类</text>
-				<scroll-view class="fb_fen_gun" direction="horizontal" :show-scrollbar="false">
-					<view class="fb_fen_hang">
-						<view
-							v-for="项 in 分类项"
-							:key="项.键"
-							class="fb_fen"
-							:class="分类 == 项.键 ? 'fb_fen_xuan' : ''"
-							:data-key="项.键"
-							@click="选分类"
-						>
-							<image class="fb_fen_tu" :src="分类 == 项.键 ? 项.图开 : 项.图关" mode="aspectFit"></image>
-							<text class="fb_fen_zi" :class="分类 == 项.键 ? 'fb_fen_zi_xuan' : ''">{{ 项.键 }}</text>
-						</view>
-					</view>
-				</scroll-view>
-			</view>
-
-			<!-- ⑤ 悬赏内容 -->
-			<view class="fb_mo">
-				<view class="fb_ka">
-					<!-- 标题 -->
-					<view class="fb_kuai fb_kuai_shou">
-						<view class="fb_biao_hang">
-							<view class="fb_biao_zuo">
-								<text class="fb_biao_zi">委托标题</text>
-								<text class="fb_biao_xing">*</text>
+					<view class="fb_mo_ka fb_mo_ka_you" :class="模式 == '竞标' ? 'fb_mo_ka_xuan' : 'fb_mo_ka_bid'" @click="选模式('竞标')">
+						<view class="fb_mo_top">
+							<view class="fb_mo_tu_kuang" :class="模式 == '竞标' ? 'fb_mo_tu_lv' : 'fb_mo_tu_hui'">
+								<image class="fb_mo_tu" src="/static/fabuweituo/icons_qian/military_tech.svg" mode="aspectFit"></image>
 							</view>
-							<text class="fb_biao_fu">{{ 标题字数 }}/40 字</text>
-						</view>
-						<input
-							v-model="标题"
-							class="fb_shu_ru"
-							placeholder="清晰一句话阐述需求，如：协助调试Python脚本"
-							placeholder-class="fb_zhan_wei"
-							:maxlength="40"
-						/>
-					</view>
-
-					<!-- 快速导入需求模板 -->
-					<view class="fb_kuai">
-						<text class="fb_mu_biao">快速导入需求模板：</text>
-						<view class="fb_mu_hang">
-							<view class="fb_mu" @click="套模板('视觉')">
-								<text class="fb_mu_zi fb_mu_zi_zi">+ 视觉创作标准</text>
-							</view>
-							<view class="fb_mu" @click="套模板('源码')">
-								<text class="fb_mu_zi fb_mu_zi_lv">+ 源码联调规范</text>
-							</view>
-							<view class="fb_mu" @click="套模板('跑腿')">
-								<text class="fb_mu_zi fb_mu_zi_cheng">+ 跑腿代送清单</text>
+							<view class="fb_mo_tag" :class="模式 == '竞标' ? 'fb_mo_tag_xuan' : ''">
+								<text class="fb_mo_tag_zi" :class="模式 == '竞标' ? 'fb_mo_tag_zi_xuan' : ''">方案优选</text>
 							</view>
 						</view>
-					</view>
-
-					<!-- 详细需求描述 -->
-					<view class="fb_kuai">
-						<view class="fb_biao_hang">
-							<view class="fb_biao_zuo">
-								<text class="fb_biao_zi">详细需求描述与验收标准</text>
-								<text class="fb_biao_xing">*</text>
-							</view>
-							<text class="fb_biao_fu">建议说明格式与尺寸</text>
-						</view>
-						<textarea
-							v-model="描述"
-							class="fb_duo"
-							placeholder="1. 交付标准：尺寸 512x512 PNG，透明底色。&#10;2. 风格参考：复古像素/霓虹渐变。&#10;3. 沟通流程：草稿选拔确认后 3 天内产出终稿。"
-							placeholder-class="fb_zhan_wei"
-						/>
-					</view>
-
-					<!-- 参考示例与附件 -->
-					<view class="fb_kuai fb_kuai_jian">
-						<view class="fb_biao_hang">
-							<text class="fb_biao_zi">参考示例与附件</text>
-							<text class="fb_biao_fu">支持 PNG / JPG（本地预览）</text>
-						</view>
-						<view class="fb_jian_ge">
-							<view
-								v-for="(槽, 序) in 附件槽"
-								:key="槽.键"
-								class="fb_jian_wei"
-								:class="(序 % 3) == 2 ? 'fb_jian_wei_wei' : ''"
-							>
-								<view v-if="槽.类型 == '图'" class="fb_jian">
-									<image class="fb_jian_tu" :src="槽.路径" mode="aspectFill"></image>
-									<view class="fb_jian_zhe">
-										<text class="fb_jian_ming">{{ 附件名(序) }}</text>
-										<view class="fb_jian_cha" :data-idx="序" @click="删附件">
-											<image class="fb_jian_cha_tu" src="/static/fabuweituo/icons/close_err.svg" mode="aspectFit"></image>
-										</view>
-									</view>
-								</view>
-								<view v-else-if="槽.类型 == '加'" class="fb_tian_jia" @click="加附件">
-									<image class="fb_tian_tu" src="/static/fabuweituo/icons/add_photo.svg" mode="aspectFit"></image>
-									<text class="fb_tian_zi">添加附件</text>
-									<text class="fb_tian_fu">或草稿样例</text>
-								</view>
-							</view>
+						<text class="fb_mo_title" :class="模式 == '竞标' ? 'fb_bai_zi' : ''">竞标模式</text>
+						<text class="fb_mo_desc" :class="模式 == '竞标' ? 'fb_bai_95' : ''">多方报价与提交方案，择优签约</text>
+						<view class="fb_mo_hint">
+							<image class="fb_mo_hint_tu" src="/static/fabuweituo/icons_qian/auto_awesome.svg" mode="aspectFit"></image>
+							<text class="fb_mo_hint_zi" :class="模式 == '竞标' ? 'fb_mo_hint_qing' : 'fb_mo_hint_lv'">适合设计 / 定制方案</text>
 						</view>
 					</view>
 				</view>
 			</view>
 
-			<!-- ⑥ 时间与排期规划 -->
-			<view class="fb_mo">
-				<view class="fb_mo_biao">
-					<text class="fb_mo_biao_zhu">时间与排期规划</text>
-					<text class="fb_mo_biao_fu fb_mo_biao_lv">自动触发节点守护</text>
-				</view>
-				<view class="fb_ka">
-					<!-- 迷你时间轴 -->
-					<view class="fb_zhou">
-						<view class="fb_zhou_hang">
-							<view class="fb_zhou_xiang">
-								<view class="fb_zhou_dian fb_dian_lv"></view>
-								<text class="fb_zhou_zi fb_zhou_lv">{{ 即刻文案 }}</text>
-							</view>
-							<view class="fb_zhou_xiang">
-								<view class="fb_zhou_dian fb_dian_zi"></view>
-								<text class="fb_zhou_zi fb_zhou_zi"> {{ 截标文案 }}</text>
-							</view>
-							<view class="fb_zhou_xiang">
-								<view class="fb_zhou_dian fb_dian_cheng"></view>
-								<text class="fb_zhou_zi fb_zhou_cheng"> {{ 验收文案 }}</text>
+			<!-- 2. 委托分类与内容 -->
+			<view class="fb_sec">
+				<!-- 委托分类 -->
+				<view class="fb_fen_qu">
+					<text class="fb_sec_zi fb_fen_biao">委托分类</text>
+					<scroll-view class="fb_fen_gun" direction="horizontal" :show-scrollbar="false">
+						<view class="fb_fen_hang">
+							<view v-for="项 in 稿分类项" :key="项.键" class="fb_fen" :class="稿分类 == 项.键 ? 'fb_fen_xuan' : ''" :data-key="项.键" @click="选稿分类">
+								<image v-if="项.键 == 'general'" class="fb_fen_tu" :src="稿分类 == 项.键 ? '/static/fabuweituo/icons_qian/assignment.svg' : '/static/fabuweituo/icons_qian/assignment_hui.svg'" mode="aspectFit"></image>
+								<image v-else-if="项.键 == 'errand'" class="fb_fen_tu" :src="稿分类 == 项.键 ? '/static/fabuweituo/icons_qian/delivery_xuan.svg' : '/static/fabuweituo/icons_qian/delivery.svg'" mode="aspectFit"></image>
+								<image v-else class="fb_fen_tu" :src="稿分类 == 项.键 ? '/static/fabuweituo/icons_qian/onsite_xuan.svg' : '/static/fabuweituo/icons_qian/onsite.svg'" mode="aspectFit"></image>
+								<text class="fb_fen_zi" :class="稿分类 == 项.键 ? 'fb_fen_zi_xuan' : ''">{{ 项.名 }}</text>
 							</view>
 						</view>
-						<view class="fb_zhou_tiao">
-							<view class="fb_zhou_duan fb_duan_lv"></view>
-							<view class="fb_zhou_duan fb_duan_pu"></view>
-							<view class="fb_zhou_duan fb_duan_cheng"></view>
+					</scroll-view>
+				</view>
+
+				<!-- 委托标题 -->
+				<view class="fb_kuai">
+					<view class="fb_biao_hang">
+						<view class="fb_biao_zuo">
+							<text class="fb_biao_zi">委托标题</text>
+							<text class="fb_biao_xing">*</text>
 						</view>
 					</view>
+					<input v-model="标题" class="fb_shu_ru" placeholder="请输入清晰的委托标题（如：设计一套猫咪表情包）" placeholder-class="fb_zhan_wei" :maxlength="40" />
+				</view>
 
-					<view class="fb_shu_zu">
-						<!-- 开始生效时间 -->
-						<view class="fb_shu_hang fb_shu_hang_shou">
-							<view class="fb_shu_zuo">
-								<view class="fb_shu_tu_kuang">
-									<image class="fb_shu_tu" src="/static/fabuweituo/icons/play.svg" mode="aspectFit"></image>
-								</view>
-								<view class="fb_shu_wen">
-									<text class="fb_shu_biao">开始生效时间</text>
-									<text class="fb_shu_fu">发单审核通过后立即展示</text>
+				<!-- 需求描述 -->
+				<view class="fb_kuai">
+					<view class="fb_biao_hang">
+						<view class="fb_biao_zuo">
+							<text class="fb_biao_zi">需求描述</text>
+							<text class="fb_biao_xu">(选填)</text>
+						</view>
+						<view class="fb_md_badge">
+							<image class="fb_md_tu" src="/static/fabuweituo/icons_qian/code.svg" mode="aspectFit"></image>
+							<text class="fb_md_zi">支持 Markdown</text>
+						</view>
+					</view>
+					<view class="fb_mu_hang">
+						<view class="fb_mu" @click="套模板('视觉')"><text class="fb_mu_zi">+ 视觉创作标准</text></view>
+						<view class="fb_mu" @click="套模板('源码')"><text class="fb_mu_zi">+ 源码联调规范</text></view>
+						<view class="fb_mu" @click="套模板('跑腿')"><text class="fb_mu_zi">+ 跑腿代送清单</text></view>
+					</view>
+					<textarea v-model="描述" class="fb_duo" placeholder="支持输入 Markdown 格式文本（选填），例如：&#10;### 需求背景&#10;- 目标与交付标准" placeholder-class="fb_zhan_wei" />
+				</view>
+
+				<!-- 验收标准 -->
+				<view class="fb_kuai">
+					<view class="fb_biao_hang">
+						<view class="fb_biao_zuo">
+							<text class="fb_biao_zi">验收标准</text>
+							<text class="fb_biao_xing">*</text>
+						</view>
+						<view class="fb_md_badge">
+							<image class="fb_md_tu" src="/static/fabuweituo/icons_qian/code.svg" mode="aspectFit"></image>
+							<text class="fb_md_zi">支持 Markdown</text>
+						</view>
+					</view>
+					<view class="fb_ys_tou">
+						<view class="fb_ys_an" @click="重置验收模板"><text class="fb_ys_zi">重置为节点验收模板</text></view>
+						<text class="fb_ys_tip">须包含「节点验收交付标准」与「交付清单」</text>
+					</view>
+					<textarea v-model="验收标准" class="fb_duo fb_duo_gao" placeholder="请按节点验收模板填写验收标准" placeholder-class="fb_zhan_wei" />
+				</view>
+
+				<!-- 附件 -->
+				<view class="fb_kuai">
+					<view class="fb_biao_hang">
+						<text class="fb_biao_zi">参考附件</text>
+						<text class="fb_biao_fu">{{ 附件列表.length }}/6</text>
+					</view>
+					<scroll-view class="fb_fu_gun" direction="horizontal" :show-scrollbar="false">
+						<view class="fb_fu_hang">
+							<view v-for="(项, 序) in 附件列表" :key="序" class="fb_fu_xiang">
+								<image class="fb_fu_img" :src="项.路径" mode="aspectFill"></image>
+								<view class="fb_fu_del" :data-idx="序" @click="删附件">
+									<image class="fb_fu_del_tu" src="/static/fabuweituo/icons_qian/close_bai.svg" mode="aspectFit"></image>
 								</view>
 							</view>
-							<view class="fb_zhi" @click="提示('发布后立即生效')">
-								<text class="fb_zhi_zi">{{ 即刻值文案 }}</text>
-								<image class="fb_zhi_tu" src="/static/fabuweituo/icons/edit_calendar.svg" mode="aspectFit"></image>
+							<view class="fb_fu_add" @click="加附件">
+								<image class="fb_fu_add_tu" src="/static/fabuweituo/icons_qian/add_photo.svg" mode="aspectFit"></image>
+								<text class="fb_fu_add_zi">上传图片</text>
 							</view>
 						</view>
+					</scroll-view>
+				</view>
+			</view>
 
-						<!-- 投标截止时间（竞标专有） -->
-						<view class="fb_shu_hang fb_shu_hang_pu" :class="抢单中 ? 'fb_shu_hang_jin' : ''">
-							<view class="fb_shu_zuo">
-								<view class="fb_shu_tu_kuang fb_shu_tu_pu">
-									<image class="fb_shu_tu" src="/static/fabuweituo/icons/how_to_reg.svg" mode="aspectFit"></image>
-								</view>
-								<view class="fb_shu_wen">
-									<view class="fb_shu_biao_hang">
-										<text class="fb_shu_biao fb_shu_biao_pu">投标截止时间</text>
-										<text class="fb_shu_zhuan">竞标专有</text>
-									</view>
-									<text class="fb_shu_fu">截止后停止投标并启动24h选人</text>
-								</view>
-							</view>
-							<view v-if="抢单中" class="fb_zhi fb_zhi_pu">
-								<text class="fb_zhi_zi fb_zhi_zi_pu">发布即截止 · 先到先得</text>
-							</view>
-							<view v-else class="fb_zhi fb_zhi_pu">
-								<picker mode="date" :value="投标日期" @change="设置投标日期">
-									<text class="fb_zhi_zi fb_zhi_zi_pu">{{ 投标日期 }}</text>
-								</picker>
-								<view class="fb_zhi_ge"></view>
-								<picker mode="time" :value="投标时分" @change="设置投标时分">
-									<text class="fb_zhi_zi fb_zhi_zi_pu">{{ 投标时分 }}</text>
-								</picker>
-								<image class="fb_zhi_tu" src="/static/fabuweituo/icons/schedule.svg" mode="aspectFit"></image>
-							</view>
+			<!-- 3. 时间规划 -->
+			<view class="fb_sec">
+				<view class="fb_sec_tou">
+					<text class="fb_sec_zi">时间规划</text>
+					<view class="fb_sec_fu">
+						<image class="fb_sec_fu_tu" src="/static/fabuweituo/icons_qian/schedule.svg" mode="aspectFit"></image>
+						<text class="fb_sec_fu_zi">自动节点守护</text>
+					</view>
+				</view>
+				<view class="fb_zhou_kuang">
+					<view class="fb_zhou_hang">
+						<view class="fb_zhou_xiang">
+							<view class="fb_zhou_dian fb_dian_lv"></view>
+							<text class="fb_zhou_zi fb_zhou_zi_lv">发布生效</text>
 						</view>
+						<view v-if="!抢单中" class="fb_zhou_xiang">
+							<view class="fb_zhou_dian fb_dian_lv"></view>
+							<text class="fb_zhou_zi fb_zhou_zi_lv">截标选人</text>
+						</view>
+						<view class="fb_zhou_xiang">
+							<view class="fb_zhou_dian fb_dian_hui"></view>
+							<text class="fb_zhou_zi">成果验收</text>
+						</view>
+					</view>
+					<view class="fb_zhou_tiao">
+						<view class="fb_zhou_duan fb_duan_lv"></view>
+						<view v-if="!抢单中" class="fb_zhou_duan fb_duan_lv60"></view>
+						<view class="fb_zhou_duan fb_duan_hui"></view>
+					</view>
+				</view>
 
-						<!-- 最终交付截止时间 -->
-						<view class="fb_shu_hang">
-							<view class="fb_shu_zuo">
-								<view class="fb_shu_tu_kuang">
-									<image class="fb_shu_tu" src="/static/fabuweituo/icons/flag.svg" mode="aspectFit"></image>
-								</view>
-								<view class="fb_shu_wen">
-									<text class="fb_shu_biao">最终交付截止时间</text>
-									<text class="fb_shu_fu">逾期将自动启动超时维权仲裁</text>
-								</view>
-							</view>
-							<view class="fb_zhi">
-								<picker mode="date" :value="交付日期" @change="设置交付日期">
-									<text class="fb_zhi_zi">{{ 交付日期 }}</text>
-								</picker>
-								<view class="fb_zhi_ge"></view>
-								<picker mode="time" :value="交付时分" @change="设置交付时分">
-									<text class="fb_zhi_zi">{{ 交付时分 }}</text>
-								</picker>
-								<image class="fb_zhi_tu" src="/static/fabuweituo/icons/event_busy.svg" mode="aspectFit"></image>
-							</view>
+				<!-- 投标截止（竞标专有） -->
+				<view v-if="!抢单中" class="fb_shi_hang">
+					<view class="fb_shi_zuo">
+						<view class="fb_shi_tu_kuang"><image class="fb_shi_tu" src="/static/fabuweituo/icons_qian/hourglass.svg" mode="aspectFit"></image></view>
+						<text class="fb_shi_zi">投标截止</text>
+					</view>
+					<view class="fb_shi_you">
+						<picker mode="date" :value="投标日期" @change="设置投标日期"><text class="fb_shi_zhi">{{ 投标日期 }}</text></picker>
+						<text class="fb_shi_kong"> </text>
+						<picker mode="time" :value="投标时分" @change="设置投标时分"><text class="fb_shi_zhi">{{ 投标时分 }}</text></picker>
+						<image class="fb_shi_you_tu" src="/static/fabuweituo/icons_qian/chevron_right.svg" mode="aspectFit"></image>
+					</view>
+				</view>
+
+				<!-- 开始时间 -->
+				<view class="fb_shi_hang">
+					<view class="fb_shi_zuo">
+						<view class="fb_shi_tu_kuang"><image class="fb_shi_tu" src="/static/fabuweituo/icons_qian/play.svg" mode="aspectFit"></image></view>
+						<text class="fb_shi_zi">开始时间</text>
+					</view>
+					<view class="fb_shi_you">
+						<text class="fb_shi_zhi">{{ 开始文案 }}</text>
+						<image class="fb_shi_you_tu" src="/static/fabuweituo/icons_qian/chevron_right.svg" mode="aspectFit"></image>
+					</view>
+				</view>
+
+				<!-- 交付时间 -->
+				<view class="fb_shi_hang">
+					<view class="fb_shi_zuo">
+						<view class="fb_shi_tu_kuang fb_shi_tu_cheng"><image class="fb_shi_tu" src="/static/fabuweituo/icons_qian/flag.svg" mode="aspectFit"></image></view>
+						<text class="fb_shi_zi">交付时间</text>
+					</view>
+					<view class="fb_shi_you">
+						<picker mode="date" :value="交付日期" @change="设置交付日期"><text class="fb_shi_zhi">{{ 交付日期 }}</text></picker>
+						<text class="fb_shi_kong"> </text>
+						<picker mode="time" :value="交付时分" @change="设置交付时分"><text class="fb_shi_zhi">{{ 交付时分 }}</text></picker>
+						<image class="fb_shi_you_tu" src="/static/fabuweituo/icons_qian/chevron_right.svg" mode="aspectFit"></image>
+					</view>
+				</view>
+
+				<!-- 时间不紧张开关 -->
+				<view class="fb_kg_kuang">
+					<view class="fb_kg_zuo">
+						<view class="fb_kg_tou">
+							<image class="fb_kg_tu" src="/static/fabuweituo/icons_qian/more_time.svg" mode="aspectFit"></image>
+							<text class="fb_kg_biao">时间不紧张</text>
+						</view>
+						<text class="fb_kg_fu">临近交付时间自动延长交付时间，最多1个小时</text>
+					</view>
+					<view class="fb_kg" :class="时间不紧张 ? 'fb_kg_kai' : ''" @click="时间不紧张 = !时间不紧张">
+						<view class="fb_kg_qiu" :class="时间不紧张 ? 'fb_kg_qiu_kai' : ''"></view>
+					</view>
+				</view>
+			</view>
+
+			<!-- 4. 履约地点（通用委托隐藏） -->
+			<view v-if="显示履约" class="fb_sec">
+				<view class="fb_sec_tou"><text class="fb_sec_zi">履约地点</text></view>
+				<!-- 取货信息（运输配送显示） -->
+				<view v-if="显示取货" class="fb_lv_ka">
+					<view class="fb_lv_tou">
+						<view class="fb_lv_biao">
+							<image class="fb_lv_tu" src="/static/fabuweituo/icons_qian/location_on.svg" mode="aspectFit"></image>
+							<text class="fb_lv_biao_zi">取货地点</text>
+						</view>
+						<view class="fb_lv_an" @click="开通讯录('pickup')">
+							<image class="fb_lv_an_tu" src="/static/fabuweituo/icons_qian/contacts.svg" mode="aspectFit"></image>
+							<text class="fb_lv_an_zi">从通讯录选择</text>
+						</view>
+					</view>
+					<input v-model="取货地点" class="fb_lv_shu" placeholder="请输入取货地点（如：中区菜鸟驿站 / 图书馆前台）" placeholder-class="fb_zhan_wei" />
+					<view class="fb_lv_er">
+						<view class="fb_lv_er_kuang">
+							<image class="fb_lv_er_tu" src="/static/fabuweituo/icons_qian/person.svg" mode="aspectFit"></image>
+							<input v-model="取货联系人" class="fb_lv_er_shu" placeholder="取货联系人" placeholder-class="fb_zhan_wei" />
+						</view>
+						<view class="fb_lv_er_kuang fb_lv_er_kuang_you">
+							<image class="fb_lv_er_tu" src="/static/fabuweituo/icons_qian/call.svg" mode="aspectFit"></image>
+							<input v-model="取货电话" class="fb_lv_er_shu" type="tel" placeholder="手机号码" placeholder-class="fb_zhan_wei" />
+						</view>
+					</view>
+				</view>
+				<!-- 收货 / 目标信息 -->
+				<view class="fb_lv_ka">
+					<view class="fb_lv_tou">
+						<view class="fb_lv_biao">
+							<image class="fb_lv_tu fb_lv_tu_cheng" src="/static/fabuweituo/icons_qian/where_to_vote.svg" mode="aspectFit"></image>
+							<text class="fb_lv_biao_zi">{{ 稿分类 == 'onsite' ? '目标地点' : '收货地点' }}</text>
+						</view>
+						<view class="fb_lv_an" @click="开通讯录('dropoff')">
+							<image class="fb_lv_an_tu" src="/static/fabuweituo/icons_qian/contacts.svg" mode="aspectFit"></image>
+							<text class="fb_lv_an_zi">从通讯录选择</text>
+						</view>
+					</view>
+					<input v-model="收货地点" class="fb_lv_shu" :placeholder="稿分类 == 'onsite' ? '请输入目标地点（如：教学楼A栋302）' : '请输入收货地点（如：教学楼A栋302 / 宿舍楼下）'" placeholder-class="fb_zhan_wei" />
+					<view class="fb_lv_er">
+						<view class="fb_lv_er_kuang">
+							<image class="fb_lv_er_tu" src="/static/fabuweituo/icons_qian/person.svg" mode="aspectFit"></image>
+							<input v-model="收货联系人" class="fb_lv_er_shu" :placeholder="稿分类 == 'onsite' ? '现场联系人' : '收货联系人'" placeholder-class="fb_zhan_wei" />
+						</view>
+						<view class="fb_lv_er_kuang fb_lv_er_kuang_you">
+							<image class="fb_lv_er_tu" src="/static/fabuweituo/icons_qian/call.svg" mode="aspectFit"></image>
+							<input v-model="收货电话" class="fb_lv_er_shu" type="tel" placeholder="手机号码" placeholder-class="fb_zhan_wei" />
 						</view>
 					</view>
 				</view>
 			</view>
 
-			<!-- ⑦ 履约地点设置 -->
-			<view class="fb_mo">
-				<view class="fb_mo_biao">
-					<text class="fb_mo_biao_zhu">履约地点设置</text>
-					<text class="fb_mo_biao_fu">保障协作沟通空间</text>
+			<!-- 5. 赏金 -->
+			<view class="fb_sec fb_sec_zui">
+				<view class="fb_biao_hang">
+					<text class="fb_biao_zi fb_jin_biao">赏金 (PTS)</text>
+					<text class="fb_biao_fu">余额：<text class="fb_jin_yu">{{ 积分文本 }} PTS</text></text>
 				</view>
-				<view class="fb_ka">
-					<view class="fb_duan">
-						<view class="fb_duan_an" :class="地点模式 == '线上' ? 'fb_duan_xuan' : ''" @click="选地点模式('线上')">
-							<image
-								class="fb_duan_tu"
-								:src="地点模式 == '线上' ? '/static/fabuweituo/icons/devices_on.svg' : '/static/fabuweituo/icons/devices_off.svg'"
-								mode="aspectFit"
-							></image>
-							<text class="fb_duan_zi" :class="地点模式 == '线上' ? 'fb_duan_zi_xuan' : ''">线上协作 (无空间限制)</text>
+				<view class="fb_jin_kuang">
+					<image class="fb_jin_tu" src="/static/fabuweituo/icons_qian/toll.svg" mode="aspectFit"></image>
+					<input v-model="金额文案" class="fb_jin_shu" type="number" placeholder="0" placeholder-class="fb_jin_zhan" />
+					<text class="fb_jin_dan">PTS</text>
+				</view>
+				<view class="fb_kuai_hang">
+					<view class="fb_kuai fb_kuai_jin" @click="加金额(100)"><text class="fb_kuai_zi">+100</text></view>
+					<view class="fb_kuai fb_kuai_jin" @click="加金额(200)"><text class="fb_kuai_zi">+200</text></view>
+					<view class="fb_kuai fb_kuai_jin" @click="加金额(500)"><text class="fb_kuai_zi">+500</text></view>
+					<view class="fb_kuai fb_kuai_jin fb_kuai_jin_mo" @click="加金额(1000)"><text class="fb_kuai_zi">+1000</text></view>
+				</view>
+				<view class="fb_men_kuai">
+					<view class="fb_men_hang">
+						<view class="fb_men_zuo">
+							<image class="fb_men_tu" src="/static/fabuweituo/icons_qian/verified_user.svg" mode="aspectFit"></image>
+							<text class="fb_men_zi">仅限信用分 ≥ 700 参与</text>
 						</view>
-						<view class="fb_duan_an" :class="地点模式 == '线下' ? 'fb_duan_xuan' : ''" @click="选地点模式('线下')">
-							<image
-								class="fb_duan_tu"
-								:src="地点模式 == '线下' ? '/static/fabuweituo/icons/near_on.svg' : '/static/fabuweituo/icons/near_off.svg'"
-								mode="aspectFit"
-							></image>
-							<text class="fb_duan_zi" :class="地点模式 == '线下' ? 'fb_duan_zi_xuan' : ''">线下到场 · 同城面对面</text>
-						</view>
+						<view class="fb_kg" :class="信用门槛 ? 'fb_kg_kai' : ''" @click="信用门槛 = !信用门槛"><view class="fb_kg_qiu" :class="信用门槛 ? 'fb_kg_qiu_kai' : ''"></view></view>
 					</view>
-
-					<view v-if="地点模式 == '线上'" class="fb_xian_shang">
-						<image class="fb_xs_tu" src="/static/fabuweituo/icons/cloud_done.svg" mode="aspectFit"></image>
-						<text class="fb_xs_zi">云端在线协作 / 平台加密即时通讯交付</text>
-						<text class="fb_xs_fu">支持音视频/白板</text>
-					</view>
-
-					<view v-else>
-						<view class="fb_xian_xia">
-							<image class="fb_xx_tu" src="/static/fabuweituo/icons/location_t.svg" mode="aspectFit"></image>
-							<text class="fb_xx_zi" :class="位置 == null ? 'fb_xx_zhan' : ''">{{ 地点文本 }}</text>
-							<view class="fb_xx_an" @click="选位置">
-								<image class="fb_xx_an_tu" src="/static/fabuweituo/icons/my_location.svg" mode="aspectFit"></image>
-								<text class="fb_xx_an_zi">重新定位</text>
-							</view>
+					<view class="fb_men_hang">
+						<view class="fb_men_zuo">
+							<image class="fb_men_tu" src="/static/fabuweituo/icons_qian/badge.svg" mode="aspectFit"></image>
+							<text class="fb_men_zi">开启实名认证要求</text>
 						</view>
-						<view v-if="位置 != null" class="fb_di_tu_kuang">
-							<map class="fb_di_tu" :latitude="位置.纬度" :longitude="位置.经度" :scale="15" :show-location="false"></map>
-							<view class="fb_di_tu_zhe">
-								<view class="fb_ban_jing">
-									<image class="fb_ban_tu" src="/static/fabuweituo/icons/location_t.svg" mode="aspectFit"></image>
-									<text class="fb_ban_zi">同城辐射半径: 5km</text>
-								</view>
-							</view>
-						</view>
+						<view class="fb_kg" :class="实名要求 ? 'fb_kg_kai' : ''" @click="实名要求 = !实名要求"><view class="fb_kg_qiu" :class="实名要求 ? 'fb_kg_qiu_kai' : ''"></view></view>
 					</view>
 				</view>
+				<view class="fb_tuo_shuo">
+					<image class="fb_tuo_shuo_tu" src="/static/fabuweituo/icons_qian/lock.svg" mode="aspectFit"></image>
+					<text class="fb_tuo_shuo_zi">发布确认后，系统将自动从可用资产冻结 </text>
+					<text class="fb_tuo_shuo_shu">{{ 金额文本 }} PTS</text>
+					<text class="fb_tuo_shuo_zi"> 至专属智能托管合约。在您确认满意并验收之前，任何一方均无法提前支取，确保履约无忧。</text>
+				</view>
+				<text v-if="积分错误 != ''" class="fb_jin_cuo">{{ 积分错误 }}</text>
 			</view>
+		</scroll-view>
 
-			<!-- ⑧ 悬赏金额与门槛 -->
-			<view class="fb_mo">
-				<view class="fb_mo_biao">
-					<text class="fb_mo_biao_zhu">悬赏金额与门槛</text>
-					<text class="fb_mo_biao_fu">零抽成 · 100% 履约直达</text>
-				</view>
-				<view class="fb_ka">
-					<view class="fb_jin_kuai">
-						<text class="fb_jin_biao">悬赏总赏金 (PTS 积分)</text>
-						<view class="fb_jin_hang">
-							<view class="fb_jin_zuo">
-								<view class="fb_jin_tu_kuang">
-									<image class="fb_jin_tu" src="/static/fabuweituo/icons/monetization.svg" mode="aspectFit"></image>
-								</view>
-								<input v-model="金额文案" class="fb_jin_shu" type="number" placeholder="0" placeholder-class="fb_jin_zhan" />
-								<text class="fb_jin_dan">PTS 积分</text>
-							</view>
-							<text class="fb_jin_gu">估值 {{ 估值文本 }}</text>
-						</view>
-						<view class="fb_chong_hang">
-							<text class="fb_chong_biao">快捷充能:</text>
-							<view class="fb_chong" @click="加金额(100)">
-								<text class="fb_chong_zi">+100</text>
-							</view>
-							<view class="fb_chong" @click="加金额(200)">
-								<text class="fb_chong_zi">+200</text>
-							</view>
-							<view class="fb_chong" @click="加金额(500)">
-								<text class="fb_chong_zi">+500</text>
-							</view>
-							<view class="fb_chong" @click="加金额(1000)">
-								<text class="fb_chong_zi">+1000</text>
-							</view>
-						</view>
-						<text v-if="积分错误 != ''" class="fb_jin_cuo">{{ 积分错误 }}</text>
-					</view>
-
-					<view class="fb_men_kuai">
-						<view class="fb_men_hang fb_men_hang_shou">
-							<view class="fb_men_zuo">
-								<image class="fb_men_tu" src="/static/fabuweituo/icons/shield.svg" mode="aspectFit"></image>
-								<view class="fb_men_wen">
-									<text class="fb_men_biao">仅限信用分 ≥ 700 参与</text>
-									<text class="fb_men_fu">过滤低活跃或有超时纠纷记录者</text>
-								</view>
-							</view>
-							<view class="fb_kai" :class="信用门槛 ? 'fb_kai_kai' : ''" @click="信用门槛 = !信用门槛">
-								<view class="fb_kai_qiu" :class="信用门槛 ? 'fb_kai_qiu_kai' : ''"></view>
-							</view>
-						</view>
-						<view class="fb_men_hang">
-							<view class="fb_men_zuo">
-								<image class="fb_men_tu" src="/static/fabuweituo/icons/badge.svg" mode="aspectFit"></image>
-								<view class="fb_men_wen">
-									<text class="fb_men_biao">开启实名认证要求</text>
-									<text class="fb_men_fu">仅允许通过学籍/机构实名登记的探索者接单</text>
-								</view>
-							</view>
-							<view class="fb_kai" :class="实名要求 ? 'fb_kai_kai' : ''" @click="实名要求 = !实名要求">
-								<view class="fb_kai_qiu" :class="实名要求 ? 'fb_kai_qiu_kai' : ''"></view>
-							</view>
-						</view>
-					</view>
-
-					<view class="fb_tuo_shuo">
-						<image class="fb_tuo_shuo_tu" src="/static/fabuweituo/icons/lock_clock.svg" mode="aspectFit"></image>
-						<!-- App 端 <text> 只能包含一个文本节点：拆成首句三段 + 次句一段 -->
-						<view class="fb_tuo_shuo_zi">
-							<view class="fb_tuo_shuo_hang">
-								<text class="fb_tuo_shuo_wen">发布确认后，系统将自动从可用资产冻结</text>
-								<text class="fb_tuo_shuo_shu">{{ 金额文本 }} PTS</text>
-								<text class="fb_tuo_shuo_wen">至专属智能托管合约。</text>
-							</view>
-							<text class="fb_tuo_shuo_wen">在您确认满意并验收之前，任何一方均无法提前支取，确保履约无忧。</text>
-						</view>
-					</view>
-				</view>
-			</view>
-		</view>
-
-		<!-- 底部固定发布坞 -->
+		<!-- 6. 底部固定操作栏 -->
 		<view class="fb_wu" :style="{ bottom: 坞底距 + 'px' }">
-			<view class="fb_wu_nei">
-				<view class="fb_wu_zuo">
-					<text class="fb_wu_biao">预估冻结托管</text>
-					<view class="fb_wu_shu_hang">
-						<text class="fb_wu_shu">{{ 坞金额文本 }}</text>
-						<text class="fb_wu_dan">PTS</text>
+			<view class="fb_wu_zuo">
+				<text class="fb_wu_biao">预估冻结赏金</text>
+				<text class="fb_wu_shu">{{ 坞金额文本 }} PTS</text>
+			</view>
+			<view class="fb_wu_an" :class="能提交 ? '' : 'fb_wu_an_jin'" @click="提交">
+				<image class="fb_wu_tu" src="/static/fabuweituo/icons_qian/rocket.svg" mode="aspectFit"></image>
+				<text class="fb_wu_zi">{{ 正在提交 ? '正在发布…' : '确认发布委托' }}</text>
+			</view>
+		</view>
+
+		<!-- 通讯录选择弹窗 -->
+		<view v-if="通讯显示" class="fb_tan_ceng" @click="关通讯录">
+			<view class="fb_tan_ka" @click.stop>
+				<view class="fb_tan_tou">
+					<text class="fb_tan_biao">{{ 通讯标题 }}</text>
+					<view class="fb_tan_guan" @click="关通讯录">
+						<image class="fb_tan_guan_tu" src="/static/fabuweituo/icons_qian/close.svg" mode="aspectFit"></image>
 					</view>
 				</view>
-				<view class="fb_wu_an" :class="能提交 ? '' : 'fb_wu_an_jin'" @click="提交">
-					<image class="fb_wu_tu" src="/static/fabuweituo/icons/rocket.svg" mode="aspectFit"></image>
-					<text class="fb_wu_zi">{{ 正在提交 ? '正在发布…' : '确认托管并发布委托' }}</text>
+				<view class="fb_tan_lie">
+					<view v-for="项 in 通讯录" :key="项.名" class="fb_tan_xiang" @click="选联系人(项)">
+						<view class="fb_tan_xiang_wen">
+							<text class="fb_tan_xiang_ming">{{ 项.名 }}</text>
+							<text class="fb_tan_xiang_fu">{{ 项.话 }} · {{ 项.址 }}</text>
+						</view>
+						<text class="fb_tan_xiang_go">填入</text>
+					</view>
 				</view>
 			</view>
 		</view>
 
-		<!-- 发布成功弹窗 -->
-		<view v-if="显示成功" class="fb_tan">
-			<view class="fb_tan_ka">
-				<view class="fb_tan_tu_kuang">
-					<image class="fb_tan_tu" src="/static/fabuweituo/icons/check_circle.svg" mode="aspectFit"></image>
-				</view>
-				<text class="fb_tan_biao">委托发布成功！</text>
-				<text class="fb_tan_shuo">已成功冻结 {{ 千分位(成功金额) }} PTS 积分至托管池，当前{{ 模式 }}模式已广播至全网探索者网络。</text>
-				<view class="fb_tan_an" @click="去委托广场">
-					<text class="fb_tan_an_zi">进入委托管理频道</text>
-				</view>
-				<view class="fb_tan_an2" @click="回主看板">
-					<text class="fb_tan_an2_zi">返回主看板</text>
-				</view>
+		<!-- 发布成功弹窗（保留原业务逻辑） -->
+		<view v-if="显示成功" class="fb_cg">
+			<view class="fb_cg_ka">
+				<view class="fb_cg_tu_kuang"><image class="fb_cg_tu" src="/static/fabuweituo/icons_qian/check_circle.svg" mode="aspectFit"></image></view>
+				<text class="fb_cg_biao">委托发布成功！</text>
+				<text class="fb_cg_shuo">已成功冻结 {{ 千分位(成功金额) }} PTS 积分至托管池，当前{{ 模式 }}模式已广播至全网探索者网络。</text>
+				<view class="fb_cg_an" @click="去委托广场"><text class="fb_cg_an_zi">进入委托管理频道</text></view>
+				<view class="fb_cg_an2" @click="回主看板"><text class="fb_cg_an2_zi">返回主看板</text></view>
 			</view>
 		</view>
 	</view>
 </template>
 
 <style>
-	/* 设计稿字体：Plus Jakarta Sans（标题/正文）、Space Grotesk（标签/按钮）。
-	   按字重落地为本地 ttf，web 与 App 都不依赖 Google Fonts 外链。 */
-
-	/* uni-app x 的 text 不继承父 view 字体，每类文字单独指定 */
-	.fb_mo_biao_zhu, .fb_mo_ka_biao, .fb_fen_biao, .fb_qian_shu, .fb_tan_biao {
+	/* 设计稿 Plus Jakarta Sans：label/headline 600·700，body 400；项目已注册 PJS 字体族 */
+	.fb_ding_biao, .fb_sec_zi, .fb_mo_title, .fb_mo_tag_zi, .fb_biao_zi, .fb_fen_biao,
+	.fb_men_zi, .fb_wu_shu, .fb_cg_biao, .fb_jin_yu {
 		font-family: 'PJS600';
 	}
-	.fb_jin_shu, .fb_wu_shu, .fb_wu_zi, .fb_tan_an_zi {
+	.fb_ding_biao, .fb_cg_biao, .fb_jin_shu {
 		font-family: 'PJS700';
 	}
-	.fb_shu_ru, .fb_duo, .fb_mo_ka_shuo, .fb_xs_zi, .fb_xx_zi, .fb_tan_shuo, .fb_jin_dan {
+	.fb_zt_zi, .fb_zt_qian_zi, .fb_zt_shou_zi,
+	.fb_mo_desc, .fb_mo_hint_zi, .fb_shu_ru, .fb_duo, .fb_shi_zi, .fb_shi_zhi,
+	.fb_lv_shu, .fb_lv_biao_zi, .fb_lv_an_zi, .fb_jin_dan, .fb_mu_zi,
+	.fb_tuo_shuo_zi, .fb_tuo_shuo_shu, .fb_cg_shuo, .fb_biao_fu {
 		font-family: 'PJS400';
 	}
-	.fb_cao_zi, .fb_fu_zi, .fb_qian_biao, .fb_qian_dan, .fb_tuo_zi, .fb_tuo_fu,
-	.fb_mo_biao_fu, .fb_mo_hui_zi, .fb_mo_jiao_zi, .fb_fen_zi, .fb_biao_zi, .fb_biao_xing,
-	.fb_biao_fu, .fb_mu_biao, .fb_mu_zi, .fb_fu_jian_ming, .fb_tian_zi, .fb_tian_fu,
-	.fb_zhou_zi, .fb_shu_biao, .fb_shu_fu, .fb_shu_zhuan, .fb_zhi_zi, .fb_duan_zi,
-	.fb_xs_fu, .fb_xx_an_zi, .fb_ban_zi, .fb_jin_biao, .fb_jin_gu, .fb_chong_biao,
-	.fb_chong_zi, .fb_men_biao, .fb_men_fu, .fb_tuo_shuo_zi, .fb_tuo_shuo_shu,
-	.fb_wu_biao, .fb_wu_dan, .fb_tan_an2_zi, .fb_jin_cuo {
-		font-family: 'SG700';
+	.fb_sec_fu_zi, .fb_kg_biao, .fb_kg_fu, .fb_fen_zi, .fb_biao_xu, .fb_md_zi,
+	.fb_ys_zi, .fb_ys_tip, .fb_fu_add_zi, .fb_zhou_zi, .fb_wu_biao, .fb_wu_zi,
+	.fb_ding_cun_zi, .fb_ding_gao_zi, .fb_kuai_zi, .fb_biao_xing, .fb_jin_cuo,
+	.fb_tan_biao, .fb_tan_xiang_ming, .fb_tan_xiang_fu, .fb_tan_xiang_go,
+	.fb_cg_an_zi, .fb_cg_an2_zi {
+		font-family: 'PJS600';
 	}
 
-	/* ---------- 顶栏右侧插槽（顶栏本体样式在 components/ding_lan） ----------
-	   插槽内容属于本页作用域，类名必须定义在本页；对应设计稿 w-8 h-8 rounded-full bg-primary */
-	.fb_ding_tou {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 32px;
-		height: 32px;
-		border-radius: 16px;
-		background-color: #c0c1ff;
-	}
-	.fb_ding_tou_tu { width: 18px; height: 18px; }
-
-	/* ---------- 页面骨架（页面级滚动，不锁死高度） ---------- */
-	.fb_ye {
+	/* ---------- 页面骨架 ---------- */
+	.fb_ye { width: 100%; background-color: #F8FAF8; }
+	.fb_nei { width: 100%; background-color: #F8FAF8; }
+	.fb_sec {
 		display: flex;
 		flex-direction: column;
-		width: 100%;
-		background-color: #0b1326;
-	}
-	.fb_nei {
-		display: flex;
-		flex-direction: column;
-		width: 100%;
+		padding-top: 16px;
+		padding-bottom: 16px;
 		padding-left: 16px;
 		padding-right: 16px;
-		/* 上下留白由模板绑定：顶部让出 64 顶栏 + 状态栏，底部让出 72 贴底发布坞 + 12 余量 */
+		margin-bottom: 8px;
+		background-color: #FFFFFF;
 	}
-
-	/* ---------- ① 草稿同步条 ---------- */
-	.fb_fu_tiao {
+	.fb_sec_zui { margin-bottom: 0; }
+	.fb_sec_tou {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
-		padding-top: 8px;
-		padding-bottom: 4px;
+		margin-bottom: 8px;
 	}
-	.fb_cao_gao {
+	.fb_sec_zi { color: #191C1B; font-size: 14px; line-height: 20px; font-weight: 600; }
+	.fb_sec_fu { display: flex; flex-direction: row; align-items: center; }
+	.fb_sec_fu_tu { width: 14px; height: 14px; margin-right: 4px; }
+	.fb_sec_fu_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
+
+	/* ---------- 顶栏（浅色自定义 header，不改动共用 ding_lan） ---------- */
+	.fb_ding {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		z-index: 50;
+		background-color: #FFFFFF;
+	}
+	.fb_ding_zhu {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
-		height: 18px;
-		padding: 0 8px;
-		border-radius: 9px;
-		background-color: #2d3449;
+		justify-content: space-between;
+		height: 64px;
+		padding-left: 16px;
+		padding-right: 16px;
 	}
-	.fb_cao_dian {
-		width: 6px;
-		height: 6px;
-		margin-right: 4px;
-		border-radius: 3px;
-		background-color: #4edea3;
-	}
-	.fb_cao_zi {
-		color: #4edea3;
-		font-size: 10px;
-		line-height: 14px;
-		letter-spacing: 0.5px;
-	}
-	.fb_fu_you {
+	.fb_ding_zuo { display: flex; flex-direction: row; align-items: center; }
+	.fb_ding_fan {
 		display: flex;
-		flex-direction: row;
 		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		margin-right: 10px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
 	}
-	.fb_fu_an {
+	.fb_ding_fan_tu { width: 20px; height: 20px; }
+	.fb_ding_biao { color: #191C1B; font-size: 20px; line-height: 28px; font-weight: 700; }
+	.fb_ding_gao {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
 		margin-left: 8px;
+		padding-left: 8px;
+		padding-right: 8px;
+		height: 20px;
+		border-radius: 10px;
+		background-color: #E8F3E8;
 	}
-	.fb_fu_tu { width: 16px; height: 16px; margin-right: 4px; }
-	.fb_fu_zi {
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 16px;
-	}
-
-	/* ---------- ② 可用赏金池 ---------- */
-	.fb_qian_bao {
-		position: relative;
+	.fb_ding_gao_dian { width: 6px; height: 6px; margin-right: 4px; border-radius: 3px; background-color: #59A55D; }
+	.fb_ding_gao_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
+	.fb_ding_cun {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
-		justify-content: space-between;
-		overflow: hidden;
-		padding: 17px 16px;
-		margin-bottom: 16px;
+		height: 36px;
+		padding-left: 12px;
+		padding-right: 12px;
 		border-radius: 12px;
-		background-color: #131b2e;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+		background-color: #F2F4F2;
 	}
-	/* 设计稿是 bg-primary/10 + blur-2xl，uvue 没有滤镜，用预烘焙径向渐隐 PNG 等价实现 */
-	.fb_qian_guang {
-		position: absolute;
-		top: -40px;
-		right: -40px;
-		width: 176px;
-		height: 176px;
-	}
-	.fb_qian_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.fb_qian_tu_kuang {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 40px;
-		height: 40px;
-		margin-right: 8px;
-		border-radius: 8px;
-		background-color: #222a3d;
-	}
-	.fb_qian_tu { width: 22px; height: 22px; }
-	.fb_qian_wen {
-		display: flex;
-		flex-direction: column;
-	}
-	.fb_qian_biao {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_qian_shu_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: flex-end;
-		margin-top: 2px;
-	}
-	.fb_qian_shu {
-		color: #dae2fd;
-		font-size: 18px;
-		line-height: 24px;
-	}
-	.fb_qian_dan {
-		margin-left: 4px;
-		margin-bottom: 3px;
-		color: #4edea3;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_qian_you {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-	}
-	.fb_tuo_guan {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		height: 22px;
-		padding: 0 10px;
-		border-radius: 11px;
-		background-color: rgba(78, 222, 163, 0.1);
-	}
-	.fb_tuo_tu { width: 14px; height: 14px; margin-right: 4px; }
-	.fb_tuo_zi {
-		color: #4edea3;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_tuo_fu {
-		margin-top: 4px;
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-	}
+	.fb_ding_cun_tu { width: 18px; height: 18px; margin-right: 6px; }
+	.fb_ding_cun_zi { color: #40493E; font-size: 12px; line-height: 16px; font-weight: 600; }
 
-	/* ---------- 模块通用标题 ---------- */
-	.fb_mo { display: flex; flex-direction: column; margin-bottom: 24px; }
-	.fb_mo_biao {
+	/* 状态条 */
+	.fb_zhuang_tiao {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
-		margin-bottom: 4px;
+		padding-top: 6px;
+		padding-bottom: 6px;
+		padding-left: 16px;
+		padding-right: 16px;
+		background-color: #F2F4F2;
 	}
-	.fb_mo_biao_zhu {
-		color: #dae2fd;
-		font-size: 18px;
-		line-height: 24px;
-	}
-	.fb_mo_biao_fu {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_mo_biao_lv { color: #4edea3; }
-
-	.fb_ka {
-		display: flex;
-		flex-direction: column;
-		padding: 16px;
-		border-radius: 12px;
-		background-color: #131b2e;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-	}
-
-	/* ---------- ③ 委托模式 ---------- */
-	.fb_mo_ge {
+	.fb_zt_zuo { display: flex; flex-direction: row; align-items: center; }
+	.fb_zt_sync { width: 14px; height: 14px; margin-right: 6px; }
+	.fb_zt_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
+	.fb_zt_you { display: flex; flex-direction: row; align-items: center; }
+	.fb_zt_qian { display: flex; flex-direction: row; align-items: center; margin-right: 10px; }
+	.fb_zt_qian_tu { width: 14px; height: 14px; margin-right: 4px; }
+	.fb_zt_qian_zi { color: #40493E; font-size: 11px; line-height: 14px; font-weight: 600; }
+	.fb_zt_qian_shu { color: #191C1B; font-size: 11px; line-height: 14px; font-weight: 600; }
+	.fb_zt_shou {
 		display: flex;
 		flex-direction: row;
-		justify-content: space-between;
+		align-items: center;
+		padding-left: 8px;
+		padding-right: 8px;
+		height: 20px;
+		border-radius: 10px;
+		background-color: #FFFFFF;
 	}
+	.fb_zt_shou_tu { width: 13px; height: 13px; margin-right: 4px; }
+	.fb_zt_shou_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
+
+	/* ---------- 1. 委托模式 ---------- */
+	.fb_mo_ge { display: flex; flex-direction: row; }
 	.fb_mo_ka {
 		position: relative;
+		flex: 1;
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
-		width: 195px;
-		min-height: 171px;
+		min-height: 150px;
 		padding: 16px;
-		border-radius: 12px;
-		background-color: #131b2e;
+		border-radius: 8px;
 	}
-	.fb_mo_ka_xuan {
-		background-color: #222a3d;
-		box-shadow: 0 10px 15px rgba(0, 0, 0, 0.35);
-	}
-	.fb_mo_hui {
-		position: absolute;
-		top: 8px;
-		right: 8px;
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		height: 18px;
-		padding: 0 6px;
-		border-radius: 9px;
-		background-color: #4edea3;
-	}
-	.fb_mo_hui_pu {
-		padding: 0 8px;
-		background-color: rgba(78, 222, 163, 0.2);
-	}
-	.fb_mo_hui_zi {
-		color: #00311f;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_mo_hui_zi_pu { color: #4edea3; }
-	.fb_mo_nei { display: flex; flex-direction: column; }
-	.fb_mo_ding { width: 100%; height: 16px; }
+	.fb_mo_ka_you { margin-left: 8px; }
+	.fb_mo_ka_xuan { background-color: #59A55D; box-shadow: 0 4px 6px rgba(25,28,27,0.10); }
+	.fb_mo_ka_bid { background-color: #F8FAF8; }
+	.fb_mo_top { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 	.fb_mo_tu_kuang {
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		width: 32px;
 		height: 32px;
-		margin-bottom: 8px;
 		border-radius: 8px;
 	}
-	.fb_mo_tu_cheng { background-color: rgba(202, 129, 0, 0.3); }
-	.fb_mo_tu_zi { background-color: rgba(128, 131, 255, 0.3); }
-	.fb_mo_tu { width: 20px; height: 20px; }
-	.fb_mo_ka_biao {
-		color: #dae2fd;
-		font-size: 18px;
-		line-height: 24px;
-	}
-	.fb_mo_ka_shuo {
-		margin-top: 4px;
-		margin-bottom: 8px;
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 17px;
-	}
-	.fb_mo_jiao {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.fb_mo_jiao_tu { width: 14px; height: 14px; margin-right: 4px; }
-	.fb_mo_jiao_zi {
-		font-size: 10px;
-		line-height: 14px;
-		color: #c0c1ff;
-	}
-	.fb_mo_jiao_cheng { color: #ffb95f; }
+	.fb_mo_tu_cheng { background-color: #FDF3E7; }
+	.fb_mo_tu_lv { background-color: #E8F3E8; }
+	.fb_mo_tu_hui { background-color: #ECEEEC; }
+	.fb_mo_tu { width: 18px; height: 18px; }
+	.fb_mo_tag { height: 20px; padding-left: 6px; padding-right: 6px; border-radius: 4px; background-color: #ECEEEC; display: flex; align-items: center; }
+	.fb_mo_tag_xuan { background-color: rgba(255,255,255,0.2); }
+	.fb_mo_tag_zi { color: #40493E; font-size: 10px; line-height: 14px; font-weight: 600; }
+	.fb_mo_tag_zi_xuan { color: #FFFFFF; }
+	.fb_mo_title { color: #191C1B; font-size: 14px; line-height: 20px; font-weight: 600; }
+	.fb_bai_zi { color: #FFFFFF; }
+	.fb_mo_desc { margin-top: 2px; margin-bottom: 8px; color: #40493E; font-size: 12px; line-height: 18px; }
+	.fb_bai_95 { color: rgba(255,255,255,0.95); }
+	.fb_mo_hint { display: flex; flex-direction: row; align-items: center; }
+	.fb_mo_hint_tu { width: 14px; height: 14px; margin-right: 4px; }
+	.fb_mo_hint_zi { font-size: 11px; line-height: 14px; font-weight: 600; }
+	/* 设计稿 selectMode hint 配色：抢单选中=FDE68A浅黄/未选=ECA23F橙；竞标选中=D9F99D浅绿/未选=1F6C2C绿 */
+	.fb_mo_hint_huang { color: #FDE68A; }
+	.fb_mo_hint_cheng { color: #ECA23F; }
+	.fb_mo_hint_qing { color: #D9F99D; }
+	.fb_mo_hint_lv { color: #1F6C2C; }
 
-	/* ---------- ④ 委托分类 ---------- */
-	.fb_fen_biao {
-		color: #dae2fd;
-		font-size: 18px;
-		line-height: 24px;
-		margin-bottom: 4px;
-	}
-	.fb_fen_gun {
-		width: 100%;
-		height: 32px;
-	}
-	.fb_fen_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		height: 28px;
-	}
+	/* ---------- 2. 分类与内容 ---------- */
+	.fb_fen_qu { margin-bottom: 16px; }
+	.fb_fen_biao { margin-bottom: 4px; }
+	.fb_fen_gun { width: 100%; height: 32px; }
+	.fb_fen_hang { display: flex; flex-direction: row; align-items: center; height: 30px; }
 	.fb_fen {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
-		height: 28px;
-		padding: 0 14px;
+		height: 30px;
+		padding-left: 14px;
+		padding-right: 14px;
 		margin-right: 8px;
-		border-radius: 14px;
-		background-color: #171f33;
+		border-radius: 15px;
+		background-color: #F8FAF8;
 	}
-	.fb_fen_xuan { background-color: #c0c1ff; }
-	.fb_fen_tu { width: 16px; height: 16px; margin-right: 4px; }
-	.fb_fen_zi {
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 16px;
-	}
-	.fb_fen_zi_xuan { color: #1000a9; }
+	.fb_fen_xuan { background-color: #59A55D; }
+	.fb_fen_tu { width: 16px; height: 16px; margin-right: 6px; }
+	.fb_fen_zi { color: #40493E; font-size: 12px; line-height: 16px; font-weight: 600; }
+	.fb_fen_zi_xuan { color: #FFFFFF; }
 
-	/* ---------- ⑤ 悬赏内容 ---------- */
-	.fb_kuai {
-		display: flex;
-		flex-direction: column;
-		margin-top: 16px;
-	}
-	/* 附件块与描述框之间按设计稿留 22px，比其它块多 6px */
-	.fb_kuai_jian { margin-top: 22px; }
-	.fb_kuai_shou { margin-top: 0px; }
-	.fb_biao_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 6px;
-	}
-	.fb_biao_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.fb_biao_zi {
-		color: #dae2fd;
-		font-size: 12px;
-		line-height: 16px;
-	}
-	.fb_biao_xing {
-		margin-left: 2px;
-		color: #4edea3;
-		font-size: 12px;
-		line-height: 16px;
-	}
-	.fb_biao_fu {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-	}
+	.fb_kuai { display: flex; flex-direction: column; margin-top: 16px; }
+	.fb_biao_hang { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+	.fb_biao_zuo { display: flex; flex-direction: row; align-items: center; }
+	.fb_biao_zi { color: #191C1B; font-size: 14px; line-height: 20px; font-weight: 600; }
+	.fb_biao_xing { margin-left: 2px; color: #BA1A1A; font-size: 14px; line-height: 20px; font-weight: 600; }
+	.fb_biao_xu { margin-left: 4px; color: #707A6D; font-size: 12px; line-height: 18px; font-weight: 400; }
+	.fb_biao_fu { color: #40493E; font-size: 12px; line-height: 18px; }
+	.fb_jin_yu { color: #191C1B; font-weight: 600; }
+	.fb_md_badge { display: flex; flex-direction: row; align-items: center; height: 20px; padding-left: 8px; padding-right: 8px; border-radius: 10px; background-color: #F2F4F2; }
+	.fb_md_tu { width: 13px; height: 13px; margin-right: 4px; }
+	.fb_md_zi { color: #40493E; font-size: 11px; line-height: 14px; font-weight: 600; }
 	.fb_shu_ru {
 		width: 100%;
-		height: 40px;
-		padding: 0 16px;
+		height: 42px;
+		padding-left: 12px;
+		padding-right: 12px;
 		border-radius: 8px;
-		background-color: #222a3d;
-		color: #dae2fd;
+		background-color: #F8FAF8;
+		color: #191C1B;
 		font-size: 14px;
 	}
-	.fb_zhan_wei { color: #908fa0; }
-	.fb_mu_biao {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-		margin-bottom: 4px;
-	}
-	.fb_mu_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.fb_mu {
-		height: 22px;
-		padding: 0 10px;
-		margin-right: 6px;
-		border-radius: 4px;
-		background-color: #222a3d;
-		display: flex;
-		align-items: center;
-	}
-	.fb_mu_zi {
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_mu_zi_zi { color: #c0c1ff; }
-	.fb_mu_zi_lv { color: #4edea3; }
-	.fb_mu_zi_cheng { color: #ffb95f; }
+	.fb_zhan_wei { color: #707A6D; }
+	.fb_mu_hang { display: flex; flex-direction: row; flex-wrap: wrap; margin-bottom: 8px; }
+	.fb_mu { height: 26px; padding-left: 10px; padding-right: 10px; margin-right: 6px; margin-bottom: 6px; border-radius: 13px; background-color: #F8FAF8; display: flex; align-items: center; }
+	.fb_mu_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
 	.fb_duo {
 		width: 100%;
-		height: 123px;
-		padding: 16px;
-		border-radius: 8px;
-		background-color: #222a3d;
-		color: #dae2fd;
-		font-size: 14px;
-		line-height: 23px;
-	}
-
-	.fb_jian_ge {
-		display: flex;
-		flex-direction: row;
-		flex-wrap: wrap;
-		/* 每格自带 7px 下边距用作行间距，末行也带，用负外边距抵掉，否则卡片底部会多出 7px */
-		margin-bottom: -7px;
-	}
-	.fb_jian_wei {
-		width: 117px;
-		height: 117px;
-		margin-right: 7px;
-		margin-bottom: 7px;
-	}
-	.fb_jian_wei_wei { margin-right: 0px; }
-	.fb_jian {
-		position: relative;
-		overflow: hidden;
-		width: 117px;
-		height: 117px;
-		border-radius: 8px;
-		background-color: #222a3d;
-	}
-	.fb_jian_tu { width: 117px; height: 117px; }
-	.fb_jian_zhe {
-		position: absolute;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		left: 0;
-		display: flex;
-		flex-direction: column;
-		justify-content: space-between;
-		align-items: flex-end;
-		padding: 6px;
-		background-color: rgba(6, 14, 32, 0.5);
-	}
-	.fb_jian_ming {
-		align-self: flex-start;
-		padding: 0 4px;
-		border-radius: 4px;
-		background-color: rgba(6, 14, 32, 0.8);
-		color: #4edea3;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_jian_cha {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 20px;
-		height: 20px;
-		border-radius: 10px;
-		background-color: #93000a;
-	}
-	.fb_jian_cha_tu { width: 14px; height: 14px; }
-	.fb_tian_jia {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		width: 117px;
-		height: 117px;
-		border-radius: 8px;
-		background-color: #171f33;
-	}
-	.fb_tian_tu { width: 24px; height: 24px; margin-bottom: 4px; }
-	.fb_tian_zi {
-		color: #dae2fd;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_tian_fu {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-	}
-
-	/* ---------- ⑥ 时间与排期 ---------- */
-	.fb_zhou {
-		display: flex;
-		flex-direction: column;
+		height: 96px;
 		padding: 12px;
 		border-radius: 8px;
-		background-color: #171f33;
-	}
-	.fb_zhou_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 8px;
-	}
-	.fb_zhou_xiang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.fb_zhou_dian {
-		width: 8px;
-		height: 8px;
-		margin-right: 4px;
-		border-radius: 4px;
-	}
-	.fb_dian_lv { background-color: #4edea3; }
-	.fb_dian_zi { background-color: #c0c1ff; }
-	.fb_dian_cheng { background-color: #ffb95f; }
-	.fb_zhou_zi {
-		font-size: 10px;
-		line-height: 14px;
-		color: #c0c1ff;
-	}
-	.fb_zhou_lv { color: #4edea3; }
-	.fb_zhou_cheng { color: #ffb95f; }
-	.fb_zhou_tiao {
-		display: flex;
-		flex-direction: row;
-		width: 100%;
-		height: 6px;
-		border-radius: 3px;
-		overflow: hidden;
-		background-color: #2d3449;
-	}
-	.fb_zhou_duan { flex: 1; height: 6px; }
-	.fb_duan_lv { background-color: #4edea3; }
-	.fb_duan_pu { background-color: #c0c1ff; }
-	.fb_duan_cheng { background-color: #ffb95f; }
-
-	.fb_shu_zu {
-		display: flex;
-		flex-direction: column;
-		margin-top: 16px;
-	}
-	.fb_shu_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		height: 48px;
-		padding: 0 8px;
-		margin-top: 8px;
-		border-radius: 8px;
-		background-color: #222a3d;
-	}
-	.fb_shu_hang_pu { background-color: rgba(192, 193, 255, 0.1); }
-	.fb_shu_hang_shou { margin-top: 0px; }
-	.fb_shu_hang_jin { opacity: 0.4; }
-	.fb_shu_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.fb_shu_tu_kuang {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 32px;
-		height: 32px;
-		margin-right: 8px;
-		border-radius: 8px;
-		background-color: #171f33;
-	}
-	.fb_shu_tu_pu { background-color: rgba(128, 131, 255, 0.3); }
-	.fb_shu_tu { width: 18px; height: 18px; }
-	.fb_shu_wen { display: flex; flex-direction: column; }
-	.fb_shu_biao_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-	}
-	.fb_shu_biao {
-		color: #dae2fd;
-		font-size: 12px;
-		line-height: 16px;
-	}
-	.fb_shu_biao_pu { color: #c0c1ff; }
-	.fb_shu_zhuan {
-		margin-left: 4px;
-		padding: 0 6px;
-		border-radius: 4px;
-		background-color: #c0c1ff;
-		color: #1000a9;
-		font-size: 10px;
-		line-height: 16px;
-	}
-	.fb_shu_fu {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_zhi {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		height: 28px;
-		padding: 0 10px;
-		border-radius: 8px;
-		background-color: #171f33;
-	}
-	.fb_zhi_pu { background-color: #222a3d; }
-	.fb_zhi_zi {
-		color: #dae2fd;
-		font-size: 12px;
-		line-height: 16px;
-	}
-	.fb_zhi_zi_pu { color: #c0c1ff; }
-	/* 日期 picker 与时间 picker 之间留一个字距，否则会连成 2026-11-0718:00 */
-	.fb_zhi_ge { width: 6px; }
-	.fb_zhi_tu { width: 16px; height: 16px; margin-left: 4px; }
-
-	/* ---------- ⑦ 履约地点 ---------- */
-	.fb_duan {
-		display: flex;
-		flex-direction: row;
-		height: 38px;
-		padding: 4px;
-		border-radius: 8px;
-		background-color: #171f33;
-	}
-	.fb_duan_an {
-		flex: 1;
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		height: 30px;
-		border-radius: 6px;
-	}
-	.fb_duan_xuan { background-color: #4edea3; }
-	.fb_duan_tu { width: 18px; height: 18px; margin-right: 4px; }
-	.fb_duan_zi {
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 16px;
-	}
-	.fb_duan_zi_xuan { color: #00311f; }
-	.fb_xian_shang, .fb_xian_xia {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		margin-top: 16px;
-		padding: 8px;
-		border-radius: 8px;
-		background-color: #222a3d;
-	}
-	.fb_xs_tu { width: 20px; height: 20px; margin-right: 8px; }
-	.fb_xs_zi {
-		flex: 1;
-		color: #dae2fd;
-		font-size: 14px;
+		background-color: #F8FAF8;
+		color: #191C1B;
+		font-size: 13px;
 		line-height: 20px;
 	}
-	.fb_xs_fu {
-		margin-left: 8px;
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_xx_tu { width: 20px; height: 20px; margin-right: 8px; }
-	.fb_xx_zi {
-		flex: 1;
-		color: #dae2fd;
-		font-size: 14px;
-		line-height: 20px;
-	}
-	.fb_xx_zhan { color: #908fa0; }
-	.fb_xx_an {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		margin-left: 8px;
-	}
-	.fb_xx_an_tu { width: 14px; height: 14px; margin-right: 2px; }
-	.fb_xx_an_zi {
-		color: #4edea3;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_di_tu_kuang {
-		position: relative;
-		overflow: hidden;
-		width: 100%;
-		height: 128px;
-		margin-top: 8px;
-		border-radius: 8px;
-		background-color: #171f33;
-	}
-	.fb_di_tu { width: 100%; height: 128px; }
-	.fb_di_tu_zhe {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		display: flex;
-		flex-direction: row;
-		align-items: flex-end;
-		padding: 8px;
-	}
-	.fb_ban_jing {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		height: 20px;
-		padding: 0 8px;
-		border-radius: 4px;
-		background-color: rgba(11, 19, 38, 0.9);
-	}
-	.fb_ban_tu { width: 14px; height: 14px; margin-right: 4px; }
-	.fb_ban_zi {
-		color: #dae2fd;
-		font-size: 10px;
-		line-height: 14px;
-	}
+	.fb_duo_gao { height: 120px; }
+	.fb_ys_tou { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+	.fb_ys_an { height: 24px; padding-left: 10px; padding-right: 10px; border-radius: 12px; background-color: #F8FAF8; display: flex; align-items: center; }
+	.fb_ys_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
+	.fb_ys_tip { color: #8A5300; font-size: 11px; line-height: 14px; font-weight: 600; }
 
-	/* ---------- ⑧ 金额与门槛 ---------- */
-	.fb_jin_kuai { display: flex; flex-direction: column; }
-	.fb_jin_biao {
-		color: #dae2fd;
-		font-size: 12px;
-		line-height: 16px;
-		margin-bottom: 6px;
-	}
-	.fb_jin_hang {
+	/* 附件 */
+	.fb_fu_gun { width: 100%; height: 84px; }
+	.fb_fu_hang { display: flex; flex-direction: row; align-items: center; height: 80px; }
+	.fb_fu_xiang { position: relative; width: 80px; height: 80px; margin-right: 8px; }
+	.fb_fu_img { width: 80px; height: 80px; border-radius: 8px; background-color: #F2F4F2; }
+	.fb_fu_del { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border-radius: 10px; background-color: #BA1A1A; display: flex; align-items: center; justify-content: center; }
+	.fb_fu_del_tu { width: 14px; height: 14px; }
+	.fb_fu_add {
 		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		height: 56px;
-		padding: 0 16px;
-		border-radius: 8px;
-		background-color: #222a3d;
-	}
-	.fb_jin_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
-	}
-	.fb_jin_tu_kuang {
-		display: flex;
+		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		width: 28px;
-		height: 28px;
-		margin-right: 8px;
-		border-radius: 14px;
-		background-color: rgba(0, 165, 114, 0.4);
+		width: 80px;
+		height: 80px;
+		border-radius: 8px;
+		background-color: #F8FAF8;
 	}
-	.fb_jin_tu { width: 18px; height: 18px; }
-	.fb_jin_shu {
-		width: 128px;
-		height: 36px;
-		padding: 0;
-		color: #4edea3;
-		font-size: 28px;
-		background-color: rgba(0, 0, 0, 0);
-	}
-	.fb_jin_zhan { color: #908fa0; }
-	.fb_jin_dan {
-		margin-left: 8px;
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 16px;
-	}
-	.fb_jin_gu {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_chong_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		margin-top: 8px;
-	}
-	.fb_chong_biao {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-		margin-right: 8px;
-	}
-	.fb_chong {
-		display: flex;
-		align-items: center;
-		height: 18px;
-		padding: 0 8px;
-		margin-right: 8px;
-		border-radius: 9px;
-		background-color: #222a3d;
-	}
-	.fb_chong_zi {
-		color: #dae2fd;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_jin_cuo {
-		margin-top: 6px;
-		color: #ffb4ab;
-		font-size: 10px;
-		line-height: 14px;
-	}
+	.fb_fu_add_tu { width: 24px; height: 24px; margin-bottom: 4px; }
+	.fb_fu_add_zi { color: #40493E; font-size: 11px; line-height: 14px; font-weight: 600; }
 
-	.fb_men_kuai {
-		display: flex;
-		flex-direction: column;
-		margin-top: 16px;
-		padding-top: 4px;
-	}
-	.fb_men_hang {
+	/* ---------- 3. 时间规划 ---------- */
+	.fb_zhou_kuang { padding: 10px; border-radius: 8px; background-color: #F8FAF8; }
+	.fb_zhou_hang { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+	.fb_zhou_xiang { display: flex; flex-direction: row; align-items: center; }
+	.fb_zhou_dian { width: 6px; height: 6px; margin-right: 4px; border-radius: 3px; }
+	.fb_dian_lv { background-color: #59A55D; }
+	.fb_dian_hui { background-color: #707A6D; }
+	.fb_zhou_zi { color: #40493E; font-size: 11px; line-height: 14px; font-weight: 600; }
+	.fb_zhou_zi_lv { color: #1F6C2C; }
+	.fb_zhou_tiao { display: flex; flex-direction: row; width: 100%; height: 4px; border-radius: 2px; overflow: hidden; }
+	.fb_zhou_duan { flex: 1; height: 4px; }
+	.fb_duan_lv { background-color: #59A55D; }
+	.fb_duan_lv60 { background-color: rgba(89,165,93,0.6); }
+	.fb_duan_hui { background-color: #BFC9BB; }
+	.fb_shi_hang {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
-		height: 30px;
-		margin-top: 12px;
+		height: 52px;
+		margin-top: 8px;
 	}
-	/* 门槛块内部已有 padding-top 4，首行不再叠加 12 */
-	.fb_men_hang_shou { margin-top: 0; }
-	.fb_men_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
-	}
-	.fb_men_tu { width: 20px; height: 20px; margin-right: 8px; }
-	.fb_men_wen { display: flex; flex-direction: column; }
-	.fb_men_biao {
-		color: #dae2fd;
-		font-size: 12px;
-		line-height: 16px;
-	}
-	.fb_men_fu {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_kai {
-		position: relative;
-		width: 44px;
-		height: 24px;
-		border-radius: 12px;
-		background-color: #2d3449;
-	}
-	.fb_kai_kai { background-color: #4edea3; }
-	.fb_kai_qiu {
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		width: 20px;
-		height: 20px;
-		border-radius: 10px;
-		background-color: #ffffff;
-	}
-	.fb_kai_qiu_kai { left: 22px; }
+	.fb_shi_zuo { display: flex; flex-direction: row; align-items: center; }
+	.fb_shi_tu_kuang { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-right: 8px; border-radius: 8px; background-color: #F8FAF8; }
+	.fb_shi_tu_cheng { background-color: #FDF3E7; }
+	.fb_shi_tu { width: 18px; height: 18px; }
+	.fb_shi_zi { color: #191C1B; font-size: 14px; line-height: 20px; }
+	.fb_shi_you { display: flex; flex-direction: row; align-items: center; }
+	.fb_shi_zhi { color: #40493E; font-size: 14px; line-height: 20px; }
+	.fb_shi_kong { width: 6px; color: #40493E; font-size: 14px; }
+	.fb_shi_you_tu { width: 18px; height: 18px; margin-left: 4px; }
+	.fb_kg_kuang { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 8px; padding: 10px 12px; border-radius: 12px; background-color: #F8FAF8; }
+	.fb_kg_zuo { display: flex; flex-direction: column; flex: 1; margin-right: 12px; }
+	.fb_kg_tou { display: flex; flex-direction: row; align-items: center; }
+	.fb_kg_tu { width: 16px; height: 16px; margin-right: 6px; }
+	.fb_kg_biao { color: #191C1B; font-size: 14px; line-height: 20px; font-weight: 600; }
+	.fb_kg_fu { margin-top: 2px; color: #40493E; font-size: 12px; line-height: 18px; }
+	.fb_kg { position: relative; flex-shrink: 0; width: 44px; height: 24px; border-radius: 12px; background-color: #BFC9BB; }
+	.fb_kg_kai { background-color: #59A55D; }
+	.fb_kg_qiu { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 10px; background-color: #FFFFFF; }
+	.fb_kg_qiu_kai { left: 22px; }
 
-	.fb_tuo_shuo {
-		display: flex;
-		flex-direction: row;
-		align-items: flex-start;
-		margin-top: 24px;
-		padding: 8px;
-		border-radius: 8px;
-		background-color: #171f33;
-	}
-	.fb_tuo_shuo_tu {
-		width: 18px;
-		height: 18px;
-		margin-top: 2px;
-		margin-right: 8px;
-	}
-	.fb_tuo_shuo_zi {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-	}
-	.fb_tuo_shuo_hang {
-		display: flex;
-		flex-direction: row;
-		flex-wrap: wrap;
-		align-items: center;
-	}
-	.fb_tuo_shuo_wen {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 16px;
-	}
-	.fb_tuo_shuo_shu {
-		color: #4edea3;
-		font-size: 10px;
-		line-height: 16px;
-		margin-left: 3px;
-		margin-right: 3px;
-	}
+	/* ---------- 4. 履约地点 ---------- */
+	.fb_lv_ka { padding: 12px; border-radius: 12px; background-color: #F8FAF8; margin-top: 12px; }
+	.fb_lv_tou { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+	.fb_lv_biao { display: flex; flex-direction: row; align-items: center; }
+	.fb_lv_tu { width: 17px; height: 17px; margin-right: 6px; }
+	.fb_lv_tu_cheng { }
+	.fb_lv_biao_zi { color: #191C1B; font-size: 12px; line-height: 16px; font-weight: 600; }
+	.fb_lv_an { display: flex; flex-direction: row; align-items: center; height: 26px; padding-left: 10px; padding-right: 10px; border-radius: 13px; background-color: #FFFFFF; }
+	.fb_lv_an_tu { width: 14px; height: 14px; margin-right: 4px; }
+	.fb_lv_an_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
+	.fb_lv_shu { width: 100%; height: 36px; padding-left: 12px; padding-right: 12px; border-radius: 8px; background-color: #FFFFFF; color: #191C1B; font-size: 14px; }
+	.fb_lv_er { display: flex; flex-direction: row; margin-top: 10px; }
+	.fb_lv_er_kuang { position: relative; flex: 1; display: flex; flex-direction: row; align-items: center; height: 36px; padding-left: 10px; padding-right: 6px; border-radius: 8px; background-color: #FFFFFF; }
+	.fb_lv_er_kuang_you { margin-left: 8px; }
+	.fb_lv_er_tu { width: 17px; height: 17px; margin-right: 6px; }
+	.fb_lv_er_shu { flex: 1; height: 36px; color: #191C1B; font-size: 12px; background-color: rgba(0,0,0,0); }
 
-	/* ---------- 底部发布坞（设计稿 aside.fixed.bottom-0） ---------- */
+	/* ---------- 5. 赏金 ---------- */
+	.fb_jin_biao { }
+	.fb_jin_kuang { display: flex; flex-direction: row; align-items: center; height: 56px; padding-left: 12px; padding-right: 12px; border-radius: 8px; background-color: #F8FAF8; }
+	.fb_jin_tu { width: 22px; height: 22px; margin-right: 8px; }
+	.fb_jin_shu { flex: 1; height: 40px; color: #191C1B; font-size: 24px; background-color: rgba(0,0,0,0); }
+	.fb_jin_zhan { color: #707A6D; }
+	.fb_jin_dan { margin-left: 8px; color: #1F6C2C; font-size: 14px; line-height: 20px; font-weight: 600; }
+	.fb_kuai_hang { display: flex; flex-direction: row; margin-top: 8px; }
+	.fb_kuai_jin { flex: 1; height: 30px; margin-top: 0; margin-right: 8px; border-radius: 15px; background-color: #F8FAF8; display: flex; align-items: center; justify-content: center; }
+	.fb_kuai_jin_mo { margin-right: 0; }
+	.fb_kuai_zi { color: #40493E; font-size: 12px; line-height: 16px; font-weight: 600; }
+	.fb_men_kuai { display: flex; flex-direction: column; margin-top: 16px; }
+	.fb_men_hang { display: flex; flex-direction: row; align-items: center; justify-content: space-between; height: 30px; margin-top: 12px; }
+	.fb_men_zuo { display: flex; flex-direction: row; align-items: center; flex: 1; margin-right: 12px; }
+	.fb_men_tu { width: 18px; height: 18px; margin-right: 8px; }
+	.fb_men_zi { color: #191C1B; font-size: 14px; line-height: 20px; font-weight: 600; }
+	.fb_tuo_shuo { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 16px; padding: 12px; border-radius: 8px; background-color: #F8FAF8; }
+	.fb_tuo_shuo_tu { width: 18px; height: 18px; margin-right: 8px; margin-top: 1px; }
+	.fb_tuo_shuo_zi { color: #40493E; font-size: 12px; line-height: 18px; }
+	.fb_tuo_shuo_shu { color: #1F6C2C; font-size: 12px; line-height: 18px; font-weight: 600; }
+	.fb_jin_cuo { margin-top: 8px; color: #BA1A1A; font-size: 11px; line-height: 14px; font-weight: 600; }
+
+	/* ---------- 6. 底部固定操作栏 ---------- */
 	.fb_wu {
 		position: fixed;
 		left: 0;
 		right: 0;
-		bottom: 0; /* 兜底值；模板内联 :style 用 窗口底高 补系统安全区 */
+		bottom: 0;
 		z-index: 40;
-		padding: 12px 16px;
-		background-color: rgba(11, 19, 38, 0.94);
-		box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5);
-	}
-	.fb_wu_nei {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
+		height: 64px;
+		padding-left: 16px;
+		padding-right: 16px;
+		background-color: #FFFFFF;
+		box-shadow: 0 -2px 12px rgba(25,28,27,0.06);
 	}
-	.fb_wu_zuo {
-		display: flex;
-		flex-direction: column;
-		margin-right: 16px;
-	}
-	.fb_wu_biao {
-		color: #c7c4d7;
-		font-size: 10px;
-		line-height: 14px;
-	}
-	.fb_wu_shu_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: flex-end;
-	}
-	.fb_wu_shu {
-		color: #4edea3;
-		font-size: 22px;
-		line-height: 28px;
-	}
-	.fb_wu_dan {
-		margin-left: 4px;
-		margin-bottom: 4px;
-		color: #4edea3;
-		font-size: 10px;
-		line-height: 14px;
-	}
+	.fb_wu_zuo { display: flex; flex-direction: column; margin-right: 16px; }
+	.fb_wu_biao { color: #40493E; font-size: 12px; line-height: 18px; }
+	.fb_wu_shu { color: #1F6C2C; font-size: 18px; line-height: 26px; font-weight: 600; }
 	.fb_wu_an {
 		flex: 1;
 		display: flex;
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
-		height: 48px;
-		border-radius: 12px;
-		background-color: #c0c1ff;
+		height: 42px;
+		border-radius: 8px;
+		background-color: #59A55D;
 	}
 	.fb_wu_an_jin { opacity: 0.55; }
-	.fb_wu_tu { width: 20px; height: 20px; margin-right: 8px; }
-	.fb_wu_zi {
-		color: #1000a9;
-		font-size: 18px;
-		line-height: 24px;
-	}
+	.fb_wu_tu { width: 18px; height: 18px; margin-right: 6px; }
+	.fb_wu_zi { color: #FFFFFF; font-size: 14px; line-height: 20px; font-weight: 600; }
 
-	/* ---------- 成功弹窗 ---------- */
-	/* z-index 200 压住 fixed 顶栏(50)与贴底的发布坞(40)，否则弹窗时上下会亮着穿帮 */
-	.fb_tan {
+	/* ---------- 通讯录弹窗 ---------- */
+	.fb_tan_ceng {
 		position: fixed;
 		top: 0;
 		right: 0;
@@ -1965,73 +1384,43 @@ const 坞底距 = computed(() : number => 窗口底高.value)
 		z-index: 200;
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		padding: 16px;
-		background-color: rgba(6, 14, 32, 0.82);
+		justify-content: flex-end;
+		background-color: rgba(0,0,0,0.35);
 	}
-	.fb_tan_ka {
+	.fb_tan_ka { width: 100%; padding: 16px; padding-bottom: 24px; border-top-left-radius: 16px; border-top-right-radius: 16px; background-color: #FFFFFF; }
+	.fb_tan_tou { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+	.fb_tan_biao { color: #191C1B; font-size: 18px; line-height: 26px; font-weight: 700; }
+	.fb_tan_guan { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 16px; background-color: #F8FAF8; }
+	.fb_tan_guan_tu { width: 18px; height: 18px; }
+	.fb_tan_lie { display: flex; flex-direction: column; }
+	.fb_tan_xiang { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 12px; margin-bottom: 8px; border-radius: 12px; background-color: #F8FAF8; }
+	.fb_tan_xiang_wen { display: flex; flex-direction: column; flex: 1; margin-right: 12px; }
+	.fb_tan_xiang_ming { color: #191C1B; font-size: 14px; line-height: 20px; font-weight: 600; }
+	.fb_tan_xiang_fu { color: #40493E; font-size: 12px; line-height: 18px; }
+	.fb_tan_xiang_go { color: #1F6C2C; font-size: 12px; line-height: 16px; font-weight: 600; }
+
+	/* ---------- 发布成功弹窗 ---------- */
+	.fb_cg {
+		position: fixed;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		z-index: 300;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		width: 100%;
-		max-width: 384px;
-		padding: 24px;
-		border-radius: 12px;
-		background-color: #222a3d;
-		box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
-	}
-	.fb_tan_tu_kuang {
-		display: flex;
-		align-items: center;
 		justify-content: center;
-		width: 64px;
-		height: 64px;
-		margin-bottom: 8px;
-		border-radius: 32px;
-		background-color: rgba(78, 222, 163, 0.2);
+		padding: 16px;
+		background-color: rgba(25,28,27,0.6);
 	}
-	.fb_tan_tu { width: 36px; height: 36px; }
-	.fb_tan_biao {
-		color: #dae2fd;
-		font-size: 22px;
-		line-height: 28px;
-		margin-bottom: 4px;
-	}
-	.fb_tan_shuo {
-		margin-bottom: 16px;
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 16px;
-		text-align: center;
-	}
-	.fb_tan_an {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 100%;
-		height: 44px;
-		border-radius: 8px;
-		background-color: #c0c1ff;
-	}
-	.fb_tan_an_zi {
-		color: #1000a9;
-		font-size: 18px;
-		line-height: 24px;
-	}
-	.fb_tan_an2 {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 100%;
-		height: 32px;
-		margin-top: 8px;
-		border-radius: 8px;
-		background-color: #171f33;
-	}
-	.fb_tan_an2_zi {
-		color: #c7c4d7;
-		font-size: 12px;
-		line-height: 16px;
-	}
+	.fb_cg_ka { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 24px; border-radius: 16px; background-color: #FFFFFF; }
+	.fb_cg_tu_kuang { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 32px; background-color: #E8F3E8; }
+	.fb_cg_tu { width: 36px; height: 36px; }
+	.fb_cg_biao { color: #191C1B; font-size: 22px; line-height: 28px; font-weight: 700; margin-bottom: 4px; }
+	.fb_cg_shuo { margin-bottom: 16px; color: #40493E; font-size: 12px; line-height: 18px; text-align: center; }
+	.fb_cg_an { display: flex; align-items: center; justify-content: center; width: 100%; height: 44px; border-radius: 8px; background-color: #59A55D; }
+	.fb_cg_an_zi { color: #FFFFFF; font-size: 14px; line-height: 20px; font-weight: 600; }
+	.fb_cg_an2 { display: flex; align-items: center; justify-content: center; width: 100%; height: 36px; margin-top: 8px; border-radius: 8px; background-color: #F2F4F2; }
+	.fb_cg_an2_zi { color: #40493E; font-size: 12px; line-height: 16px; font-weight: 600; }
 </style>

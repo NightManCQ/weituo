@@ -40,7 +40,7 @@ pub(super) async fn 查询用户详细信息(
                       WHERE (f."用户甲编号" = $1 AND f."用户乙编号" = u."用户编号")
                          OR (f."用户乙编号" = $1 AND f."用户甲编号" = u."用户编号")
                   ) AS "是否好友"
-           FROM "用户" u
+           FROM "系统_用户" u
            WHERE u."用户编号" = $2"#,
     )
     .bind(当前编号)
@@ -201,7 +201,7 @@ pub(super) async fn 查询我的好友(
     let 记录集 = sqlx::query(
         r#"SELECT u."用户编号", u."登录名", u."昵称", f."建立时间"
            FROM "好友_关系" f
-           JOIN "用户" u ON u."用户编号" = CASE
+           JOIN "系统_用户" u ON u."用户编号" = CASE
                WHEN f."用户甲编号" = $1 THEN f."用户乙编号"
                ELSE f."用户甲编号"
            END
@@ -232,7 +232,7 @@ pub(super) async fn 查询联系人列表(
     let 好友记录集 = sqlx::query(
         r#"SELECT u."用户编号", u."登录名", u."昵称", f."建立时间"
            FROM "好友_关系" f
-           JOIN "用户" u ON u."用户编号" = CASE
+           JOIN "系统_用户" u ON u."用户编号" = CASE
                WHEN f."用户甲编号" = $1 THEN f."用户乙编号"
                ELSE f."用户甲编号"
            END
@@ -330,7 +330,7 @@ pub(super) async fn 查询好友聊天会话(
            JOIN "好友_关系" f
              ON f."用户甲编号" = s."用户甲编号"
             AND f."用户乙编号" = s."用户乙编号"
-           JOIN "用户" contact
+           JOIN "系统_用户" contact
              ON contact."用户编号" = CASE
                  WHEN s."用户甲编号" = $1 THEN s."用户乙编号"
                  ELSE s."用户甲编号"
@@ -398,7 +398,7 @@ pub(super) async fn 搜索用户(
                     ) THEN '已发送申请'
                     ELSE '可添加'
                   END AS "好友状态"
-           FROM "用户" u
+           FROM "系统_用户" u
            WHERE lower(u."登录名") = lower($2)
              AND u."账号状态" = '正常'
              AND u."用户编号" <> $1
@@ -437,7 +437,7 @@ pub(super) async fn 创建好友申请(
         return Err(应用错误::请求错误("申请附言最多 200 个字符".into()));
     }
     let 目标用户有效: Option<i32> = sqlx::query_scalar(
-        r#"SELECT 1 FROM "用户"
+        r#"SELECT 1 FROM "系统_用户"
            WHERE "用户编号" = $1 AND "账号状态" = '正常'"#,
     )
     .bind(申请.目标用户编号)
@@ -497,7 +497,7 @@ pub(super) async fn 创建好友申请(
     }
 
     let 申请人信息: (String, String) =
-        sqlx::query_as(r#"SELECT "登录名", "昵称" FROM "用户" WHERE "用户编号" = $1"#)
+        sqlx::query_as(r#"SELECT "登录名", "昵称" FROM "系统_用户" WHERE "用户编号" = $1"#)
             .bind(当前编号)
             .fetch_one(&状态.数据库)
             .await?;
@@ -729,7 +729,7 @@ pub(super) async fn 查询私聊消息(
                ORDER BY "创建时间" DESC, "消息编号" DESC
                LIMIT $2
            ) m
-           JOIN "用户" u ON u."用户编号" = m."发送者编号"
+           JOIN "系统_用户" u ON u."用户编号" = m."发送者编号"
            ORDER BY m."创建时间", m."消息编号""#,
     )
     .bind(会话编号)
@@ -778,8 +778,8 @@ pub(super) async fn 发送私聊消息(
         r#"SELECT sender."昵称" AS "发送者昵称",
                   recipient."昵称" AS "好友昵称"
            FROM "好友_关系" f
-           JOIN "用户" sender ON sender."用户编号" = $1 AND sender."账号状态" = '正常'
-           JOIN "用户" recipient ON recipient."用户编号" = $2 AND recipient."账号状态" = '正常'
+           JOIN "系统_用户" sender ON sender."用户编号" = $1 AND sender."账号状态" = '正常'
+           JOIN "系统_用户" recipient ON recipient."用户编号" = $2 AND recipient."账号状态" = '正常'
            WHERE f."用户甲编号" = $3 AND f."用户乙编号" = $4
            FOR SHARE OF f"#,
     )

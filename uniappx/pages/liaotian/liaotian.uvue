@@ -382,7 +382,7 @@
 
 		<view v-if="当前用户 == null" class="liao_tian_deng_lu">
 			<button class="liao_tian_deng_lu_an_niu"
-				@click="uni.switchTab({ url: '/pages/wode/wode' })">登录后开始聊天</button>
+				@click="uni.navigateTo({ url: '/pages/deng_lu/deng_lu' })">登录后开始聊天</button>
 		</view>
 		<template v-else>
 			<view class="liao_tian_bian_ji_zhan_wei"></view>

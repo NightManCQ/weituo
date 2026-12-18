@@ -1,0 +1,203 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { 图标路径 } from './图标'
+
+const 属性 = defineProps({
+  shiWo: { type: Boolean, required: true },
+  moShi: { type: String, required: true },
+  zhuangTai: { type: String, required: true },
+  shiChangWenBen: { type: String, default: '' },
+  yuanJiaoLei: { type: String, default: '' }
+});
+defineEmits(['chong-bo']);
+const 图标名 = computed(() => {
+  if (属性.zhuangTai === '无应答') {
+    if (属性.shiWo) {
+      return 属性.moShi === 'video' ? 'videocam_off' : 'phone_missed';
+    }
+    return 属性.moShi === 'video' ? 'videocam_off_red' : 'phone_missed_red';
+  }
+  if (属性.shiWo) {
+    return 属性.moShi === 'video' ? 'videocam_dark' : 'call_dark';
+  }
+  return 属性.moShi === 'video' ? 'videocam' : 'call';
+});
+const 文案 = computed(() => {
+  const 类型词 = 属性.moShi === 'video' ? '视频通话' : '语音通话';
+  if (属性.zhuangTai === '通话中') return '正在' + 类型词 + '...';
+  if (属性.zhuangTai === '已结束') return 类型词 + ' 时长 ' + (属性.shiChangWenBen || '00:00');
+  return 类型词 + ' · 对方无应答';
+});
+const 图标颜色类 = computed(() => {
+  if (属性.shiWo) return 'yan_se_shen_lv';
+  if (属性.zhuangTai === '无应答') return 'yan_se_wei_xian';
+  return 'yan_se_zhu_se';
+});
+const 文字颜色类 = computed(() =>
+  属性.shiWo ? 'yan_se_shen_lv' : 'yan_se_zhu_wen'
+);
+</script>
+
+<template>
+<view
+          :class="[shiWo ? 'hui_hua_qi_pao_wo' : 'hui_hua_qi_pao_dui_fang', yuanJiaoLei]"
+          @click="$emit('chong-bo', moShi)"
+        >
+          <view class="heng_pai dui_qi_zhong jian_ju_8">
+            <image class="tu_biao_zi_ti tu_biao_18"  :class="图标颜色类" :src="图标路径(图标名)" />
+            <text class="wen_ben_zheng_wen_zhong deng_kuan_shu_zi jj_l_8" :class="文字颜色类">{{ 文案 }}</text>
+          </view>
+        </view>
+</template>
+
+<style>
+.heng_pai {
+  display: flex;
+      flex-direction: row;
+      box-sizing: border-box;
+}
+
+.dui_qi_zhong {
+  align-items: center;
+}
+
+.hui_hua_qi_pao_dui_fang {
+  display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background-color: #FFFFFF;
+      padding-left: 14px;
+      padding-right: 14px;
+      padding-top: 10px;
+      padding-bottom: 10px;
+      border-top-left-radius: 16px;
+      border-top-right-radius: 16px;
+      border-bottom-left-radius: 16px;
+      border-bottom-right-radius: 16px;
+      box-sizing: border-box;
+}
+
+
+.hui_hua_qi_pao_wo {
+  display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background-color: #59A55D;
+      padding-left: 14px;
+      padding-right: 14px;
+      padding-top: 10px;
+      padding-bottom: 10px;
+      border-top-left-radius: 16px;
+      border-top-right-radius: 16px;
+      border-bottom-left-radius: 16px;
+      border-bottom-right-radius: 16px;
+      box-sizing: border-box;
+}
+
+
+.yuan_jiao_wo_dan {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_wo_shou {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 8px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_wo_zhong {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_wo_wei {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 4px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_dui_dan {
+  border-top-left-radius: 4px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 16px;
+}
+
+.yuan_jiao_dui_shou {
+  border-top-left-radius: 4px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 8px;
+}
+
+.yuan_jiao_dui_zhong {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 8px;
+}
+
+.yuan_jiao_dui_wei {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 4px;
+}
+
+/* #ifndef WEB */
+/* 连续消息队列的块间距：App 端 gap 不生效，用 margin-top 兜底；Web 走容器 gap */
+.yuan_jiao_wo_zhong { margin-top: 6px; }
+.yuan_jiao_wo_wei { margin-top: 6px; }
+.yuan_jiao_dui_zhong { margin-top: 6px; }
+.yuan_jiao_dui_wei { margin-top: 6px; }
+/* #endif */
+
+.wen_ben_zheng_wen_zhong {
+  font-family: 'PJS400';
+      font-size: 16px;
+      line-height: 24px;
+      font-weight: 400;
+}
+
+.yan_se_zhu_wen {
+  color: #191C1B;
+}
+
+.yan_se_zhu_se {
+  color: #1F6C2C;
+}
+
+.yan_se_shen_lv {
+  color: #00360D;
+}
+
+.yan_se_wei_xian {
+  color: #BA1A1A;
+}
+
+.tu_biao_zi_ti {
+  flex-shrink: 0;
+}
+
+
+.tu_biao_18 {
+  font-size: 18px; width: 18px; height: 18px;
+}
+
+/* #ifndef WEB */
+	.jj_l_8 { margin-left: 8px; }
+/* #endif */
+
+/* #ifdef WEB */
+	.jian_ju_8 { gap: 8px; }
+	.hui_hua_qi_pao_dui_fang { gap: 6px; }
+	.hui_hua_qi_pao_wo { gap: 6px; }
+/* #endif */
+</style>

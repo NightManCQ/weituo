@@ -23,9 +23,29 @@
 				margin: 0;
 				background-color: #0b1326;
 			}
-			#app {
+#app {
 				min-height: 100vh;
 				background-color: #0b1326;
+			}
+			/*
+			 * 滚动条：设计文档「滚动策略」要求页面级纵向滚动且默认隐藏滚动条
+			 * （ui设计文档.md：scrollbar-width: none; -ms-overflow-style: none）。
+			 * pages.json 没有滚动条开关，只能落在 H5 外壳这一层；滚动能力本身保留。
+			 */
+			html,
+			body,
+			#app,
+			#app * {
+				scrollbar-width: none;
+				-ms-overflow-style: none;
+			}
+			html::-webkit-scrollbar,
+			body::-webkit-scrollbar,
+			#app::-webkit-scrollbar,
+			#app *::-webkit-scrollbar {
+				width: 0;
+				height: 0;
+				display: none;
 			}
 		</style>
 	</head>
