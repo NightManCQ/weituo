@@ -33,6 +33,7 @@ masters:
   - ".sop/masters/backend-release.sop.md"
   - ".sop/masters/wx-automation-run.sop.md"
   - ".sop/masters/ui-design-align.sop.md"
+  - ".sop/masters/fullstack-feature-dev.sop.md"
 
 # 流程目录、执行状态与路由日志统一收在 .sop/ 下，仓库根只留本索引文件
 trails_file: ".sop/trails.log"

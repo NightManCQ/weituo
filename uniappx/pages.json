@@ -9,7 +9,7 @@
       }
     },
     {
-      "path": "pages/xiaoxi/hui_hua_lie_biao",
+      "path": "pages/shou_ye/hui_hua_lie_biao",
       "style": {
         "backgroundColorContent": "#F8FAF8",
         "navigationStyle": "custom",
@@ -27,7 +27,7 @@
       }
     },
     {
-      "path": "pages/shijie/shijie",
+      "path": "pages/shou_ye/shijie",
       "style": {
         "backgroundColorContent": "#F8FAF8",
         "navigationStyle": "custom",
@@ -35,7 +35,7 @@
       }
     },
 		{
-			"path": "pages/wode/yong_hu",
+			"path": "pages/shou_ye/wo_de",
 			"style": {
 				"backgroundColorContent": "#F8FAF8",
 				"navigationStyle": "custom",
@@ -110,22 +110,7 @@
       }
     },
     {
-      "path": "pages/rong_he_di_tu/rong_he_di_tu",
-      "style": {
-        "backgroundColorContent": "#070814",
-        "navigationStyle": "custom",
-        "backgroundColor": "#070814"
-      }
-    },
-    {
-      "path": "pages/liaotian/liaotian",
-      "style": {
-        "backgroundColorContent": "#F8FAF8",
-        "navigationStyle": "custom"
-      }
-    },
-    {
-      "path": "pages/liaotian/dui_hua",
+      "path": "pages/yong_hu/dui_hua",
       "style": {
         "backgroundColorContent": "#F8FAF8",
         "navigationStyle": "custom",
@@ -133,7 +118,7 @@
       }
     },
     {
-      "path": "pages/lianxiren/hao_you",
+      "path": "pages/yong_hu/hao_you",
       "style": {
         "backgroundColorContent": "#F8FAF8",
         "navigationStyle": "custom",
@@ -148,13 +133,6 @@
         "navigationStyle": "custom",
         "backgroundColor": "#F8FAF8",
         "navigationBarTitleText": "群聊信息"
-      }
-    },
-    {
-      "path": "pages/lianxiren/qun_liao",
-      "style": {
-        "backgroundColorContent": "#F8FAF8",
-        "navigationBarTitleText": "群聊详情"
       }
     },
     {

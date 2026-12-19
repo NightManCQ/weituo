@@ -123,6 +123,23 @@ export type 好友联系人 = {
   建立时间: string
 }
 
+/** GET /my/friends 返回的好友项；联系人列表里的好友项多 项目类型 与 拼英 两个字段 */
+export type 好友 = {
+  用户编号: string
+  登录名: string
+  昵称: string
+  建立时间: string
+}
+
+/** GET /my/friend-conversations 返回的好友会话项；发消息前用它取会话编号 */
+export type 好友聊天会话 = {
+  会话编号: string
+  联系人编号: string
+  联系人昵称: string
+  最近消息: string | null
+  最近消息时间: string | null
+}
+
 export type 群聊联系人 = {
   项目类型: '群聊'
   拼英: string

@@ -596,7 +596,14 @@ function 打开聊天设置() {
   if (是真实群聊会话.value) {
     // 真实群聊进群信息页，成员与公告都是接口数据
     uni.navigateTo({
-      url: `/pages/lianxiren/qun_liao?groupId=${encodeURIComponent(会话编号.value)}`
+      url: `/pages/yong_hu/qun_liao_xin_xi?groupId=${encodeURIComponent(会话编号.value)}`
+    });
+    return;
+  }
+  if (是真实好友会话.value && 好友编号.value != '') {
+    // 真实好友会话进用户信息页，加好友、解除好友与发消息都在那里
+    uni.navigateTo({
+      url: `/pages/yong_hu/hao_you?userId=${encodeURIComponent(好友编号.value)}`
     });
     return;
   }

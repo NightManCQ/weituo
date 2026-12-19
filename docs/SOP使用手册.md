@@ -25,7 +25,10 @@ sop-workspace.yaml      # 工作区索引（根目录唯一保留的 SOP 文件�
     local-dev-up.sop.md       # 本地联调：PG/EMQX 可达 → cargo run → 前端 → CONNACK/SUBACK 验证
     backend-release.sop.md    # 后端发布：脱敏 → 后端验收 → Debian 构建部署（人工签字）
     wx-automation-run.sop.md  # 微信脚本：风控门禁（人工签字）→ 按批准范围执行 → 核对日志
+    ui-design-align.sop.md    # 页面样式按设计稿 1:1 对齐（uvue）
+    fullstack-feature-dev.sop.md  # 前后端协同功能开发：接口契约 → 前端实现 → 浏览器实测
   units/                # 单个流程内的步骤单元
+    dev-up.sop.md / ui-design-align.sop.md / fullstack-feature-dev.sop.md / deploy-debian.sop.md / wx-run.sop.md
   shared/               # 多个 Master 复用的横切门禁
     guard-no-secrets.sop.md   # 凭据/个人路径脱敏
     backend-gate.sop.md       # cargo fmt / check / test + 中文契约
@@ -83,6 +86,8 @@ python -m sop_md backprop . sop://shared/backend-gate --title "状态机改动�
 
 写入该单元 `## Field Notes`，格式固定为 `- [verified: YYYY-MM] **标题**: 内容`，上限 12 条。下次任何挂载它的 Master 都会被一起展示。回填后会打印影响半径（哪些 Master 会受影响），例如 backend-gate 影响 `master-backend-release`。
 
+单元没登记在 `registry` 里时，`sop://units/<名字>` 会报 `Unit not found`，此时直接传文件路径（`.sop/units/<名字>.sop.md`）即可回填。
+
 ### ⑤ 记录外部目标结果（不要手写 trails.log）
 
 ```bash
@@ -123,10 +128,10 @@ python -m sop_md impact . sop://shared/backend-gate   # 改这个共享单元会
 
 ## 7. 当前状态
 
-- `validate`：9 个文件通过，0 错误 0 警告。
-- `validate-graph`：3 个 Master、3 个注册单元、7 个挂载，通过。
-- `activate`：三个 Master 均能命中；Field Notes 共 20 条，分布在各单元内（deploy-debian 4、dev-up 4、wx-run 3、backend-gate 4、guard-no-secrets 2、wx-risk-gate 3）。
-- `trails.log`：空（`.sop/trails.log`）。**首次真实执行后再用 `sop-md trail` 写入，不要预先编造**。
-- `runs/`：空（`.sop/runs/`，归档进 `.sop/runs/archive/`）。
+- `validate`：13 个文件通过，0 错误 1 警告（`units/ui-design-align` 的 Field Notes 13 条，超过 12 条软上限，建议合并旧条目）。
+- `validate-graph`：5 个 Master、3 个注册单元、7 个挂载，通过。
+- `activate`：五个 Master 均能命中（本地联调、后端发布、微信脚本、设计稿对齐、前后端协同功能开发）；Field Notes 共 39 条，分布在各单元内（deploy-debian 4、dev-up 4、wx-run 3、backend-gate 4、guard-no-secrets 2、wx-risk-gate 3、ui-design-align 13、fullstack-feature-dev 6）。
+- `trails.log`：9 条真实执行记录（`.sop/trails.log`），全部由 `sop-md trail` 写入。
+- `runs/`：4 个历史 run，另有 2 个已归档进 `.sop/runs/archive/`。
 - 目录布局：`masters`/`units`/`shared`/`runs`/`trails.log` 已全部收进 `.sop/`，仓库根只保留 `sop-workspace.yaml` 这一个索引文件。
 - `sanitize`：当前 **BLOCKED**，15 处命中全部在既有项目文档与脚本里（`rust_houduan/复测报告.md`、`rust_houduan/测试报告.md`、`rust_houduan/部署Linux服务.md`、`uniappx/verify_chinese_rename.py` 等），是历史遗留的本机绝对路径，与 SOP 文件无关。提交前要么把路径改成相对路径，要么在 CI 里排除这些历史文件。

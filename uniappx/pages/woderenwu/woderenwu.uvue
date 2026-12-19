@@ -267,7 +267,7 @@ function 点通知() {
 	uni.showToast({ title: '暂无新通知', icon: 'none' })
 }
 function 点头像() {
-	uni.navigateTo({ url: '/pages/wode/yong_hu' })
+	uni.navigateTo({ url: '/pages/shou_ye/wo_de' })
 }
 
 function 标签底色(样式 : string) : string {

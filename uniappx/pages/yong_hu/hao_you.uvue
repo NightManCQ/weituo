@@ -1,0 +1,897 @@
+<script setup lang="ts">
+	import { computed, onUnmounted, ref } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
+	import type { 好友聊天会话, 好友消息, 用户详细信息 } from '../../common/类型'
+	import { 发送请求, 读取当前用户 } from '../../common/网络'
+	import { 刷新消息访问权限 } from '../../common/实时'
+
+	/**
+	 * 用户信息页：数据来自 GET /api/v1/users/{user_id}。
+	 *
+	 * 后端的用户表只有登录名、昵称、账号状态与创建时间，没有头像、简介、属地、
+	 * 社交统计、动态、好友备注与分组，所以页面只展示这些真实字段，
+	 * 并提供加好友、解除好友与发消息三个真实操作。
+	 */
+
+	// ---------- Toast（顶部深灰胶囊，2.2s 自动关闭） ----------
+	const 提示文字 = ref('')
+	let 提示计时器 : any = null
+	function 显示提示(文字 : string) {
+		提示文字.value = 文字
+		if (提示计时器 != null) clearTimeout(提示计时器)
+		提示计时器 = setTimeout(() => {
+			提示文字.value = ''
+			提示计时器 = null
+		}, 2200)
+	}
+	onUnmounted(() => {
+		if (提示计时器 != null) {
+			clearTimeout(提示计时器)
+			提示计时器 = null
+		}
+	})
+
+	// ---------- 屏幕尺寸 ----------
+	const 系统信息 : any = uni.getSystemInfoSync()
+	const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
+	const 窗口底高 = ref(系统信息.windowBottom ?? 0)
+	const 页面最小高 = ref(Math.max(系统信息.windowHeight ?? 0, 884))
+
+	// ---------- 页面状态 ----------
+	const 用户详情 = ref<用户详细信息 | null>(null)
+	const 正在加载 = ref(false)
+	const 错误信息 = ref('')
+	const 目标用户编号 = ref('')
+	const 当前用户编号 = ref('')
+	const 提交中 = ref(false)
+	// 后端没有「我已发出的申请」查询接口，发送成功后在本页记住状态，避免重复提交
+	const 已发送申请 = ref(false)
+
+	// ---------- 弹层显隐与表单 ----------
+	const 显示加好友 = ref(false)
+	const 显示更多 = ref(false)
+	const 显示解除确认 = ref(false)
+	const 申请附言 = ref('')
+
+	// ---------- 派生状态 ----------
+	const 互为好友 = computed(() : boolean => 用户详情.value != null && 用户详情.value.是否好友)
+	const 是自己 = computed(() : boolean => 目标用户编号.value != '' && 目标用户编号.value == 当前用户编号.value)
+	const 昵称 = computed(() : string => 用户详情.value == null ? '' : 用户详情.value.昵称)
+	const 登录名 = computed(() : string => 用户详情.value == null ? '' : 用户详情.value.登录名)
+	const 账号状态 = computed(() : string => 用户详情.value == null ? '' : 用户详情.value.账号状态)
+	const 注册时间 = computed(() : string => 用户详情.value == null ? '' : 格式化日期(用户详情.value.创建时间))
+	const 头像首字 = computed(() : string => 取首字(昵称.value))
+	const 页面标题 = computed(() : string => 互为好友.value ? '联系人详情' : '用户主页')
+	const 关系文案 = computed(() : string => {
+		if (是自己.value) return '这是你自己的主页'
+		if (互为好友.value) return '互为好友'
+		if (已发送申请.value) return '好友申请已发送，等待对方确认'
+		return '还不是好友'
+	})
+
+	/** 头像用昵称首字，后端没有头像字段 */
+	function 取首字(文本 : string) : string {
+		const 清理 = 文本.trim()
+		if (清理 == '') return '?'
+		return 清理.slice(0, 1)
+	}
+
+	/** 后端时间是 RFC3339，这里只展示到日期 */
+	function 格式化日期(文本 : string) : string {
+		if (文本 == '') return ''
+		const 日期 = new Date(文本)
+		const 时间戳 = 日期.getTime()
+		if (isNaN(时间戳)) return 文本
+		const 年 = 日期.getFullYear()
+		const 月 = 日期.getMonth() + 1
+		const 日 = 日期.getDate()
+		const 月文本 = 月 < 10 ? '0' + 月 : '' + 月
+		const 日文本 = 日 < 10 ? '0' + 日 : '' + 日
+		return 年 + '-' + 月文本 + '-' + 日文本
+	}
+
+	// ---------- 接口 ----------
+
+	async function 加载用户详情() {
+		if (目标用户编号.value == '') {
+			错误信息.value = '缺少用户编号'
+			return
+		}
+		正在加载.value = true
+		错误信息.value = ''
+		try {
+			用户详情.value = await 发送请求<用户详细信息>(`/users/${encodeURIComponent(目标用户编号.value)}`)
+		} catch (原因) {
+			错误信息.value = 原因 instanceof Error ? 原因.message : '无法加载用户信息'
+		} finally {
+			正在加载.value = false
+		}
+	}
+
+	async function 发送好友申请() {
+		if (提交中.value || 目标用户编号.value == '') return
+		const 附言 = 申请附言.value.trim()
+		if (附言.length > 200) {
+			显示提示('验证信息最多 200 个字符')
+			return
+		}
+		提交中.value = true
+		try {
+			await 发送请求('/my/friend-requests', {
+				method: 'POST',
+				data: {
+					目标用户编号: 目标用户编号.value,
+					申请附言: 附言,
+				} as UTSJSONObject,
+			})
+			已发送申请.value = true
+			显示加好友.value = false
+			显示提示('好友申请已发送，等待对方确认')
+		} catch (原因) {
+			// 已有待处理申请、对方已申请、已是好友等情况，后端都有明确中文提示
+			显示提示(原因 instanceof Error ? 原因.message : '发送好友申请失败')
+		} finally {
+			提交中.value = false
+		}
+	}
+
+	async function 确认解除好友() {
+		显示解除确认.value = false
+		if (提交中.value || 目标用户编号.value == '') return
+		提交中.value = true
+		try {
+			await 发送请求(`/my/friends/${encodeURIComponent(目标用户编号.value)}`, { method: 'DELETE' })
+			显示更多.value = false
+			// 解除好友后会话不再出现在列表里，订阅权限要跟着换一份
+			void 刷新消息访问权限()
+			显示提示('已解除好友关系')
+			await 加载用户详情()
+		} catch (原因) {
+			显示提示(原因 instanceof Error ? 原因.message : '解除好友失败')
+		} finally {
+			提交中.value = false
+		}
+	}
+
+	/** 聊天页需要会话编号才能订阅实时消息，这里按对方用户编号查出来 */
+	async function 查找会话编号() : Promise<string> {
+		const 会话列表 = await 发送请求<好友聊天会话[]>('/my/friend-conversations')
+		for (const 会话 of 会话列表) {
+			if (会话.联系人编号 == 目标用户编号.value) return 会话.会话编号
+		}
+		// 好友之间还没建过会话：读一次私聊消息会让后端建会话，再查一次拿编号
+		await 发送请求<好友消息[]>(`/my/friends/${encodeURIComponent(目标用户编号.value)}/messages?limit=1`)
+		const 第二次列表 = await 发送请求<好友聊天会话[]>('/my/friend-conversations')
+		for (const 会话 of 第二次列表) {
+			if (会话.联系人编号 == 目标用户编号.value) return 会话.会话编号
+		}
+		return ''
+	}
+
+	async function 发消息() {
+		if (提交中.value) return
+		提交中.value = true
+		try {
+			const 会话编号 = await 查找会话编号()
+			if (会话编号 == '') {
+				显示提示('无法进入会话，请稍后重试')
+				return
+			}
+			uni.navigateTo({
+				url: `/pages/yong_hu/dui_hua?lei_xing=好友&hui_hua=${encodeURIComponent(会话编号)}&bian_hao=${encodeURIComponent(目标用户编号.value)}&ming_cheng=${encodeURIComponent(昵称.value)}`,
+			})
+		} catch (原因) {
+			显示提示(原因 instanceof Error ? 原因.message : '无法进入会话')
+		} finally {
+			提交中.value = false
+		}
+	}
+
+	// ---------- 弹层与导航 ----------
+
+	function 返回() {
+		const 页面栈 = getCurrentPages()
+		if (页面栈.length > 1) {
+			uni.navigateBack()
+			return
+		}
+		uni.navigateTo({ url: '/pages/lianxiren/tong_xu_lu', fail: () => {} })
+	}
+
+	function 打开加好友() {
+		if (已发送申请.value) return
+		申请附言.value = ''
+		显示加好友.value = true
+	}
+	function 关闭加好友() { 显示加好友.value = false }
+
+	function 打开更多() { 显示更多.value = true }
+	function 关闭更多() { 显示更多.value = false }
+
+	function 打开解除确认() {
+		显示更多.value = false
+		显示解除确认.value = true
+	}
+	function 关闭解除确认() { 显示解除确认.value = false }
+
+	onLoad((参数) => {
+		const 传入编号 = 参数 == null ? '' : 参数['userId']
+		目标用户编号.value = typeof 传入编号 == 'string' ? 传入编号 : ''
+		const 用户 = 读取当前用户()
+		当前用户编号.value = 用户 == null ? '' : 用户.用户编号
+		void 加载用户详情()
+	})
+</script>
+
+<template>
+	<view class="hy_ye" :style="{ minHeight: 页面最小高 + 'px' }">
+		<!-- 固定顶栏：返回 + 标题 + 更多（仅好友显示） -->
+		<view class="hy_ding" :style="{ paddingTop: 状态栏高 + 'px' }">
+			<view class="hy_ding_hang">
+				<view class="hy_ding_zuo">
+					<view class="hy_fan_an" @click="返回">
+						<image class="hy_tu_20" src="/static/lv_icons/hao_you/arrow_back.svg" mode="aspectFit"></image>
+					</view>
+					<text class="hy_biao_ti">{{ 页面标题 }}</text>
+				</view>
+				<view v-if="互为好友" class="hy_geng_an" @click="打开更多">
+					<image class="hy_tu_20" src="/static/lv_icons/hao_you/more_vert.svg" mode="aspectFit"></image>
+				</view>
+			</view>
+		</view>
+
+		<!-- 固定顶栏占位：标题行 64 -->
+		<view :style="{ height: (状态栏高 + 64) + 'px' }"></view>
+
+		<view class="hy_zhu" :style="{ paddingBottom: (112 + 窗口底高) + 'px' }">
+			<view v-if="正在加载" class="hy_kong_tai">
+				<text class="hy_kong_zi">正在加载用户信息…</text>
+			</view>
+			<view v-else-if="错误信息 != ''" class="hy_kong_tai">
+				<text class="hy_kong_zi hy_kong_zi_cuo">{{ 错误信息 }}</text>
+			</view>
+
+			<view v-else class="hy_zong">
+				<!-- 1. 身份区：头像（昵称首字）+ 昵称 + 登录名 -->
+				<view class="hy_ying_xiong">
+					<view class="hy_ying_hang">
+						<view class="hy_tou_xiang">
+							<text class="hy_tou_xiang_zi">{{ 头像首字 }}</text>
+						</view>
+						<view class="hy_ming_qu">
+							<view class="hy_ming_hang">
+								<text class="hy_ming">{{ 昵称 }}</text>
+							</view>
+							<text class="hy_zhang_hao">{{ 登录名 }}</text>
+						</view>
+					</view>
+				</view>
+
+				<!-- 2. 账号资料 -->
+				<view class="hy_kuai">
+					<text class="hy_kuai_biao_ti">账号资料</text>
+
+					<view class="hy_zi_liao_hang">
+						<text class="hy_zi_liao_ming">账号状态</text>
+						<text class="hy_zi_liao_zhi">{{ 账号状态 }}</text>
+					</view>
+					<view class="hy_fen_ge_xian"></view>
+					<view class="hy_zi_liao_hang">
+						<text class="hy_zi_liao_ming">注册时间</text>
+						<text class="hy_zi_liao_zhi">{{ 注册时间 }}</text>
+					</view>
+					<view class="hy_fen_ge_xian"></view>
+					<view class="hy_zi_liao_hang">
+						<text class="hy_zi_liao_ming">好友关系</text>
+						<text class="hy_zi_liao_zhi">{{ 关系文案 }}</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 固定底部操作栏：非好友可加好友，好友可发消息；自己的主页不显示 -->
+		<view v-if="!正在加载 && 错误信息 == '' && !是自己" class="hy_di" :style="{ paddingBottom: 窗口底高 + 'px' }">
+			<view class="hy_di_hang">
+				<view v-if="!互为好友" class="hy_di_nei">
+					<view v-if="已发送申请" class="hy_an hy_an_hui hy_an_dan_du">
+						<text class="hy_an_zi">申请已发送</text>
+					</view>
+					<view v-else class="hy_an hy_an_lv hy_an_dan_du" @click="打开加好友">
+						<image class="hy_tu_18" src="/static/lv_icons/hao_you/person_add.svg" mode="aspectFit"></image>
+						<text class="hy_an_zi hy_an_zi_bai">加为好友</text>
+					</view>
+				</view>
+				<view v-else class="hy_di_nei">
+					<view class="hy_an hy_an_lv hy_an_dan_du" @click="发消息">
+						<image class="hy_tu_18" src="/static/lv_icons/hao_you/chat.svg" mode="aspectFit"></image>
+						<text class="hy_an_zi hy_an_zi_bai">发消息</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 弹层：申请添加好友 -->
+		<view v-if="显示加好友" class="hy_zhe_zhao" @click="关闭加好友">
+			<view class="hy_tan" @click.stop :style="{ paddingBottom: (20 + 窗口底高) + 'px' }">
+				<view class="hy_tan_tou">
+					<text class="hy_tan_biao_ti">申请添加好友</text>
+					<view class="hy_guan_bi" @click="关闭加好友">
+						<image class="hy_tu_18" src="/static/lv_icons/hao_you/close.svg" mode="aspectFit"></image>
+					</view>
+				</view>
+
+				<view class="hy_zi_duan">
+					<text class="hy_zi_duan_biao">验证信息（选填，最多 200 字）</text>
+					<textarea
+						class="hy_duo_hang"
+						v-model="申请附言"
+						placeholder="输入验证信息，方便对方确认是你"
+						placeholder-class="hy_zhan_wei"
+					></textarea>
+				</view>
+
+				<view class="hy_tan_an" @click="发送好友申请">
+					<text class="hy_tan_an_zi">发送好友申请</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- 弹层：更多操作 -->
+		<view v-if="显示更多" class="hy_zhe_zhao" @click="关闭更多">
+			<view class="hy_geng_tan" @click.stop :style="{ paddingBottom: (16 + 窗口底高) + 'px' }">
+				<view class="hy_geng_bing"></view>
+
+				<view class="hy_geng_niu hy_geng_niu_chu" @click="打开解除确认">
+					<image class="hy_tu_20" src="/static/lv_icons/hao_you/person_remove.svg" mode="aspectFit"></image>
+					<text class="hy_geng_niu_zi hy_geng_niu_zi_chu">解除好友关系</text>
+				</view>
+
+				<view class="hy_geng_qu_xiao" @click="关闭更多">
+					<text class="hy_geng_qu_xiao_zi">取消</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- 弹层：解除好友确认 -->
+		<view v-if="显示解除确认" class="hy_zhe_zhao" @click="关闭解除确认">
+			<view class="hy_tan" @click.stop :style="{ paddingBottom: (20 + 窗口底高) + 'px' }">
+				<view class="hy_tan_tou">
+					<text class="hy_tan_biao_ti">解除好友关系</text>
+					<view class="hy_guan_bi" @click="关闭解除确认">
+						<image class="hy_tu_18" src="/static/lv_icons/hao_you/close.svg" mode="aspectFit"></image>
+					</view>
+				</view>
+
+				<text class="hy_tan_miao_shu">解除后你们将不再出现在彼此的好友列表里，也不能再发私聊消息。</text>
+
+				<view class="hy_que_ren_hang">
+					<view class="hy_que_ren_an hy_que_ren_an_hui" @click="关闭解除确认">
+						<text class="hy_que_ren_zi">取消</text>
+					</view>
+					<view class="hy_que_ren_an hy_que_ren_an_wei" @click="确认解除好友">
+						<text class="hy_que_ren_zi hy_que_ren_zi_bai">解除好友</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 顶部深灰胶囊 Toast -->
+		<view v-if="提示文字 != ''" class="hy_tui_shi" :style="{ top: (80 + 状态栏高) + 'px' }">
+			<image class="hy_tu_16" src="/static/lv_icons/hao_you/check_circle.svg" mode="aspectFit"></image>
+			<text class="hy_tui_shi_zi">{{ 提示文字 }}</text>
+		</view>
+	</view>
+</template>
+
+<style>
+	/* 字体：设计稿 headline/label 用 Plus Jakarta Sans，body 用 Inter；
+	   本地只有 PJS，统一按字重映射 PJS400/600/700，App 端不依赖外链。 */
+
+	/* 通用图标尺寸 */
+	.hy_tu_16 { width: 16px; height: 16px; flex-shrink: 0; }
+	.hy_tu_18 { width: 18px; height: 18px; flex-shrink: 0; }
+	.hy_tu_20 { width: 20px; height: 20px; flex-shrink: 0; }
+
+	/* 页面骨架 */
+	.hy_ye {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		background-color: #F8FAF8;
+		overflow: visible;
+	}
+	.hy_zong {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+	}
+	.hy_fen_ge_xian {
+		height: 1px;
+		width: 100%;
+		background-color: #ECEEEC;
+		flex-shrink: 0;
+	}
+	.hy_kong_tai {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		padding-top: 48px;
+		padding-bottom: 48px;
+	}
+	.hy_kong_zi {
+		font-family: 'PJS400';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 400;
+		color: #40493E;
+	}
+	.hy_kong_zi_cuo { color: #93000A; }
+
+	/* ---------- 固定顶栏 ---------- */
+	.hy_ding {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		z-index: 100;
+		background-color: #FFFFFF;
+	}
+	.hy_ding_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		max-width: 448px;
+		height: 64px;
+		margin-left: auto;
+		margin-right: auto;
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+	.hy_ding_zuo {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		flex: 1;
+		min-width: 0;
+	}
+	.hy_fan_an {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
+		flex-shrink: 0;
+	}
+	.hy_biao_ti {
+		margin-left: 10px;
+		font-family: 'PJS700';
+		font-size: 20px;
+		line-height: 28px;
+		font-weight: 700;
+		letter-spacing: -0.5px;
+		color: #191C1B;
+		text-overflow: ellipsis;
+	}
+	.hy_geng_an {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		margin-left: 10px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
+		flex-shrink: 0;
+	}
+
+	/* ---------- 主内容 ---------- */
+	.hy_zhu {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		max-width: 448px;
+		margin-left: auto;
+		margin-right: auto;
+		background-color: #F8FAF8;
+	}
+
+	/* 1. 身份区 */
+	.hy_ying_xiong {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		padding: 16px;
+		background-color: #FFFFFF;
+	}
+	.hy_ying_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+	}
+	.hy_tou_xiang {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 64px;
+		height: 64px;
+		border-radius: 32px;
+		background-color: #E8F3E8;
+		flex-shrink: 0;
+	}
+	.hy_tou_xiang_zi {
+		font-family: 'PJS700';
+		font-size: 24px;
+		line-height: 32px;
+		font-weight: 700;
+		color: #1F6C2C;
+	}
+	.hy_ming_qu {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-width: 0;
+		margin-left: 14px;
+	}
+	.hy_ming_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+	.hy_ming {
+		font-family: 'PJS700';
+		font-size: 17px;
+		line-height: 24px;
+		font-weight: 700;
+		letter-spacing: -0.17px;
+		color: #191C1B;
+		text-overflow: ellipsis;
+	}
+	.hy_zhang_hao {
+		margin-top: 2px;
+		font-family: 'PJS400';
+		font-size: 12px;
+		line-height: 18px;
+		font-weight: 400;
+		color: #40493E;
+		text-overflow: ellipsis;
+	}
+
+	/* 2. 资料卡片 */
+	.hy_kuai {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		margin-top: 8px;
+		padding: 16px;
+		background-color: #FFFFFF;
+	}
+	.hy_kuai_biao_ti {
+		font-family: 'PJS600';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 600;
+		color: #191C1B;
+	}
+	.hy_zi_liao_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		min-height: 48px;
+		padding-top: 12px;
+		padding-bottom: 12px;
+	}
+	.hy_zi_liao_ming {
+		font-family: 'PJS400';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 400;
+		color: #40493E;
+		flex-shrink: 0;
+	}
+	.hy_zi_liao_zhi {
+		margin-left: 12px;
+		font-family: 'PJS400';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 400;
+		color: #191C1B;
+		text-align: right;
+	}
+
+	/* ---------- 固定底部操作栏 ---------- */
+	.hy_di {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 80;
+		background-color: #FFFFFF;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #ECEEEC;
+	}
+	.hy_di_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+		max-width: 448px;
+		height: 64px;
+		margin-left: auto;
+		margin-right: auto;
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+	.hy_di_nei {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+	}
+	.hy_an {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		height: 44px;
+		border-radius: 12px;
+		box-sizing: border-box;
+	}
+	.hy_an_hui { background-color: #F2F4F2; }
+	.hy_an_lv { background-color: #1F6C2C; }
+	.hy_an_zi {
+		margin-left: 6px;
+		font-family: 'PJS600';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 600;
+		color: #191C1B;
+	}
+	.hy_an_zi_bai { color: #FFFFFF; }
+	/* 底栏只有一个按钮时占满整行 */
+	.hy_an_dan_du {
+		flex-grow: 1;
+		flex-shrink: 1;
+		flex-basis: 0;
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+
+	/* ---------- 底部弹层通用遮罩 ---------- */
+	.hy_zhe_zhao {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		z-index: 120;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: flex-end;
+		background-color: rgba(25, 28, 27, 0.45);
+	}
+
+	/* 表单弹层：申请添加好友 / 解除好友确认 */
+	.hy_tan {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		max-width: 448px;
+		padding: 20px;
+		border-top-left-radius: 16px;
+		border-top-right-radius: 16px;
+		background-color: #FFFFFF;
+		box-sizing: border-box;
+	}
+	.hy_tan_tou {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+	}
+	.hy_tan_biao_ti {
+		font-family: 'PJS700';
+		font-size: 17px;
+		line-height: 24px;
+		font-weight: 700;
+		letter-spacing: -0.17px;
+		color: #191C1B;
+	}
+	.hy_guan_bi {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		border-radius: 16px;
+		background-color: #F2F4F2;
+		flex-shrink: 0;
+	}
+	.hy_tan_miao_shu {
+		margin-top: 16px;
+		font-family: 'PJS400';
+		font-size: 14px;
+		line-height: 22px;
+		font-weight: 400;
+		color: #40493E;
+	}
+	.hy_zi_duan {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		margin-top: 16px;
+	}
+	.hy_zi_duan_biao {
+		font-family: 'PJS600';
+		font-size: 12px;
+		line-height: 16px;
+		font-weight: 600;
+		letter-spacing: 0.12px;
+		color: #40493E;
+	}
+	.hy_duo_hang {
+		width: 100%;
+		height: 84px;
+		margin-top: 6px;
+		padding: 12px;
+		border-radius: 12px;
+		border-width: 0;
+		background-color: #F8FAF8;
+		font-family: 'PJS400';
+		font-size: 14px;
+		line-height: 20px;
+		color: #191C1B;
+		box-sizing: border-box;
+	}
+	.hy_zhan_wei { color: #9CA3AF; }
+	.hy_tan_an {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 44px;
+		margin-top: 16px;
+		border-radius: 12px;
+		background-color: #1F6C2C;
+	}
+	.hy_tan_an_zi {
+		font-family: 'PJS600';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 600;
+		color: #FFFFFF;
+	}
+
+	/* 解除好友确认的两个并排按钮 */
+	.hy_que_ren_hang {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+		margin-top: 16px;
+	}
+	.hy_que_ren_an {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex: 1;
+		height: 44px;
+		border-radius: 12px;
+	}
+	.hy_que_ren_an_hui { background-color: #F2F4F2; }
+	.hy_que_ren_an_wei {
+		margin-left: 10px;
+		background-color: #BA1A1A;
+	}
+	.hy_que_ren_zi {
+		font-family: 'PJS600';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 600;
+		color: #191C1B;
+	}
+	.hy_que_ren_zi_bai { color: #FFFFFF; }
+
+	/* 更多操作弹层 */
+	.hy_geng_tan {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		max-width: 448px;
+		padding: 16px;
+		border-top-left-radius: 16px;
+		border-top-right-radius: 16px;
+		background-color: #FFFFFF;
+		box-sizing: border-box;
+	}
+	.hy_geng_bing {
+		width: 36px;
+		height: 4px;
+		margin-left: auto;
+		margin-right: auto;
+		margin-bottom: 4px;
+		border-radius: 9999px;
+		background-color: #E1E3E1;
+	}
+	.hy_geng_niu {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+		height: 44px;
+		margin-top: 8px;
+		padding-left: 16px;
+		padding-right: 16px;
+		border-radius: 12px;
+		background-color: #F8FAF8;
+		box-sizing: border-box;
+	}
+	.hy_geng_niu_chu { background-color: #FFDAD6; }
+	.hy_geng_niu_zi {
+		margin-left: 12px;
+		font-family: 'PJS600';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 600;
+		color: #191C1B;
+	}
+	.hy_geng_niu_zi_chu { color: #93000A; }
+	.hy_geng_qu_xiao {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 44px;
+		margin-top: 12px;
+		border-radius: 12px;
+		background-color: #F2F4F2;
+	}
+	.hy_geng_qu_xiao_zi {
+		font-family: 'PJS600';
+		font-size: 14px;
+		line-height: 20px;
+		font-weight: 600;
+		color: #40493E;
+	}
+
+	/* ---------- 顶部深灰胶囊 Toast ---------- */
+	.hy_tui_shi {
+		position: fixed;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 200;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		max-width: 206px;
+		padding-top: 8px;
+		padding-bottom: 8px;
+		padding-left: 16px;
+		padding-right: 16px;
+		border-radius: 9999px;
+		background-color: #2E3130;
+		box-sizing: border-box;
+	}
+	.hy_tui_shi_zi {
+		flex: 1;
+		min-width: 0;
+		margin-left: 6px;
+		font-family: 'PJS600';
+		font-size: 12px;
+		line-height: 16px;
+		font-weight: 600;
+		letter-spacing: 0.12px;
+		color: #EFF1EF;
+	}
+</style>

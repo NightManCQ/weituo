@@ -10,7 +10,7 @@
 
 	import type { 用户, 消息会话, 同意好友申请结果 } from '../../common/类型'
 	import { 刷新消息访问权限 } from '../../common/实时'
-	import { 格式化会话时间 } from './时间'
+	import { 格式化会话时间 } from '../xiaoxi/时间'
 	import {
 		会话列表 as 真实会话列表,
 		会话列表正在加载 as 正在加载,
@@ -264,14 +264,14 @@
 
 		if (类型 == '好友') {
 			uni.navigateTo({
-				url: `/pages/liaotian/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(关联编号)}`,
+				url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(关联编号)}`,
 			})
 			return
 		}
 
 		if (类型 == '群聊') {
 			uni.navigateTo({
-				url: `/pages/liaotian/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话编号)}`,
+				url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话编号)}`,
 			})
 			return
 		}
@@ -283,7 +283,7 @@
 				return
 			}
 			uni.navigateTo({
-				url: `/pages/liaotian/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=委托&bian_hao=${encodeURIComponent(任务编号)}`,
+				url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=委托&bian_hao=${encodeURIComponent(任务编号)}`,
 			})
 		}
 	}
@@ -335,8 +335,9 @@
 					转换好友验证为好友会话(会话.会话编号, 结果.会话编号)
 					// 新会话的 c/主题不在登录时签发的 ACL 里，先换令牌重连再订阅
 					await 刷新消息访问权限()
+					// 同意接口只返回 会话编号/好友编号，不返回名称；标题直接用验证卡片上的对方昵称
 					uni.navigateTo({
-						url: `/pages/liaotian/dui_hua?hui_hua=${encodeURIComponent(结果.会话编号)}&ming_cheng=${encodeURIComponent(结果.会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(结果.好友编号)}`,
+						url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(结果.会话编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(结果.好友编号)}`,
 					})
 				} else {
 					await 发送请求(`/my/friend-requests/${encodeURIComponent(会话.会话编号)}/reject`, {
@@ -352,7 +353,7 @@
 					// 入群后要订阅 q/群组编号，同样需要重新签发令牌
 					await 刷新消息访问权限()
 					uni.navigateTo({
-						url: `/pages/liaotian/liaotian?hui_hua=${encodeURIComponent(会话.关联编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话.关联编号)}`,
+						url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话.关联编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话.关联编号)}`,
 					})
 				} else {
 					移除会话(会话.会话编号, '群邀请')

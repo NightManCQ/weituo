@@ -373,16 +373,16 @@ function 点联系人(事件参数: any) {
 			if ('好友:' + 好友.用户编号 == 键) {
 				// 点击好友联系人：进入「用户信息」主页（设计图 设计图/用户/用户信息.htm）
 				uni.navigateTo({
-					url: `/pages/lianxiren/hao_you?userId=${encodeURIComponent(好友.用户编号)}`,
+					url: `/pages/yong_hu/hao_you?userId=${encodeURIComponent(好友.用户编号)}`,
 				})
 				return
 			}
 		} else {
 			const 群 = 条目 as 群聊联系人
 			if ('群聊:' + 群.群组编号 == 键) {
-				// 点击群聊联系人：进入「群聊信息」页（设计图/用户/群聊信息.html）
+				// 点击群聊联系人：直接进群聊会话页；群聊的 会话编号 就是群组编号
 				uni.navigateTo({
-					url: '/pages/yong_hu/qun_liao_xin_xi?groupId=' + encodeURIComponent(群.群组编号),
+					url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(群.群组编号)}&ming_cheng=${encodeURIComponent(群.群组名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(群.群组编号)}`,
 				})
 				return
 			}

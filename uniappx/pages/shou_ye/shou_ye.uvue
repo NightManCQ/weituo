@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
-import HuiHuaLieBiao from '../xiaoxi/hui_hua_lie_biao.uvue'
-import ShiJie from '../shijie/shijie.uvue'
-import YongHu from '../wode/yong_hu.uvue'
+import HuiHuaLieBiao from './hui_hua_lie_biao.uvue'
+import ShiJie from './shijie.uvue'
+import YongHu from './wo_de.uvue'
 import { 会话列表 as 真实会话列表, 全部清零会话新消息条数, 演示未读数 } from '../../状态/会话列表'
 import { 读取当前用户 } from '../../common/网络'
 

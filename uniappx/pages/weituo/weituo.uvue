@@ -579,8 +579,9 @@
 		}
 		try {
 			const 结果 = await 发送请求<{ 群组编号 : string }>('/tasks/' + encodeURIComponent(单.任务编号) + '/group-chat')
+			// 委托群聊按群组编号进真实群聊会话，任务编号只作业务标识带走
 			uni.navigateTo({
-				url: '/pages/liaotian/liaotian?hui_hua=' + encodeURIComponent(结果.群组编号) + '&ming_cheng=' + encodeURIComponent(单.标题) + '&lei_xing=委托&bian_hao=' + encodeURIComponent(单.任务编号),
+				url: '/pages/yong_hu/dui_hua?hui_hua=' + encodeURIComponent(结果.群组编号) + '&ming_cheng=' + encodeURIComponent(单.标题) + '&lei_xing=群聊&bian_hao=' + encodeURIComponent(单.任务编号),
 			})
 		} catch (原因) {
 			提示(原因 instanceof Error ? 原因.message : '打开委托会话失败')
