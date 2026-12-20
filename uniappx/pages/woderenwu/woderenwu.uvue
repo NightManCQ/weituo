@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { onLoad } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 
 /**
@@ -17,14 +16,6 @@ import { computed, ref } from 'vue'
  *   · 排序切换：最新更新（时间序升序）/ 悬赏金额（赏金降序）
  *   · 卡片按钮点击给轻提示（设计稿未绑定业务）
  */
-
-const 系统信息 : any = uni.getSystemInfoSync()
-const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
-onLoad(() => {
-	const 信息 : any = uni.getSystemInfoSync()
-	状态栏高.value = 信息.statusBarHeight ?? 0
-})
-const 顶部占位 = computed(() : number => 64 + 状态栏高.value)
 
 const 图 = '/static/woderenwu/icons/'
 const 头像目录 = '/static/wei_tuo/'
@@ -310,7 +301,7 @@ function 按钮键(卡键 : string, 序 : number) : string {
 <template>
 	<view class="wd_ye">
 		<!-- 固定顶栏：共用 components/ding_lan，外观「我的委托」= My Delegations 单行标题 -->
-		<ding_lan 外观="我的委托" 标题="My Delegations" :状态栏高="状态栏高">
+		<ding_lan 外观="我的委托" 标题="My Delegations">
 			<view class="wd_ding_ling" @click="点通知">
 				<image class="wd_ding_ling_tu" :src="图 + 'notifications_muted.svg'" mode="aspectFit"></image>
 			</view>
@@ -319,8 +310,10 @@ function 按钮键(卡键 : string, 序 : number) : string {
 			</view>
 		</ding_lan>
 
-		<!-- 页面级滚动：根容器不锁高，顶栏 fixed，内容首块用 64 + 状态栏高 占位 -->
-		<view class="wd_nei" :style="{ 'padding-top': `${顶部占位}px` }">
+		<!-- 页面级滚动：根容器不锁高，顶栏 fixed，内容首块为顶栏占位 -->
+		<view class="wd_nei">
+			<!-- 顶栏占位：状态栏留白用 CSS 变量，与 ding_lan 顶栏同源 -->
+			<view class="wd_ding_zhan_wei"><view class="wd_ding_zhan_wei_hang"></view></view>
 
 			<!-- ① 角色胶囊 + 统计卡 + 搜索/排序 + 状态标签 -->
 			<view class="wd_tou">
@@ -572,6 +565,15 @@ function 按钮键(卡键 : string, 序 : number) : string {
 	width: 100%;
 	padding-bottom: 40px;
 }
+/* 顶栏占位：外层只留状态栏留白，内层是 ding_lan 的 64px 内容行。
+   分两层是因为默认 border-box，写在一起会把留白算进 64px 里。 */
+.wd_ding_zhan_wei {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	padding-top: var(--status-bar-height, 0px);
+}
+.wd_ding_zhan_wei_hang { width: 100%; height: 64px; }
 
 /* ---------- 顶栏右侧插槽（顶栏本体在 components/ding_lan） ---------- */
 .wd_ding_ling {

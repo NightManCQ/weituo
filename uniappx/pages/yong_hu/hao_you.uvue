@@ -178,7 +178,7 @@
 				return
 			}
 			uni.navigateTo({
-				url: `/pages/yong_hu/dui_hua?lei_xing=好友&hui_hua=${encodeURIComponent(会话编号)}&bian_hao=${encodeURIComponent(目标用户编号.value)}&ming_cheng=${encodeURIComponent(昵称.value)}`,
+				url: `/pages/yong_hu/liao_tian_xiao_xi?lei_xing=好友&hui_hua=${encodeURIComponent(会话编号)}&bian_hao=${encodeURIComponent(目标用户编号.value)}&ming_cheng=${encodeURIComponent(昵称.value)}`,
 			})
 		} catch (原因) {
 			显示提示(原因 instanceof Error ? 原因.message : '无法进入会话')
@@ -188,15 +188,6 @@
 	}
 
 	// ---------- 弹层与导航 ----------
-
-	function 返回() {
-		const 页面栈 = getCurrentPages()
-		if (页面栈.length > 1) {
-			uni.navigateBack()
-			return
-		}
-		uni.navigateTo({ url: '/pages/lianxiren/tong_xu_lu', fail: () => {} })
-	}
 
 	function 打开加好友() {
 		if (已发送申请.value) return
@@ -225,23 +216,12 @@
 
 <template>
 	<view class="hy_ye" :style="{ minHeight: 页面最小高 + 'px' }">
-		<!-- 固定顶栏：返回 + 标题 + 更多（仅好友显示） -->
-		<view class="hy_ding" :style="{ paddingTop: 状态栏高 + 'px' }">
-			<view class="hy_ding_hang">
-				<view class="hy_ding_zuo">
-					<view class="hy_fan_an" @click="返回">
-						<image class="hy_tu_20" src="/static/lv_icons/hao_you/arrow_back.svg" mode="aspectFit"></image>
-					</view>
-					<text class="hy_biao_ti">{{ 页面标题 }}</text>
-				</view>
-				<view v-if="互为好友" class="hy_geng_an" @click="打开更多">
-					<image class="hy_tu_20" src="/static/lv_icons/hao_you/more_vert.svg" mode="aspectFit"></image>
-				</view>
+		<!-- 顶栏统一用 components/zi_ye_ding_lan：返回 + 标题，右侧插槽放「更多」（仅好友显示） -->
+		<zi_ye_ding_lan :标题="页面标题">
+			<view v-if="互为好友" class="hy_geng_an" @click="打开更多">
+				<image class="hy_tu_20" src="/static/lv_icons/hao_you/more_vert.svg" mode="aspectFit"></image>
 			</view>
-		</view>
-
-		<!-- 固定顶栏占位：标题行 64 -->
-		<view :style="{ height: (状态栏高 + 64) + 'px' }"></view>
+		</zi_ye_ding_lan>
 
 		<view class="hy_zhu" :style="{ paddingBottom: (112 + 窗口底高) + 'px' }">
 			<view v-if="正在加载" class="hy_kong_tai">
@@ -428,55 +408,8 @@
 	}
 	.hy_kong_zi_cuo { color: #93000A; }
 
-	/* ---------- 固定顶栏 ---------- */
-	.hy_ding {
-		position: fixed;
-		left: 0;
-		right: 0;
-		top: 0;
-		z-index: 100;
-		background-color: #FFFFFF;
-	}
-	.hy_ding_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		width: 100%;
-		max-width: 448px;
-		height: 64px;
-		margin-left: auto;
-		margin-right: auto;
-		padding-left: 16px;
-		padding-right: 16px;
-	}
-	.hy_ding_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
-		min-width: 0;
-	}
-	.hy_fan_an {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 36px;
-		height: 36px;
-		border-radius: 12px;
-		background-color: #F2F4F2;
-		flex-shrink: 0;
-	}
-	.hy_biao_ti {
-		margin-left: 10px;
-		font-family: 'PJS700';
-		font-size: 20px;
-		line-height: 28px;
-		font-weight: 700;
-		letter-spacing: -0.5px;
-		color: #191C1B;
-		text-overflow: ellipsis;
-	}
+	/* ---------- 顶栏 ---------- */
+	/* 顶栏本体统一在 components/zi_ye_ding_lan，这里只留插槽里「更多」按钮的样式 */
 	.hy_geng_an {
 		display: flex;
 		align-items: center;

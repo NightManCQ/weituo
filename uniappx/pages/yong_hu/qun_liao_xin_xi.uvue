@@ -4,6 +4,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import type { 好友, 群聊成员详情, 群聊详细信息 } from '../../common/类型'
 import { 发送请求, 读取当前用户 } from '../../common/网络'
 import { 刷新消息访问权限 } from '../../common/实时'
+import { 顶栏返回 } from '../../common/顶栏'
 
 /**
  * 群聊信息页：全部数据来自 GET /api/v1/groups/{group_id}。
@@ -38,7 +39,6 @@ type 好友行 = { 好友: 好友; 首字: string; 有分隔: boolean }
 
 const 图标目录 = '/static/yong_hu/qun_liao_xin_xi/icons/'
 
-const 图标返回 = 图标目录 + 'arrow_back_40493E.svg'
 const 图标返回深 = 图标目录 + 'arrow_back_191C1B.svg'
 const 图标右箭头 = 图标目录 + 'chevron_right_40493E.svg'
 const 图标右箭头绿 = 图标目录 + 'chevron_right_1F6C2C.svg'
@@ -57,8 +57,6 @@ const 系统信息: any = uni.getSystemInfoSync()
 const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
 const 窗口底高 = ref(系统信息.windowBottom ?? 0)
 const 页面最小高 = ref(Math.max(系统信息.windowHeight ?? 0, 884))
-// 顶栏只剩导航行，去掉调试条后高度从 255 降到 60
-const 顶栏高 = 60
 
 // ---------- 页面状态 ----------
 
@@ -362,13 +360,9 @@ async function 确认退出群聊() {
 
 // ---------- 页面交互 ----------
 
+// 顶栏返回、悬浮返回胶囊、退出群聊后的返回统一走 common/顶栏 的规则
 function 返回上一页() {
-	const 页面栈 = getCurrentPages()
-	if (页面栈.length > 1) {
-		uni.navigateBack()
-		return
-	}
-	uni.navigateTo({ url: '/pages/shou_ye/hui_hua_lie_biao', fail: () => {} })
+	顶栏返回()
 }
 
 function 打开成员主页(用户编号: string) {
@@ -437,20 +431,8 @@ onLoad((参数) => {
 
 <template>
 	<view class="ql_ye" :style="{ minHeight: 页面最小高 + 'px' }">
-		<!-- 固定顶栏：返回 + 标题 -->
-		<view class="ql_ding" :style="{ paddingTop: 状态栏高 + 'px' }">
-			<view class="ql_dao_hang">
-				<view class="ql_dao_zuo">
-					<view class="ql_tu_an" @click="返回上一页">
-						<image class="ql_tu_22" :src="图标返回" mode="aspectFit"></image>
-					</view>
-					<text class="ql_da_biao_ti ql_zhu_wen ql_dan_hang ql_ml12">群聊信息</text>
-				</view>
-			</view>
-		</view>
-
-		<!-- 固定顶栏占位 -->
-		<view :style="{ height: (状态栏高 + 顶栏高) + 'px' }"></view>
+		<!-- 顶栏统一用 components/zi_ye_ding_lan：返回 + 标题「群聊信息」 -->
+		<zi_ye_ding_lan 标题="群聊信息"></zi_ye_ding_lan>
 
 		<view class="ql_zhu_ti" :style="{ paddingBottom: (96 + 窗口底高) + 'px' }">
 			<view v-if="正在加载" class="ql_kong_tai">
@@ -901,50 +883,8 @@ onLoad((参数) => {
 	.ql_tu_20 { width: 20px; height: 20px; flex-shrink: 0; }
 	.ql_tu_22 { width: 22px; height: 22px; flex-shrink: 0; }
 
-	/* ---------- 固定顶栏 ---------- */
-	.ql_ding {
-		display: flex;
-		flex-direction: column;
-		position: fixed;
-		top: 0;
-		left: 0;
-		right: 0;
-		z-index: 20;
-		background-color: rgba(255, 255, 255, 0.96);
-		box-sizing: border-box;
-	}
-	.ql_dao_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		width: 100%;
-		max-width: 440px;
-		height: 60px;
-		margin-left: auto;
-		margin-right: auto;
-		padding-left: 16px;
-		padding-right: 16px;
-		box-sizing: border-box;
-	}
-	.ql_dao_zuo {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
-		min-width: 0;
-	}
-	.ql_tu_an {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		width: 40px;
-		height: 40px;
-		border-radius: 12px;
-		background-color: #F2F4F2;
-		flex-shrink: 0;
-	}
+	/* ---------- 顶栏 ---------- */
+	/* 顶栏本体统一在 components/zi_ye_ding_lan，这里不再保留自绘顶栏样式 */
 
 	/* ---------- 主体内容 ---------- */
 	.ql_zhu_ti {

@@ -19,3 +19,8 @@
 2026-12-19 | ! | unit-dev-up | 群聊未读条数不跨刷新保留：/my/message-conversations 对群聊只返回 MQTT主题 不返回未读条数，前端刷新或重新登录后角标归零（既有契约，本轮未改）
 2026-12-19 | + | unit-fullstack-feature-dev | 群聊信息页与用户信息页闭环实测通过：邀请好友、退出群聊、加好友、解除好友、发消息接口均返回 200，权限刷新与会话列表同步正常，控制台 0 警告
 2026-12-19 | ! | unit-fullstack-feature-dev | 同意好友申请后私聊页标题显示 undefined（前端读了后端不返回的 结果.会话名称），已改用验证会话自带名称并复测通过
+2026-12-20 | + | uniappx:auth | 登录注册对接 /auth/login 与 /auth/register：真实账号 changqing 登录成功进首页，注册校验与 409 冲突提示均按后端文案展示
+2026-12-20 | + | uniappx:auth | 注册成功链路实测：maoyan_ceshi 201 后跳首页并写入凭据；同密码登录 maoyan_ceshi_im 成功，证明共生账号契约成立
+2026-12-20 | + | uniappx:auth | deng_lu.html 设计稿原型抢路由已处置：改名为 设计稿_登录页原型.html，直连 /pages/deng_lu/deng_lu 恢复为 SPA 入口
+2026-12-20 | + | houduan:auth | 登录接口补齐必填与长度上限校验，前后端一致；空地址由前端拦截
+2026-12-20 | + | houduan:auth | 删除后端下发 MQTT 地址：登录与 mqtt-token 响应不再含消息地址，实测仅剩访问令牌/令牌类型/用户

@@ -1,773 +1,1101 @@
-<script setup lang="ts">
-	import { ref } from 'vue'
-	import type { 用户 } from '../../common/类型'
-	import { 发送请求 } from '../../common/网络'
-	import { 初始化登录会话 } from '../../common/登录初始化'
-	import { 存储令牌, 存储用户信息 } from '../../common/本地存储'
-	import { API地址, MQTT地址, 保存服务地址, 保存MQTT地址 } from '../../状态/全局'
-
-	// 设计稿「登录注册.htm」（浅色主题，440 宽画布）的 1:1 迁移版。
-	// 结构：品牌区（72px 绿色圆角 Logo + LinkQuest 标题 + 副标题）
-	// → 白色认证卡片（登录 / 注册双 Tab → 表单 → 协议勾选）
-	// → 底部深灰胶囊轻提示。
-	// 图标使用本地 SVG（/static/deng_lu/icons_qian/），字体复用项目内置 PJS ttf，
-	// App 端不依赖外链字体；设计稿顶部「调试态」切换栏只用于设计预览，生产页不迁移。
-	//
-	// 认证逻辑保留自旧版登录页：
-	// 登录 POST /auth/login；注册 POST /auth/register（login_name / password / nickname）。
-	// 成功后存储令牌 / 用户信息 → 初始化登录会话（会话列表 → 实时连接 → 联系人列表）→ 返回上一页。
-// 接口前缀地址与 MQTT 地址在登录前由页面底部「服务地址」填写，写入全局变量后立即生效（开发/生产一致）。
-	// 设计稿注册表单没有昵称字段，而 /auth/register 的 nickname 必填（1-40 字符），
-	// 所以注册时直接用登录名（截断到 40 字符）作为默认昵称，保证注册接口可用。
-
-	type 认证结果 = { 访问令牌 : string; 用户 : 用户; 消息地址 : string }
-
-	// 窗口信息在 setup 同步取值，避免首帧安全区 padding 抖动
-	const 系统信息 : any = uni.getSystemInfoSync()
-	const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
-	const 窗口底高 = ref(系统信息.windowBottom ?? 0)
-	// 画布写死的 956px 不作为真值：按实际窗口高度撑满，内容超出时由页面自然滚动
-	const 页面最小高 = ref(系统信息.windowHeight ?? 系统信息.screenHeight ?? 0)
-
-	// ---------- 界面状态 ----------
-	const 模式 = ref('login') // login | register
-	const 显示登录密码 = ref(false)
-	const 显示注册密码 = ref(false)
-	const 显示确认密码 = ref(false)
-	const 同意协议 = ref(true)
-	const 正在处理 = ref(false)
-	const 聚焦字段 = ref('')
-	const 提示文字 = ref('')
-	const 提示图标 = ref('/static/deng_lu/icons_qian/check_circle.svg')
-
-	// ---------- 表单 ----------
-	const 账号 = ref('')
-	const 密码 = ref('')
-	const 注册账号 = ref('')
-	const 注册密码 = ref('')
-	const 确认密码 = ref('')
-
-	// ---------- 服务地址（登录前配置，预填全局当前值） ----------
-	const 接口地址输入 = ref(API地址.value)
-	const MQTT地址输入 = ref(MQTT地址.value)
-
-	// ---------- 轻提示（设计稿底部深灰胶囊 Toast） ----------
-	let 提示计时器 : any = null
-	// 图标名对应设计稿里的 Material Symbols 名称：check_circle / error / description / privacy_tip
-	function 提示图标路径(图标名 : string) : string {
-		if (图标名 == 'error') return '/static/deng_lu/icons_qian/error.svg'
-		if (图标名 == 'description') return '/static/deng_lu/icons_qian/description.svg'
-		if (图标名 == 'privacy_tip') return '/static/deng_lu/icons_qian/privacy_tip.svg'
-		return '/static/deng_lu/icons_qian/check_circle.svg'
-	}
-	function 显示提示(文字 : string, 图标名 : string = 'check_circle') {
-		提示文字.value = 文字
-		提示图标.value = 提示图标路径(图标名)
-		if (提示计时器 != null) clearTimeout(提示计时器)
-		提示计时器 = setTimeout(() => {
-			提示文字.value = ''
-			提示计时器 = null
-		}, 2400)
-	}
-
-	// ---------- 交互 ----------
-	function 切换模式(目标 : string) {
-		if (模式.value == 目标) return
-		模式.value = 目标
-		聚焦字段.value = ''
-	}
-
-	function 聚焦(字段 : string) {
-		聚焦字段.value = 字段
-	}
-	function 失焦() {
-		聚焦字段.value = ''
-	}
-
-	function 切换登录密码可见() { 显示登录密码.value = !显示登录密码.value }
-	function 切换注册密码可见() { 显示注册密码.value = !显示注册密码.value }
-	function 切换确认密码可见() { 显示确认密码.value = !显示确认密码.value }
-
-	function 查看协议(名称 : string, 图标名 : string) {
-		显示提示('正在查看《' + 名称 + '》', 图标名)
-	}
-
-	function 返回上一页() {
-		const 栈 = getCurrentPages()
-		if (栈.length > 1) {
-			uni.navigateBack()
-		} else {
-			uni.reLaunch({ url: '/pages/shou_ye/shou_ye' })
-		}
-	}
-
-	// ---------- 认证 ----------
-	async function 提交认证(登录名 : string, 密码值 : string, 是否注册 : boolean) {
-		if (正在处理.value) return
-		// 登录前先把接口前缀与 MQTT 地址写入全局变量，登录请求本身就要用新的接口前缀
-		const 地址错误 = 保存服务地址(接口地址输入.value, MQTT地址输入.value)
-		if (地址错误 != '') {
-			显示提示(地址错误, 'error')
-			return
-		}
-		const 手工填了MQTT = MQTT地址输入.value.trim().length > 0
-		正在处理.value = true
-		// 注册接口 nickname 必填（1-40 字符），设计稿无昵称字段：默认取登录名
-		const 昵称值 = 登录名.length > 40 ? 登录名.slice(0, 40) : 登录名
-		try {
-			const 结果 = await 发送请求<认证结果>(是否注册 ? '/auth/register' : '/auth/login', {
-				method: 'POST',
-				data: {
-					login_name: 登录名,
-					password: 密码值,
-					nickname: 昵称值,
-				} as UTSJSONObject,
-			})
-			// 用户没手填 MQTT 时采用服务端返回的 消息地址；手填了就以用户输入为准
-			if (!手工填了MQTT && 结果.消息地址 != null && 结果.消息地址.length > 0) {
-				保存MQTT地址(结果.消息地址)
-				MQTT地址输入.value = MQTT地址.value
-			}
-			存储令牌(结果.访问令牌)
-			存储用户信息(结果.用户)
-			// 与 App.ts 启动时已登录分支共用同一套初始化，顺序与容错都收敛在 common/登录初始化.ts
-			await 初始化登录会话()
-			if (是否注册) {
-				// 注册成功后接口已签发令牌，同时把凭据同步到登录表单，
-				// 日后令牌失效或退出时，可直接用同一组账号密码重新登录
-				账号.value = 登录名
-				密码.value = 密码值
-			}
-			显示提示(是否注册 ? '注册成功，欢迎加入 LinkQuest' : '登录成功，正在进入 LinkQuest')
-			setTimeout(() => { 返回上一页() }, 600)
-		} catch (原因) {
-			const 消息 = 原因 instanceof Error ? 原因.message : (是否注册 ? '注册失败' : '登录失败')
-			显示提示(消息, 'error')
-			console.error(原因)
-		} finally {
-			正在处理.value = false
-		}
-	}
-
-	async function 立即登录() {
-		if (正在处理.value) return
-		if (!同意协议.value) {
-			显示提示('请先阅读并同意用户服务协议与隐私政策', 'error')
-			return
-		}
-		const 名 = 账号.value.trim()
-		if (名.length < 3) {
-			显示提示('账号至少 3 个字符', 'error')
-			return
-		}
-		if (密码.value.length < 10) {
-			显示提示('密码至少 10 位', 'error')
-			return
-		}
-		await 提交认证(名, 密码.value, false)
-	}
-
-	async function 立即注册() {
-		if (正在处理.value) return
-		if (!同意协议.value) {
-			显示提示('请先阅读并同意用户服务协议与隐私政策', 'error')
-			return
-		}
-		const 名 = 注册账号.value.trim()
-		if (名.length < 3 || 名.length > 64) {
-			显示提示('账号需为 3-64 个字符', 'error')
-			return
-		}
-		const 密码值 = 注册密码.value
-		if (密码值.length < 10 || 密码值.length > 128) {
-			显示提示('密码需为 10-128 个字符', 'error')
-			return
-		}
-		if (确认密码.value != 密码值) {
-			显示提示('两次输入的密码不一致', 'error')
-			return
-		}
-		await 提交认证(名, 密码值, true)
-	}
-</script>
-
 <template>
-	<view class="dl_ye" :style="{ minHeight: 页面最小高 + 'px' }">
-		<view
-			class="dl_zhu_ti"
-			:style="{ paddingTop: (24 + 状态栏高) + 'px', paddingBottom: (44 + 窗口底高) + 'px' }"
-		>
-			<!-- 品牌区 -->
-			<view class="dl_pin_pai">
-				<view class="dl_logo_kuang">
-					<image class="dl_logo_tu" src="/static/deng_lu/icons_qian/link_logo.svg" mode="aspectFit"></image>
-				</view>
-				<view class="dl_pin_pai_wen">
-					<text class="dl_biao_ti">LinkQuest</text>
-					<text class="dl_fu_biao_ti">连接技能与信任 · 开启互助悬赏之旅</text>
-				</view>
-			</view>
+  <view class="ying_yong_gen">
+    <view id="ying_yong" class="ye_mian_wai_ke">
+      <!-- 主体内容区 -->
+      <view class="zhu_ti_qu_yu">
+        <!-- 品牌标识区（中正对称） -->
+        <view class="shu_pai dui_qi_zhong">
+          <view class="pin_pai_tu_biao_he">
+            <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_44 yan_se_bai" 名称="link_quest"></zi-ti-tu-biao>
+          </view>
+          <view class="shu_pai dui_qi_zhong jj_t_12">
+            <text class="wen_ben_biao_ti_da yan_se_zhu_wen">领客 · LinkQuest</text>
+            <text class="wen_ben_zheng_wen yan_se_ci_wen jj_t_4">连接技能与信任 · 开启互助委托之旅</text>
+          </view>
+        </view>
 
-			<!-- 白色认证卡片 -->
-			<view class="dl_ka_pian">
-				<!-- 两段切换：账号登录 / 账号注册 -->
-				<view class="dl_mo_shi_kuang">
-					<view
-						class="dl_mo_shi_an"
-						:class="模式 == 'login' ? 'dl_mo_shi_ji' : ''"
-						@click="切换模式('login')"
-					>
-						<text class="dl_mo_shi_zi" :class="模式 == 'login' ? 'dl_mo_shi_zi_ji' : ''">账号登录</text>
-					</view>
-					<view
-						class="dl_mo_shi_an dl_mo_shi_an_hou"
-						:class="模式 == 'register' ? 'dl_mo_shi_ji' : ''"
-						@click="切换模式('register')"
-					>
-						<text class="dl_mo_shi_zi" :class="模式 == 'register' ? 'dl_mo_shi_zi_ji' : ''">账号注册</text>
-					</view>
-				</view>
+        <!-- 主表单卡片 -->
+        <view class="ren_zheng_ka_pian jj_t_24">
+          <!-- 两段切换：账号登录 / 账号注册（滑动胶囊 + 中正对称） -->
+          <view class="mo_shi_qie_huan_kuang">
+            <view class="mo_shi_hua_dao">
+              <view class="mo_shi_hua_kuai" :class="认证模式 === '注册' ? 'mo_shi_hua_kuai_you' : ''"></view>
+              <view
+                class="mo_shi_an_niu"
+                :class="认证模式 === '登录' ? (按压元素 === '登录模式' ? 'mo_shi_an_niu_ji_huo_an_xia' : 'mo_shi_an_niu_ji_huo') : (按压元素 === '登录模式' ? 'mo_shi_an_niu_an_xia' : '')"
+                @mousedown="按下元素('登录模式')"
+                @touchstart="按下元素('登录模式')"
+                @mouseup="松开元素"
+                @mouseleave="松开元素"
+                @touchend="松开元素"
+                @touchcancel="松开元素"
+                @click="切换模式('登录')"
+              >
+                <text class="wen_ben_biao_qian_da" :class="认证模式 === '登录' ? 'yan_se_bai' : 'yan_se_ci_wen'">账号登录</text>
+              </view>
+              <view
+                class="mo_shi_an_niu"
+                :class="认证模式 === '注册' ? (按压元素 === '注册模式' ? 'mo_shi_an_niu_ji_huo_an_xia' : 'mo_shi_an_niu_ji_huo') : (按压元素 === '注册模式' ? 'mo_shi_an_niu_an_xia' : '')"
+                @mousedown="按下元素('注册模式')"
+                @touchstart="按下元素('注册模式')"
+                @mouseup="松开元素"
+                @mouseleave="松开元素"
+                @touchend="松开元素"
+                @touchcancel="松开元素"
+                @click="切换模式('注册')"
+              >
+                <text class="wen_ben_biao_qian_da" :class="认证模式 === '注册' ? 'yan_se_bai' : 'yan_se_ci_wen'">账号注册</text>
+              </view>
+            </view>
+          </view>
 
-				<!-- ================= 账号登录 ================= -->
-				<view v-if="模式 == 'login'" class="dl_biao_dan">
-					<view class="dl_zi_duan">
-						<text class="dl_biao_qian">账号 / 用户名</text>
-						<view class="dl_shu_ru_he" :class="聚焦字段 == 'dl_zh' ? 'dl_shu_ru_he_ju_jiao' : ''">
-							<image class="dl_tu_22" src="/static/deng_lu/icons_qian/person.svg" mode="aspectFit"></image>
-							<input
-								class="dl_shu_ru"
-								v-model="账号"
-								placeholder="请输入账号或用户名"
-								placeholder-class="dl_zhan_wei"
-								maxlength="64"
-								@focus="聚焦('dl_zh')"
-								@blur="失焦"
-							/>
-						</view>
-					</view>
+          <!-- 共享认证表单（复用账号、密码与提交按钮节点，消除整表卸载重建闪烁） -->
+          <view class="shu_pai jj_t_18">
+            <view class="shu_pai">
+              <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '账号' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">账号 / 用户名</text>
+              <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '账号' ? 'shu_ru_xiang_ju_jiao' : ''">
+                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '账号' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" :名称="认证模式 === '注册' ? 'person_add' : 'person'"></zi-ti-tu-biao>
+                <input
+                  v-model="当前账号"
+                  type="text"
+                  class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
+                  :placeholder="认证模式 === '注册' ? '请设置账号或用户名' : '请输入账号或用户名'"
+                  @focus="聚焦框 = '账号'"
+                  @blur="聚焦框 = ''"
+                />
+              </view>
+            </view>
 
-					<view class="dl_zi_duan dl_zi_duan_hou">
-						<text class="dl_biao_qian">密码</text>
-						<view class="dl_shu_ru_he" :class="聚焦字段 == 'dl_mm' ? 'dl_shu_ru_he_ju_jiao' : ''">
-							<image class="dl_tu_22" src="/static/deng_lu/icons_qian/lock.svg" mode="aspectFit"></image>
-							<input
-								class="dl_shu_ru"
-								v-model="密码"
-								:password="!显示登录密码"
-								placeholder="请输入登录密码"
-								placeholder-class="dl_zhan_wei"
-								maxlength="128"
-								@focus="聚焦('dl_mm')"
-								@blur="失焦"
-							/>
-							<view class="dl_yan_jing" @click="切换登录密码可见">
-								<image
-									class="dl_tu_22"
-									:src="显示登录密码 ? '/static/deng_lu/icons_qian/visibility_off.svg' : '/static/deng_lu/icons_qian/visibility.svg'"
-									mode="aspectFit"
-								></image>
-							</view>
-						</view>
-					</view>
+            <!-- 昵称：后端注册接口必填（1-40 个字符），只在注册模式下展开 -->
+            <view class="zhan_kai_hang" :class="认证模式 === '注册' ? 'zhan_kai_hang_zhan_kai' : ''">
+              <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '昵称' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">昵称</text>
+              <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '昵称' ? 'shu_ru_xiang_ju_jiao' : ''">
+                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '昵称' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="person"></zi-ti-tu-biao>
+                <input
+                  v-model="注册昵称"
+                  type="text"
+                  class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
+                  placeholder="请输入昵称，别人看到的就是它"
+                  @focus="聚焦框 = '昵称'"
+                  @blur="聚焦框 = ''"
+                />
+              </view>
+            </view>
 
-					<view
-						class="dl_zhu_an"
-						:class="同意协议 ? '' : 'dl_zhu_an_jin'"
-						@click="立即登录"
-					>
-						<text class="dl_zhu_an_zi" :class="同意协议 ? '' : 'dl_zhu_an_zi_jin'">{{ 正在处理 ? '请稍候…' : '登录' }}</text>
-					</view>
-				</view>
+            <view class="shu_pai jj_t_16">
+              <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '密码' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">密码</text>
+              <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '密码' ? 'shu_ru_xiang_ju_jiao' : ''">
+                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '密码' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="lock"></zi-ti-tu-biao>
+                <input
+                  v-model="当前密码"
+                  :type="显示当前密码 ? 'text' : 'password'"
+                  class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
+                  :placeholder="认证模式 === '注册' ? '请设置 10 位以上密码' : '请输入登录密码'"
+                  @focus="聚焦框 = '密码'"
+                  @blur="聚焦框 = ''"
+                />
+                <view
+                  class="mi_ma_qie_huan_an_niu jj_l_4"
+                  :class="按压元素 === '当前密码显隐' ? 'mi_ma_qie_huan_an_xia' : ''"
+                  @mousedown="按下元素('当前密码显隐')"
+                  @touchstart="按下元素('当前密码显隐')"
+                  @mouseup="松开元素"
+                  @mouseleave="松开元素"
+                  @touchend="松开元素"
+                  @touchcancel="松开元素"
+                  @click="切换显示密码"
+                >
+                  <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22 yan_se_ruo_wen" :名称="显示当前密码 ? 'visibility_off' : 'visibility'"></zi-ti-tu-biao>
+                </view>
+              </view>
+            </view>
 
-				<!-- ================= 账号注册 ================= -->
-				<view v-else class="dl_biao_dan">
-					<view class="dl_zi_duan">
-						<text class="dl_biao_qian">账号 / 用户名</text>
-						<view class="dl_shu_ru_he" :class="聚焦字段 == 'zc_zh' ? 'dl_shu_ru_he_ju_jiao' : ''">
-							<image class="dl_tu_22" src="/static/deng_lu/icons_qian/person_add.svg" mode="aspectFit"></image>
-							<input
-								class="dl_shu_ru"
-								v-model="注册账号"
-								placeholder="请设置账号或用户名"
-								placeholder-class="dl_zhan_wei"
-								maxlength="64"
-								@focus="聚焦('zc_zh')"
-								@blur="失焦"
-							/>
-						</view>
-					</view>
+            <view class="zhan_kai_hang" :class="认证模式 === '注册' ? 'zhan_kai_hang_zhan_kai' : ''">
+              <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '确认密码' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">确认密码</text>
+              <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '确认密码' ? 'shu_ru_xiang_ju_jiao' : ''">
+                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '确认密码' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="verified_user"></zi-ti-tu-biao>
+                <input
+                  v-model="注册确认密码"
+                  :type="显示注册确认密码 ? 'text' : 'password'"
+                  class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
+                  placeholder="请再次输入密码"
+                  @focus="聚焦框 = '确认密码'"
+                  @blur="聚焦框 = ''"
+                />
+                <view
+                  class="mi_ma_qie_huan_an_niu jj_l_4"
+                  :class="按压元素 === '确认密码显隐' ? 'mi_ma_qie_huan_an_xia' : ''"
+                  @mousedown="按下元素('确认密码显隐')"
+                  @touchstart="按下元素('确认密码显隐')"
+                  @mouseup="松开元素"
+                  @mouseleave="松开元素"
+                  @touchend="松开元素"
+                  @touchcancel="松开元素"
+                  @click="显示注册确认密码 = !显示注册确认密码"
+                >
+                  <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22 yan_se_ruo_wen" :名称="显示注册确认密码 ? 'visibility_off' : 'visibility'"></zi-ti-tu-biao>
+                </view>
+              </view>
+            </view>
 
-					<view class="dl_zi_duan dl_zi_duan_hou">
-						<text class="dl_biao_qian">密码</text>
-						<view class="dl_shu_ru_he" :class="聚焦字段 == 'zc_mm' ? 'dl_shu_ru_he_ju_jiao' : ''">
-							<image class="dl_tu_22" src="/static/deng_lu/icons_qian/lock.svg" mode="aspectFit"></image>
-							<input
-								class="dl_shu_ru"
-								v-model="注册密码"
-								:password="!显示注册密码"
-								placeholder="请设置 10-128 位密码"
-								placeholder-class="dl_zhan_wei"
-								maxlength="128"
-								@focus="聚焦('zc_mm')"
-								@blur="失焦"
-							/>
-							<view class="dl_yan_jing" @click="切换注册密码可见">
-								<image
-									class="dl_tu_22"
-									:src="显示注册密码 ? '/static/deng_lu/icons_qian/visibility_off.svg' : '/static/deng_lu/icons_qian/visibility.svg'"
-									mode="aspectFit"
-								></image>
-							</view>
-						</view>
-					</view>
+            <view class="shu_pai jj_t_16">
+              <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === 'API地址' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">API 地址</text>
+              <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === 'API地址' ? 'shu_ru_xiang_ju_jiao' : ''">
+                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === 'API地址' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="link"></zi-ti-tu-biao>
+                <input
+                  v-model="api地址"
+                  type="text"
+                  class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
+                  :placeholder="接口地址示例"
+                  @focus="聚焦框 = 'API地址'"
+                  @blur="聚焦框 = ''"
+                />
+              </view>
+            </view>
 
-					<view class="dl_zi_duan dl_zi_duan_hou">
-						<text class="dl_biao_qian">确认密码</text>
-						<view class="dl_shu_ru_he" :class="聚焦字段 == 'zc_qr' ? 'dl_shu_ru_he_ju_jiao' : ''">
-							<image class="dl_tu_22" src="/static/deng_lu/icons_qian/verified_user.svg" mode="aspectFit"></image>
-							<input
-								class="dl_shu_ru"
-								v-model="确认密码"
-								:password="!显示确认密码"
-								placeholder="请再次输入密码"
-								placeholder-class="dl_zhan_wei"
-								maxlength="128"
-								@focus="聚焦('zc_qr')"
-								@blur="失焦"
-							/>
-							<view class="dl_yan_jing" @click="切换确认密码可见">
-								<image
-									class="dl_tu_22"
-									:src="显示确认密码 ? '/static/deng_lu/icons_qian/visibility_off.svg' : '/static/deng_lu/icons_qian/visibility.svg'"
-									mode="aspectFit"
-								></image>
-							</view>
-						</view>
-					</view>
+            <view class="shu_pai jj_t_16">
+              <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === 'MQTT地址' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">MQTT 地址</text>
+              <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === 'MQTT地址' ? 'shu_ru_xiang_ju_jiao' : ''">
+                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === 'MQTT地址' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="public"></zi-ti-tu-biao>
+                <input
+                  v-model="mqtt地址"
+                  type="text"
+                  class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
+                  :placeholder="MQTT地址示例"
+                  @focus="聚焦框 = 'MQTT地址'"
+                  @blur="聚焦框 = ''"
+                />
+              </view>
+            </view>
 
-					<view
-						class="dl_zhu_an"
-						:class="同意协议 ? '' : 'dl_zhu_an_jin'"
-						@click="立即注册"
-					>
-						<text class="dl_zhu_an_zi" :class="同意协议 ? '' : 'dl_zhu_an_zi_jin'">{{ 正在处理 ? '请稍候…' : '注册' }}</text>
-					</view>
-				</view>
+            <view
+              class="zhu_cao_zuo_an_niu jj_t_20"
+              :class="不可提交 ? 'zhu_cao_zuo_an_niu_jin_yong' : (按压元素 === '提交' ? 'zhu_cao_zuo_an_niu_an_xia' : '')"
+              @mousedown="按下元素('提交')"
+              @touchstart="按下元素('提交')"
+              @mouseup="松开元素"
+              @mouseleave="松开元素"
+              @touchend="松开元素"
+              @touchcancel="松开元素"
+              @click="提交表单"
+            >
+              <text :key="认证模式" class="wen_ben_zheng_wen_da an_niu_wen_ben_qie_huan" :class="不可提交 ? 'yan_se_jin_yong' : 'yan_se_bai'">
+                {{ 提交中文案 }}
+              </text>
+            </view>
+          </view>
 
-				<!-- 协议勾选：文字在左、勾选框在右（设计稿 row-reverse，右单手勾选优先） -->
-				<view class="dl_xie_yi">
-					<view class="dl_xie_yi_zu">
-						<text class="dl_xie_yi_wen dl_xie_yi_xiang dl_xie_yi_hang">我已阅读并同意 LinkQuest</text>
-						<text class="dl_xie_yi_lian_jie dl_xie_yi_xiang dl_xie_yi_hang" @click="查看协议('用户服务协议', 'description')">《用户服务协议》</text>
-						<text class="dl_xie_yi_wen dl_xie_yi_xiang dl_xie_yi_hang">与</text>
-						<text class="dl_xie_yi_lian_jie dl_xie_yi_xiang" @click="查看协议('隐私政策', 'privacy_tip')">《隐私政策》</text>
-					</view>
-					<view class="dl_gou" :class="同意协议 ? 'dl_gou_xuan' : ''" @click="同意协议 = !同意协议">
-						<image v-if="同意协议" class="dl_gou_tu" src="/static/deng_lu/icons_qian/check.svg" mode="aspectFit"></image>
-					</view>
-				</view>
-			</view>
+          <!-- 协议勾选区（非点击引导文案在左，协议链接与勾选框收拢于中右 3/4 单手热区） -->
+          <view class="xie_yi_xing_rong_qi jj_t_18">
+            <view class="heng_pai_huan_hang dui_qi_zhong zhan_man">
+              <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen">我已阅读并同意</text>
+              <view
+                class="xie_yi_lian_jie_an_niu jj_l_4"
+                :class="按压元素 === '协议链接1' ? 'xie_yi_lian_jie_an_xia' : ''"
+                @mousedown="按下元素('协议链接1')"
+                @touchstart="按下元素('协议链接1')"
+                @mouseup="松开元素"
+                @mouseleave="松开元素"
+                @touchend="松开元素"
+                @touchcancel="松开元素"
+                @click="弹出提示('正在查看《用户服务协议》', 'check_circle', '#59A55D')"
+              >
+                <text class="wen_ben_zheng_wen_xiao yan_se_zhu_se">《用户服务协议》</text>
+              </view>
+              <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen">与</text>
+              <view
+                class="xie_yi_lian_jie_an_niu"
+                :class="按压元素 === '协议链接2' ? 'xie_yi_lian_jie_an_xia' : ''"
+                @mousedown="按下元素('协议链接2')"
+                @touchstart="按下元素('协议链接2')"
+                @mouseup="松开元素"
+                @mouseleave="松开元素"
+                @touchend="松开元素"
+                @touchcancel="松开元素"
+                @click="弹出提示('正在查看《隐私政策》', 'check_circle', '#59A55D')"
+              >
+                <text class="wen_ben_zheng_wen_xiao yan_se_zhu_se">《隐私政策》</text>
+              </view>
+            </view>
+            <view
+              class="xie_yi_gou_xuan_an_niu jj_l_10"
+              :class="已同意协议 ? (按压元素 === '协议勾选' ? 'xie_yi_gou_xuan_yi_xuan_an_xia' : 'xie_yi_gou_xuan_yi_xuan') : (按压元素 === '协议勾选' ? 'xie_yi_gou_xuan_an_xia' : '')"
+              @mousedown="按下元素('协议勾选')"
+              @touchstart="按下元素('协议勾选')"
+              @mouseup="松开元素"
+              @mouseleave="松开元素"
+              @touchend="松开元素"
+              @touchcancel="松开元素"
+              @click="已同意协议 = !已同意协议"
+            >
+              <zi-ti-tu-biao v-if="已同意协议" class="tu_biao_zi_ti tu_biao_18 yan_se_bai gou_xuan_tu_biao_dong_hua" 名称="check"></zi-ti-tu-biao>
+            </view>
+          </view>
 
-			<!-- 服务地址：登录前配置接口前缀与 MQTT 地址，生产环境和开发环境都从这里填 -->
-			<view class="dl_fu_wu_ka">
-				<text class="dl_fu_wu_biao_ti">服务地址</text>
-				<view class="dl_fu_wu_duan">
-					<text class="dl_fu_wu_biao_qian">接口前缀地址</text>
-					<input
-						class="dl_fu_wu_shu_ru"
-						v-model="接口地址输入"
-						placeholder="http://服务器地址:8080/api/v1"
-						placeholder-class="dl_fu_wu_zhan_wei"
-						maxlength="200"
-					/>
-				</view>
-				<view class="dl_fu_wu_duan dl_fu_wu_duan_hou">
-					<text class="dl_fu_wu_biao_qian">MQTT 地址</text>
-					<input
-						class="dl_fu_wu_shu_ru"
-						v-model="MQTT地址输入"
-						placeholder="ws://服务器地址:8083/mqtt"
-						placeholder-class="dl_fu_wu_zhan_wei"
-						maxlength="200"
-					/>
-				</view>
-			</view>
-		</view>
+          <!-- 适老化安全提示条 -->
+          <view class="an_quan_bao_zhang_tiao jj_t_16">
+            <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se" 名称="shield"></zi-ti-tu-biao>
+            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">平台全程加密保护账号与积分资产</text>
+          </view>
+        </view>
+      </view>
 
-		<!-- 底部胶囊轻提示 -->
-		<view v-if="提示文字 != ''" class="dl_ti_shi_ceng" :style="{ bottom: (36 + 窗口底高) + 'px' }">
-			<view class="dl_ti_shi_jiao_nang">
-				<image class="dl_tu_18 dl_ti_shi_tu" :src="提示图标" mode="aspectFit"></image>
-				<text class="dl_ti_shi_zi">{{ 提示文字 }}</text>
-			</view>
-		</view>
-	</view>
+      <kai_fa_tan_chuang>
+        <!-- 本页调试内容：直接内联普通 view / text，App 端插槽里放自定义组件不渲染其子树 -->
+        <view class="shu_pai jj_t_16">
+          <view class="heng_pai dui_qi_zhong">
+            <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">当前视图</text>
+            <view class="fen_duan_gui_dao jj_l_12">
+              <view
+                class="fen_duan_xuan_xiang"
+                :class="认证模式 === '登录' ? (按压元素 === '视图选项_登录' ? 'fen_duan_xuan_xiang_ji_huo_an_xia' : 'fen_duan_xuan_xiang_ji_huo') : (按压元素 === '视图选项_登录' ? 'fen_duan_xuan_xiang_an_xia' : '')"
+                @mousedown="按下元素('视图选项_登录')"
+                @touchstart="按下元素('视图选项_登录')"
+                @mouseup="松开元素"
+                @mouseleave="松开元素"
+                @touchend="松开元素"
+                @touchcancel="松开元素"
+                @click="认证模式 = '登录'"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="认证模式 === '登录' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">登录视图</text>
+              </view>
+              <view
+                class="fen_duan_xuan_xiang"
+                :class="认证模式 === '注册' ? (按压元素 === '视图选项_注册' ? 'fen_duan_xuan_xiang_ji_huo_an_xia' : 'fen_duan_xuan_xiang_ji_huo') : (按压元素 === '视图选项_注册' ? 'fen_duan_xuan_xiang_an_xia' : '')"
+                @mousedown="按下元素('视图选项_注册')"
+                @touchstart="按下元素('视图选项_注册')"
+                @mouseup="松开元素"
+                @mouseleave="松开元素"
+                @touchend="松开元素"
+                @touchcancel="松开元素"
+                @click="认证模式 = '注册'"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="认证模式 === '注册' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">注册视图</text>
+              </view>
+            </view>
+          </view>
+
+          <view class="heng_pai dui_qi_zhong jj_t_12">
+            <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">协议状态</text>
+            <view class="fen_duan_gui_dao jj_l_12">
+              <view
+                class="fen_duan_xuan_xiang"
+                :class="已同意协议 ? (按压元素 === '协议已勾选' ? 'fen_duan_xuan_xiang_ji_huo_an_xia' : 'fen_duan_xuan_xiang_ji_huo') : (按压元素 === '协议已勾选' ? 'fen_duan_xuan_xiang_an_xia' : '')"
+                @mousedown="按下元素('协议已勾选')"
+                @touchstart="按下元素('协议已勾选')"
+                @mouseup="松开元素"
+                @mouseleave="松开元素"
+                @touchend="松开元素"
+                @touchcancel="松开元素"
+                @click="已同意协议 = true"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="已同意协议 ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">已勾选协议</text>
+              </view>
+              <view
+                class="fen_duan_xuan_xiang"
+                :class="!已同意协议 ? (按压元素 === '协议未勾选' ? 'fen_duan_xuan_xiang_ji_huo_an_xia' : 'fen_duan_xuan_xiang_ji_huo') : (按压元素 === '协议未勾选' ? 'fen_duan_xuan_xiang_an_xia' : '')"
+                @mousedown="按下元素('协议未勾选')"
+                @touchstart="按下元素('协议未勾选')"
+                @mouseup="松开元素"
+                @mouseleave="松开元素"
+                @touchend="松开元素"
+                @touchcancel="松开元素"
+                @click="已同意协议 = false"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="!已同意协议 ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">未勾选禁用</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </kai_fa_tan_chuang>
+
+      <!-- 轻提示弹窗 -->
+      <view v-if="提示可见" class="qing_ti_shi_ceng">
+        <view class="qing_ti_shi_jiao_nang">
+          <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18" :style="{ color: 提示图标色 }" :名称="提示图标"></zi-ti-tu-biao>
+          <text class="wen_ben_biao_qian_zhong yan_se_bai jj_l_8">{{ 提示文案 }}</text>
+        </view>
+      </view>
+    </view>
+  </view>
 </template>
 
+<script setup>
+import { ref, computed, onUnmounted } from 'vue'
+import { 请求登录, 请求注册 } from '../../common/网络'
+import { 初始化登录会话 } from '../../common/登录初始化'
+import { API地址, MQTT地址, MQTT地址示例, 接口地址示例, 保存服务地址 } from '../../状态/全局'
+
+defineOptions({ name: '登录页' })
+
+// ---------------- 界面状态 ----------------
+const 认证模式 = ref('登录');
+const 聚焦框 = ref('');
+const 按压元素 = ref('');
+const 已同意协议 = ref(true);
+const 提交中 = ref(false);
+
+function 按下元素(标识) {
+  按压元素.value = 标识;
+}
+
+function 松开元素() {
+  按压元素.value = '';
+}
+
+// ---------------- 表单内容 ----------------
+const 登录账号 = ref('');
+const 登录密码 = ref('');
+const 显示登录密码 = ref(false);
+
+const 注册账号 = ref('');
+const 注册昵称 = ref('');
+const 注册密码 = ref('');
+const 注册确认密码 = ref('');
+const 显示注册密码 = ref(false);
+const 显示注册确认密码 = ref(false);
+
+// 两个地址必填：框里预填默认值（接口 .101、MQTT .103），用户可以改但不允许清空
+const api地址 = ref(API地址.value);
+const mqtt地址 = ref(MQTT地址.value);
+
+const 当前账号 = computed({
+  get() {
+    return 认证模式.value === '注册' ? 注册账号.value : 登录账号.value;
+  },
+  set(值) {
+    if (认证模式.value === '注册') {
+      注册账号.value = 值;
+    } else {
+      登录账号.value = 值;
+    }
+  }
+});
+
+const 当前密码 = computed({
+  get() {
+    return 认证模式.value === '注册' ? 注册密码.value : 登录密码.value;
+  },
+  set(值) {
+    if (认证模式.value === '注册') {
+      注册密码.value = 值;
+    } else {
+      登录密码.value = 值;
+    }
+  }
+});
+
+const 显示当前密码 = computed(() => (
+  认证模式.value === '注册' ? 显示注册密码.value : 显示登录密码.value
+));
+
+function 切换显示密码() {
+  if (认证模式.value === '注册') {
+    显示注册密码.value = !显示注册密码.value;
+  } else {
+    显示登录密码.value = !显示登录密码.value;
+  }
+}
+
+// 未同意协议或正在提交时按钮置灰；提交中同时拦住重复点击
+const 不可提交 = computed(() => !已同意协议.value || 提交中.value);
+
+const 提交中文案 = computed(() => {
+  const 是注册 = 认证模式.value === '注册';
+  if (提交中.value) return 是注册 ? '正在注册…' : '正在登录…';
+  return 是注册 ? '立即注册' : '立即登录';
+});
+
+// ---------------- 轻提示 ----------------
+const 提示可见 = ref(false);
+const 提示文案 = ref('');
+const 提示图标 = ref('check_circle');
+const 提示图标色 = ref('#59A55D');
+let 提示计时器 = null;
+
+function 弹出提示(文案, 图标 = 'check_circle', 颜色 = '#59A55D') {
+  提示文案.value = 文案;
+  提示图标.value = 图标;
+  提示图标色.value = 颜色;
+  提示可见.value = true;
+  if (提示计时器) clearTimeout(提示计时器);
+  提示计时器 = setTimeout(() => {
+    提示可见.value = false;
+  }, 2400);
+}
+
+function 切换模式(模式) {
+  if (认证模式.value === 模式) return;
+  认证模式.value = 模式;
+  聚焦框.value = '';
+}
+
+// ---------------- 输入校验（与后端 认证.rs 的限制保持一致） ----------------
+
+/**
+ * 后端按 UTF-8 字节算密码长度（一个汉字 3 字节）。
+ * encodeURIComponent 会把非 ASCII 字符转成 %XX，每个转义块正好 1 字节，
+ * 把它们各换成一个字符再数长度，就等价于字节数。
+ */
+function 计算密码字节数(密码) {
+  return encodeURIComponent(密码).replace(/%[0-9A-F]{2}/g, '_').length;
+}
+
+function 校验登录输入(账号, 密码) {
+  // 与后端登录接口一致：必填 + 上限。下限只在注册校验，
+  // 否则密码短于 10 字节的老账号会被前端自己拦住，根本发不出请求。
+  if (账号.length == 0) return '请输入账号';
+  if (账号.length > 64) return '账号不能超过 64 个字符';
+  if (密码.length == 0) return '请输入登录密码';
+  if (计算密码字节数(密码) > 128) return '密码不能超过 128 字节';
+  return '';
+}
+
+function 校验注册输入(账号, 密码, 昵称) {
+  // 后端：登录名 3-64 个字符，昵称 1-40 个字符，密码 10-128 字节
+  if (账号.length < 3 || 账号.length > 64) return '账号需为 3-64 个字符';
+  if (昵称.length < 1 || 昵称.length > 40) return '昵称需为 1-40 个字符';
+  const 字节数 = 计算密码字节数(密码);
+  if (字节数 < 10 || 字节数 > 128) return '密码需为 10-128 字节，一个汉字算 3 字节';
+  if (密码 !== 注册确认密码.value) return '两次输入的密码不一致';
+  return '';
+}
+
+// ---------------- 提交 ----------------
+async function 提交表单() {
+  // 提交中重复点击直接忽略，避免同一账号发出两次注册请求
+  if (提交中.value) return;
+
+  if (!已同意协议.value) {
+    弹出提示('请先阅读并同意用户服务协议与隐私政策', 'error', '#BA1A1A');
+    return;
+  }
+
+  const 是注册 = 认证模式.value === '注册';
+  const 账号 = 当前账号.value.trim();
+  const 密码 = 当前密码.value;
+
+  // 地址必须先写进全局：下面的请求就是从这份地址发出去的，顺序不能调换
+  const 地址错误 = 保存服务地址(api地址.value, mqtt地址.value);
+  if (地址错误.length > 0) {
+    弹出提示(地址错误, 'error', '#BA1A1A');
+    return;
+  }
+
+  const 输入错误 = 是注册
+    ? 校验注册输入(账号, 密码, 注册昵称.value.trim())
+    : 校验登录输入(账号, 密码);
+  if (输入错误.length > 0) {
+    弹出提示(输入错误, 'error', '#BA1A1A');
+    return;
+  }
+
+  提交中.value = true;
+  try {
+    // 凭据由 请求登录/请求注册 内部落地；MQTT 地址已在上面随服务地址保存，
+    // 后端不再下发 MQTT 地址，所以登录响应碰不到用户填的地址。
+    if (是注册) {
+      await 请求注册(账号, 密码, 注册昵称.value.trim());
+    } else {
+      await 请求登录(账号, 密码);
+    }
+
+    // 会话列表与实时连接在首页后台建立，不在这里等待，先把用户带进主界面
+    void 初始化登录会话();
+    uni.showToast({ title: 是注册 ? '注册成功' : '登录成功', icon: 'success' });
+    uni.reLaunch({ url: '/pages/shou_ye/shou_ye' });
+  } catch (原因) {
+    // 401 是账号或密码错误，其余为网络或参数问题，统一展示后端消息
+    const 文案 = 原因 instanceof Error
+      ? 原因.message
+      : (是注册 ? '注册失败，请稍后重试' : '登录失败，请稍后重试');
+    弹出提示(文案, 'error', '#BA1A1A');
+  } finally {
+    提交中.value = false;
+  }
+}
+
+onUnmounted(() => {
+  if (提示计时器) {
+    clearTimeout(提示计时器);
+    提示计时器 = null;
+  }
+});
+</script>
+
 <style>
-	/* 字体：设计稿标题/标签用 Plus Jakarta Sans（PJS），正文用 Inter；
-	   App 端无法依赖 Google Fonts，正文统一用项目内置 PJS 对应字重替代。 */
-	.dl_biao_ti { font-family: 'PJS800'; }
-	.dl_mo_shi_zi, .dl_zhu_an_zi { font-family: 'PJS700'; }
-	.dl_biao_qian, .dl_ti_shi_zi { font-family: 'PJS600'; }
-	.dl_fu_biao_ti, .dl_shu_ru, .dl_zhan_wei { font-family: 'PJS500'; }
-	.dl_xie_yi_wen, .dl_xie_yi_lian_jie { font-family: 'PJS400'; }
+@keyframes que_ren_mi_ma_dan_ru {
+  0% { opacity: 0; transform: translateY(-6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
 
-	/* ---------- 页面骨架：bg #F8FAF8，主体贴底排布 ---------- */
-	.dl_ye {
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-		max-width: 440px;
-		margin-left: auto;
-		margin-right: auto;
-		background-color: #F8FAF8;
-		box-sizing: border-box;
-	}
-	.dl_zhu_ti {
-		display: flex;
-		flex-direction: column;
-		justify-content: flex-end;
-		flex: 1;
-		width: 100%;
-		padding-left: 20px;
-		padding-right: 20px;
-		background-color: #F8FAF8;
-		box-sizing: border-box;
-	}
+@keyframes gou_xuan_tan_chu {
+  0% { opacity: 0; transform: scale(0.5); }
+  100% { opacity: 1; transform: scale(1); }
+}
 
-	/* ---------- 品牌区 ---------- */
-	.dl_pin_pai {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		width: 100%;
-	}
-	.dl_logo_kuang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		width: 72px;
-		height: 72px;
-		padding: 12px;
-		border-radius: 18px;
-		background-color: #59A55D;
-		box-sizing: border-box;
-	}
-	.dl_logo_tu { width: 42px; height: 42px; }
-	.dl_pin_pai_wen {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		margin-top: 12px;
-	}
-	.dl_biao_ti {
-		color: #191C1B;
-		font-size: 26px;
-		line-height: 34px;
-		font-weight: 800;
-		letter-spacing: -0.39px;
-	}
-	.dl_fu_biao_ti {
-		margin-top: 4px;
-		color: #40493E;
-		font-size: 16px;
-		line-height: 24px;
-		font-weight: 500;
-	}
+@keyframes ti_shi_dan_ru {
+  0% { opacity: 0; transform: translateY(12px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
 
-	/* ---------- 白色认证卡片 ---------- */
-	.dl_ka_pian {
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-		margin-top: 24px;
-		padding: 20px;
-		border-radius: 18px;
-		background-color: #FFFFFF;
-		border-width: 1px;
-		border-style: solid;
-		border-color: #ECEEEC;
-		box-sizing: border-box;
-	}
+.ying_yong_gen {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 440px;
+  min-height: 956px;
+  margin-left: auto;
+  margin-right: auto;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding: 0;
+  background-color: #F8FAF8;
+  box-sizing: border-box;
+  position: relative;
+}
 
-	/* 登录 / 注册双 Tab */
-	.dl_mo_shi_kuang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		width: 100%;
-		padding: 4px;
-		border-radius: 14px;
-		background-color: #ECEEEC;
-		box-sizing: border-box;
-	}
-	.dl_mo_shi_an {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		flex: 1;
-		min-width: 0;
-		height: 44px;
-		border-radius: 10px;
-		background-color: transparent;
-		box-sizing: border-box;
-	}
-	.dl_mo_shi_an_hou { margin-left: 4px; }
-	.dl_mo_shi_ji { background-color: #59A55D; }
-	.dl_mo_shi_zi {
-		color: #40493E;
-		font-size: 16px;
-		line-height: 22px;
-		font-weight: 700;
-	}
-	.dl_mo_shi_zi_ji { color: #FFFFFF; }
+.ye_mian_wai_ke {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 956px;
+  flex: 1;
+  box-sizing: border-box;
+}
 
-	/* ---------- 表单 ---------- */
-	.dl_biao_dan {
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-		margin-top: 18px;
-	}
-	.dl_zi_duan {
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-	}
-	.dl_zi_duan_hou { margin-top: 16px; }
-	.dl_biao_qian {
-		margin-bottom: 6px;
-		color: #40493E;
-		font-size: 14px;
-		line-height: 20px;
-		font-weight: 600;
-	}
-	/* 输入框：高 50、圆角 12、浅灰底 + 1.5px 透明边框；聚焦时白底绿框 */
-	.dl_shu_ru_he {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		width: 100%;
-		height: 50px;
-		padding-left: 14px;
-		padding-right: 12px;
-		border-radius: 12px;
-		background-color: #F2F4F2;
-		border-width: 1.5px;
-		border-style: solid;
-		border-color: transparent;
-		box-sizing: border-box;
-	}
-	.dl_shu_ru_he_ju_jiao {
-		background-color: #FFFFFF;
-		border-color: #59A55D;
-	}
-	.dl_tu_18 { width: 18px; height: 18px; flex-shrink: 0; }
-	.dl_tu_22 { width: 22px; height: 22px; flex-shrink: 0; }
-	.dl_shu_ru {
-		flex: 1;
-		min-width: 0;
-		height: 47px;
-		margin-left: 10px;
-		padding-left: 2px;
-		padding-right: 2px;
-		padding-top: 0;
-		padding-bottom: 0;
-		border-width: 0;
-		background-color: transparent;
-		color: #191C1B;
-		font-size: 16px;
-		line-height: 24px;
-		font-weight: 500;
-	}
-	.dl_zhan_wei {
-		color: #757575;
-		font-size: 16px;
-		line-height: 24px;
-		font-weight: 500;
-	}
-	.dl_yan_jing {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		width: 36px;
-		height: 36px;
-		margin-left: 10px;
-		border-radius: 8px;
-		background-color: transparent;
-		flex-shrink: 0;
-	}
+.shu_pai {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  box-sizing: border-box;
+}
 
-	/* 主按钮：高 50、圆角 12、深绿底；未同意协议时置灰 */
-	.dl_zhu_an {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		width: 100%;
-		height: 50px;
-		margin-top: 20px;
-		border-radius: 12px;
-		background-color: #1F6C2C;
-		box-sizing: border-box;
-	}
-	.dl_zhu_an_jin {
-		background-color: #E6E9E7;
-		opacity: 0.7;
-	}
-	.dl_zhu_an_zi {
-		color: #FFFFFF;
-		font-size: 16px;
-		line-height: 22px;
-		font-weight: 700;
-	}
-	.dl_zhu_an_zi_jin { color: #8A9488; }
+.heng_pai {
+  display: flex;
+  flex-direction: row;
+  box-sizing: border-box;
+}
 
-	/* ---------- 协议勾选 ---------- */
-	.dl_xie_yi {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		width: 100%;
-		margin-top: 18px;
-	}
-	.dl_xie_yi_zu {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: row;
-		flex-wrap: wrap;
-		align-items: center;
-	}
-	.dl_xie_yi_xiang { margin-right: 2px; }
-	/* 换行时的 2px 行距：App 端 gap 不可用，用前三个项的下边距撑出与设计稿一致的 46px 高度 */
-	.dl_xie_yi_hang { margin-bottom: 2px; }
-	.dl_xie_yi_wen {
-		color: #40493E;
-		font-size: 15px;
-		line-height: 22px;
-		font-weight: 400;
-	}
-	.dl_xie_yi_lian_jie {
-		color: #1F6C2C;
-		font-size: 15px;
-		line-height: 22px;
-		font-weight: 400;
-	}
-	.dl_gou {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		width: 24px;
-		height: 24px;
-		margin-left: 10px;
-		border-radius: 6px;
-		background-color: #FFFFFF;
-		border-width: 1.5px;
-		border-style: solid;
-		border-color: #BFC9BB;
-		box-sizing: border-box;
-		flex-shrink: 0;
-	}
-	.dl_gou_xuan {
-		background-color: #1F6C2C;
-		border-color: #1F6C2C;
-	}
-	.dl_gou_tu { width: 18px; height: 18px; }
+.heng_pai_huan_hang {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+}
 
-	/* ---------- 底部胶囊轻提示 ---------- */
-	.dl_ti_shi_ceng {
-		position: fixed;
-		left: 0;
-		right: 0;
-		z-index: 99;
-		display: flex;
-		flex-direction: row;
-		justify-content: center;
-	}
-	.dl_ti_shi_jiao_nang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		max-width: 380px;
-		padding-left: 16px;
-		padding-right: 16px;
-		padding-top: 10px;
-		padding-bottom: 10px;
-		border-radius: 14px;
-		background-color: #2E3130;
-		box-sizing: border-box;
-	}
-	.dl_ti_shi_tu { margin-right: 8px; }
-	.dl_ti_shi_zi {
-		color: #FFFFFF;
-		font-size: 14px;
-		line-height: 20px;
-		font-weight: 600;
-	}
+.zhan_man {
+  flex: 1;
+  min-width: 0;
+}
 
-	/* ---------- 服务地址（登录前配置） ---------- */
-	.dl_fu_wu_ka {
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-		margin-top: 14px;
-		padding: 14px;
-		border-radius: 14px;
-		background-color: #FFFFFF;
-		border-width: 1px;
-		border-style: solid;
-		border-color: #ECEEEC;
-		box-sizing: border-box;
-	}
-	.dl_fu_wu_biao_ti {
-		margin-bottom: 8px;
-		color: #191C1B;
-		font-size: 14px;
-		line-height: 20px;
-		font-weight: 700;
-		font-family: 'PJS700';
-	}
-	.dl_fu_wu_duan {
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-	}
-	.dl_fu_wu_duan_hou { margin-top: 10px; }
-	.dl_fu_wu_biao_qian {
-		margin-bottom: 4px;
-		color: #40493E;
-		font-size: 12px;
-		line-height: 18px;
-		font-weight: 600;
-		font-family: 'PJS600';
-	}
-	.dl_fu_wu_shu_ru {
-		width: 100%;
-		height: 40px;
-		padding-left: 12px;
-		padding-right: 12px;
-		padding-top: 0;
-		padding-bottom: 0;
-		border-width: 1px;
-		border-style: solid;
-		border-color: #DDE2DC;
-		border-radius: 10px;
-		background-color: #F7F9F7;
-		color: #191C1B;
-		font-size: 14px;
-		line-height: 20px;
-		font-family: 'PJS500';
-		box-sizing: border-box;
-	}
-	.dl_fu_wu_zhan_wei {
-		color: #757575;
-		font-size: 14px;
-		font-family: 'PJS500';
-	}
+.bu_suo_fang {
+  flex-shrink: 0;
+}
+
+.dui_qi_zhong {
+  align-items: center;
+}
+
+.ju_zhong {
+  justify-content: center;
+}
+
+.liang_duan_dui_qi {
+  justify-content: space-between;
+}
+
+.kao_you {
+  justify-content: flex-end;
+}
+
+.jj_t_4 { margin-top: 4px; }
+.jj_t_6 { margin-top: 6px; }
+.jj_t_8 { margin-top: 8px; }
+.jj_t_12 { margin-top: 12px; }
+.jj_t_16 { margin-top: 16px; }
+.jj_t_18 { margin-top: 18px; }
+.jj_t_20 { margin-top: 20px; }
+.jj_t_24 { margin-top: 24px; }
+
+.jj_l_4 { margin-left: 4px; }
+.jj_l_6 { margin-left: 6px; }
+.jj_l_8 { margin-left: 8px; }
+.jj_l_10 { margin-left: 10px; }
+.jj_l_12 { margin-left: 12px; }
+
+/* --- 主体认证内容（顶部锚定，切换登录/注册时品牌区与共享输入项零跳动） --- */
+.zhu_ti_qu_yu {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  flex: 1;
+  width: 100%;
+  padding-left: 20px;
+  padding-right: 20px;
+  padding-top: 32px;
+  padding-bottom: 32px;
+  background-color: #F8FAF8;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.pin_pai_tu_biao_he {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 20px;
+  background-color: #59A55D;
+  padding: 14px;
+  box-sizing: border-box;
+}
+
+.ren_zheng_ka_pian {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 22px;
+  border-radius: 20px;
+  background-color: #FFFFFF;
+  border-width: 1px;
+  border-style: solid;
+  border-color: #ECEEEC;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.mo_shi_qie_huan_kuang {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 4px;
+  border-radius: 14px;
+  background-color: #ECEEEC;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.mo_shi_hua_dao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: relative;
+  width: 100%;
+  height: 48px;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.mo_shi_hua_kuai {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  border-radius: 10px;
+  background-color: #59A55D;
+  box-shadow: 0 2px 8px rgba(31, 108, 44, 0.22);
+  transform: translateX(0);
+  transition-property: transform;
+  transition-duration: 260ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  box-sizing: border-box;
+}
+
+.mo_shi_hua_kuai_you {
+  transform: translateX(100%);
+}
+
+.mo_shi_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  height: 48px;
+  border-radius: 10px;
+  background-color: transparent;
+  border-width: 0;
+  transition-property: transform, opacity;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  box-sizing: border-box;
+}
+
+.mo_shi_an_niu_ji_huo {
+  background-color: transparent;
+}
+
+.mo_shi_an_niu_ji_huo_an_xia {
+  background-color: transparent;
+  transform: scale(0.96);
+  opacity: 0.9;
+}
+
+.mo_shi_an_niu_an_xia {
+  transform: scale(0.96);
+  opacity: 0.68;
+}
+
+.shu_ru_xiang_rong_qi {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  height: 52px;
+  padding-left: 14px;
+  padding-right: 10px;
+  border-radius: 12px;
+  background-color: #F2F4F2;
+  border-width: 0;
+  box-shadow: 0 0 0 rgba(25, 28, 27, 0);
+  transition-property: background-color, transform, box-shadow;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  box-sizing: border-box;
+}
+
+.shu_ru_xiang_ju_jiao {
+  background-color: #E8F3E8;
+  box-shadow: 0 4px 12px rgba(25, 28, 27, 0.06);
+  transform: translateY(-1px);
+}
+
+.shu_ru_tu_biao_ju_jiao {
+  color: #1F6C2C;
+  transform: scale(1.12);
+}
+
+.shu_ru_kuang {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border-width: 0;
+  background-color: transparent;
+}
+
+.mi_ma_qie_huan_an_niu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background-color: transparent;
+  border-width: 0;
+  padding: 0;
+  flex-shrink: 0;
+  transition-property: transform, opacity, background-color;
+  transition-duration: 140ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mi_ma_qie_huan_an_xia {
+  background-color: #E6E9E7;
+  transform: scale(0.88);
+  opacity: 0.78;
+}
+
+/* 只在注册模式展开的行（昵称、确认密码）：收起时高度与交互都归零 */
+.zhan_kai_hang {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: 0px;
+  margin-top: 0px;
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  transition-property: max-height, margin-top, opacity, transform;
+  transition-duration: 260ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.zhan_kai_hang_zhan_kai {
+  max-height: 104px;
+  margin-top: 16px;
+  opacity: 1;
+  transform: translateY(0);
+  overflow: visible;
+  pointer-events: auto;
+}
+
+.an_niu_wen_ben_qie_huan {
+  animation: que_ren_mi_ma_dan_ru 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.zhu_cao_zuo_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 54px;
+  border-radius: 14px;
+  background-color: #1F6C2C;
+  border-width: 0;
+  transition-property: background-color, opacity, transform;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  box-sizing: border-box;
+}
+
+.zhu_cao_zuo_an_niu_an_xia {
+  transform: scale(0.975);
+  opacity: 0.88;
+}
+
+.zhu_cao_zuo_an_niu_jin_yong {
+  background-color: #E6E9E7;
+  opacity: 0.75;
+}
+
+.xie_yi_xing_rong_qi {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.xie_yi_gou_xuan_an_niu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background-color: #FFFFFF;
+  border-width: 1.5px;
+  border-style: solid;
+  border-color: #BFC9BB;
+  padding: 0;
+  flex-shrink: 0;
+  transition-property: background-color, border-color, transform;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  box-sizing: border-box;
+}
+
+.xie_yi_gou_xuan_yi_xuan {
+  background-color: #1F6C2C;
+  border-color: #1F6C2C;
+}
+
+.xie_yi_gou_xuan_yi_xuan_an_xia {
+  background-color: #1F6C2C;
+  border-color: #1F6C2C;
+  transform: scale(0.86);
+}
+
+.xie_yi_gou_xuan_an_xia {
+  border-color: #59A55D;
+  transform: scale(0.86);
+}
+
+.gou_xuan_tu_biao_dong_hua {
+  animation: gou_xuan_tan_chu 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.xie_yi_lian_jie_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  background-color: transparent;
+  border-width: 0;
+  padding: 0;
+  transition-property: opacity, transform;
+  transition-duration: 130ms;
+}
+
+.xie_yi_lian_jie_an_xia {
+  opacity: 0.62;
+  transform: scale(0.96);
+}
+
+.an_quan_bao_zhang_tiao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  padding-left: 14px;
+  padding-right: 14px;
+  border-radius: 12px;
+  background-color: #F2F4F2;
+  box-sizing: border-box;
+}
+
+/* --- 轻提示 --- */
+.qing_ti_shi_ceng {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 40px;
+  z-index: 80;
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.qing_ti_shi_jiao_nang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  max-width: 380px;
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  border-radius: 14px;
+  background-color: #2E3130;
+  animation: ti_shi_dan_ru 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* --- 全龄友好 / 适老化放大文本体系（无外部字体依赖） --- */
+.wen_ben_biao_ti_da {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+}
+
+.wen_ben_zheng_wen_da {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 800;
+}
+
+.wen_ben_zheng_wen {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.wen_ben_zheng_wen_xiao {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 500;
+}
+
+.wen_ben_biao_qian_da {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+  transition-property: color;
+  transition-duration: 200ms;
+}
+
+.wen_ben_biao_qian_zhong {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 700;
+  transition-property: color;
+  transition-duration: 180ms;
+}
+
+.wen_ben_biao_qian_xiao {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.wen_ben_sheng_lve {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yan_se_zhu_wen { color: #191C1B; }
+.yan_se_ci_wen { color: #40493E; }
+.yan_se_ruo_wen { color: #5C665A; }
+.yan_se_zhu_se { color: #1F6C2C; }
+.yan_se_bai { color: #FFFFFF; }
+.yan_se_jin_yong { color: #8A9488; }
+
+.tu_biao_zi_ti {
+  font-family: 'imZhuShouZiTi';
+  font-style: normal;
+  font-weight: normal;
+  text-align: center;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  flex-shrink: 0;
+  transition-property: color, transform;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tu_biao_16 { font-size: 16px; line-height: 16px; width: 16px; height: 16px; }
+.tu_biao_18 { font-size: 18px; line-height: 18px; width: 18px; height: 18px; }
+.tu_biao_22 { font-size: 22px; line-height: 22px; width: 22px; height: 22px; }
+.tu_biao_44 { font-size: 44px; line-height: 44px; width: 44px; height: 44px; }
+
+/* --- 开发调试内容（本页插槽内容，样式随页面内联） --- */
+.fen_duan_gui_dao {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  min-width: 0;
+  background-color: #F2F4F2;
+  border-radius: 12px;
+  padding: 3px;
+  box-sizing: border-box;
+}
+
+.fen_duan_xuan_xiang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: 10px;
+  border-width: 0;
+  background-color: transparent;
+  transition-property: background-color, transform, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  box-sizing: border-box;
+}
+
+.fen_duan_xuan_xiang_ji_huo {
+  background-color: #FFFFFF;
+}
+
+.fen_duan_xuan_xiang_ji_huo_an_xia {
+  background-color: #FFFFFF;
+  transform: scale(0.96);
+}
+
+.fen_duan_xuan_xiang_an_xia {
+  transform: scale(0.96);
+  opacity: 0.72;
+}
 </style>

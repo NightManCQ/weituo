@@ -554,9 +554,12 @@ pub(super) async fn 同意好友申请(
     Path(申请编号): Path<Uuid>,
     请求: axum::http::Request<axum::body::Body>,
 ) -> Result<Json<同意好友申请响应>, 应用错误> {
-    let (会话编号, 好友编号) = 处理好友申请(&状态.数据库, 当前用户编号(&请求)?, 申请编号, true)
-        .await?
-        .ok_or_else(|| 应用错误::内部错误(anyhow::anyhow!("同意好友申请后缺少会话编号")))?;
+    let (会话编号, 好友编号) =
+        处理好友申请(&状态.数据库, 当前用户编号(&请求)?, 申请编号, true)
+            .await?
+            .ok_or_else(|| {
+                应用错误::内部错误(anyhow::anyhow!("同意好友申请后缺少会话编号"))
+            })?;
     Ok(Json(同意好友申请响应 {
         消息: "已添加好友",
         会话编号,

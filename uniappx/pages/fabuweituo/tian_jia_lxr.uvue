@@ -234,7 +234,7 @@
 <template>
 	<view class="fb_ye">
 		<!-- 固定顶栏：共用 components/ding_lan 的「委托详情」外观，右侧插槽放圆形头像按钮 -->
-		<ding_lan 外观="委托详情" :显示返回="true" :状态栏高="状态栏高">
+		<ding_lan 外观="委托详情" :显示返回="true">
 			<view class="fb_ding_tou" @click="点头像">
 				<image class="fb_ding_tou_tu" src="/static/fa_bu/icons/person.svg" mode="aspectFit"></image>
 			</view>
@@ -242,7 +242,8 @@
 
 		<!-- 页面级滚动：根容器不锁高度，内容自然撑开；首块为 fixed 顶栏占位 -->
 		<view class="fb_nei_rong">
-			<view :style="{ height: (64 + 状态栏高) + 'px' }"></view>
+			<!-- 顶栏占位：状态栏留白用 CSS 变量，与 ding_lan 顶栏同源 -->
+			<view class="fb_ding_zhan_wei"><view class="fb_ding_zhan_wei_hang"></view></view>
 
 			<!-- 1. 搜索栏 + 扫码 -->
 			<view class="fb_sou_qu">
@@ -606,6 +607,15 @@
 	width: 100%;
 	padding-bottom: 40px;
 }
+/* 顶栏占位：外层只留状态栏留白，内层是 ding_lan 的 64px 内容行。
+   分两层是因为默认 border-box，写在一起会把留白算进 64px 里。 */
+.fb_ding_zhan_wei {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	padding-top: var(--status-bar-height, 0px);
+}
+.fb_ding_zhan_wei_hang { width: 100%; height: 64px; }
 
 /* ---------- 顶栏右侧插槽（顶栏本体在 components/ding_lan） ---------- */
 .fb_ding_tou {

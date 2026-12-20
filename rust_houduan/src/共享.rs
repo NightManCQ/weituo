@@ -132,7 +132,6 @@ pub(crate) struct 认证响应 {
     pub(crate) 访问令牌: String,
     pub(crate) 令牌类型: &'static str,
     pub(crate) 用户: 用户视图,
-    pub(crate) 消息地址: String,
 }
 
 #[derive(Serialize)]
@@ -284,7 +283,7 @@ pub(crate) fn 构造任务事件主题(
 
 #[cfg(test)]
 mod mqtt_主题测试 {
-    use super::{构造会话消息主题, 构造任务事件主题, 构造用户通知主题};
+    use super::{构造任务事件主题, 构造会话消息主题, 构造用户通知主题};
     use uuid::Uuid;
 
     #[test]
@@ -362,10 +361,9 @@ mod 响应字段测试 {
             访问令牌: "token".into(),
             令牌类型: "Bearer",
             用户,
-            消息地址: "wss://example.invalid/mqtt".into(),
         })
         .expect("认证响应应可序列化");
-        校验字段(&认证数据, &["访问令牌", "令牌类型", "用户", "消息地址"]);
+        校验字段(&认证数据, &["访问令牌", "令牌类型", "用户"]);
         校验字段(&认证数据["用户"], &["用户编号", "登录名", "昵称"]);
 
         let 任务数据 = serde_json::to_value(任务视图 {

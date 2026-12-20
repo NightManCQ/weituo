@@ -4,6 +4,17 @@ export type 用户 = {
   昵称: string
 }
 
+/**
+ * 登录与注册接口（/auth/login、/auth/register）返回的数据。
+ * 后端外层还包了一层 { 状态码, 消息, 数据 }，网络层已经剥掉，这里只是 数据 部分。
+ * 后端不再下发 MQTT 地址：MQTT 地址统一由用户在登录页填写。
+ */
+export type 认证响应 = {
+  访问令牌: string
+  令牌类型: string
+  用户: 用户
+}
+
 export type 用户详细信息 = {
   用户编号: string
   登录名: string

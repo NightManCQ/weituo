@@ -180,8 +180,8 @@ pub(crate) async fn 启动(状态: 应用状态, 配置: 运行配置) -> Result
         监听器,
         应用.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-        .await
-        .context("API 服务异常退出")?;
+    .await
+    .context("API 服务异常退出")?;
     Ok(())
 }
 
@@ -343,13 +343,17 @@ async fn 代理高德地图服务(
             .iter()
             .any(|允许| 允许.eq_ignore_ascii_case(&来源主机))
         {
-            return Err(应用错误::禁止访问("地图服务请求来源不被允许".into()));
+            return Err(应用错误::禁止访问(
+                "地图服务请求来源不被允许".into(),
+            ));
         }
     }
     // 可选防护：配置了上限时按 IP 做每分钟限流。
     if let Some(上限) = 状态.高德代理每分钟上限 {
         if !状态.代理限流器.允许(连接信息.ip(), 上限) {
-            return Err(应用错误::限流("地图服务请求过于频繁，请稍后再试".into()));
+            return Err(应用错误::限流(
+                "地图服务请求过于频繁，请稍后再试".into(),
+            ));
         }
     }
     let 安全密钥 = 状态
@@ -447,9 +451,18 @@ mod 高德代理路径测试 {
 
     #[test]
     fn referer主机提取支持带端口与不带端口() {
-        assert_eq!(提取主机("http://localhost:5173/app"), Some("localhost".into()));
-        assert_eq!(提取主机("https://example.com/a/b"), Some("example.com".into()));
-        assert_eq!(提取主机("http://192.168.1.102:5173/"), Some("192.168.1.102".into()));
+        assert_eq!(
+            提取主机("http://localhost:5173/app"),
+            Some("localhost".into())
+        );
+        assert_eq!(
+            提取主机("https://example.com/a/b"),
+            Some("example.com".into())
+        );
+        assert_eq!(
+            提取主机("http://192.168.1.102:5173/"),
+            Some("192.168.1.102".into())
+        );
         assert_eq!(提取主机(""), None);
         assert_eq!(提取主机("not a url"), None);
     }

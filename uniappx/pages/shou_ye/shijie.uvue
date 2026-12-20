@@ -63,12 +63,10 @@ type 矩阵项 = {
 
 // 组件的 onLoad 不触发，窗口信息在 setup 期间同步取值
 const 系统信息 : any = uni.getSystemInfoSync()
-const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
 const 窗口宽 = ref(系统信息.windowWidth ?? 375)
 const 窗口底高 = ref(系统信息.windowBottom ?? 0)
 
-// 顶部 = 顶栏 64 + 状态栏；底部照设计稿 main pb-36(144) + 底部安全区
-const 顶部占位 = computed(() : number => 64 + 状态栏高.value)
+// 顶部状态栏留白用 CSS 变量（与 ding_lan 顶栏同源）；底部照设计稿 main pb-36(144) + 底部安全区
 const 底部占位 = computed(() : number => 144 + 窗口底高.value)
 const 悬浮底距 = computed(() : number => 96 + 窗口底高.value)
 
@@ -417,7 +415,9 @@ function 矩阵点击(事件 : any) {
 
 <template>
 	<view class="sj_ye">
-		<view class="sj_nei" :style="{ paddingTop: 顶部占位 + 'px', paddingBottom: 底部占位 + 'px' }">
+		<view class="sj_nei" :style="{ paddingBottom: 底部占位 + 'px' }">
+			<!-- 顶栏占位：外层状态栏留白用 CSS 变量，内层是顶栏行高度，与 ding_lan 顶栏同源 -->
+			<view class="sj_ding_zhan_wei"><view class="sj_ding_zhan_wei_hang"></view></view>
 
 			<!-- 状态条 -->
 <!-- 			<view class="sj_zhuang_tai">
@@ -719,6 +719,15 @@ function 矩阵点击(事件 : any) {
 	flex-direction: column;
 	width: 100%;
 }
+/* 顶栏占位：外层只留状态栏留白，内层是顶栏 64px 内容行。
+   分两层是因为默认 border-box，写在一起会把留白算进 64px 里。 */
+.sj_ding_zhan_wei {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	padding-top: var(--status-bar-height, 0px);
+}
+.sj_ding_zhan_wei_hang { width: 100%; height: 64px; }
 
 /* ---------- 状态条 ---------- */
 .sj_zhuang_tai {

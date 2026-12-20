@@ -1,0 +1,161 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+const 属性 = defineProps({
+  tuPianLieBiao: { type: Array, required: true },
+  yuanJiaoLei: { type: String, default: '' }
+});
+const 触发 = defineEmits(['yu-lan']);
+
+// 第一张作主图，其余最多取两张作缩略图
+const 主图 = computed(() => 属性.tuPianLieBiao[0] || null);
+const 缩略图列表 = computed(() => 属性.tuPianLieBiao.slice(1, 3));
+
+// App 端模板表达式里不能可靠地用 v-for 索引，这里预先算好每张缩略图在原列表中的序号
+const 缩略图序号列表 = computed(() => {
+  const 结果 : number[] = [];
+  for (let 位置 = 0; 位置 < 缩略图列表.value.length; 位置++) {
+    结果.push(位置 + 1);
+  }
+  return 结果;
+});
+
+// 点击图片时按 data-key 取回序号，避免在模板里做索引运算
+function 预览点击(事件 : any) {
+  const 序号 = Number(事件.currentTarget.dataset['key']);
+  触发('yu-lan', 序号);
+}
+</script>
+
+<template>
+<view class="tu_pian_ji_ka_pian" :class="yuanJiaoLei">
+  <view v-if="主图" class="tu_pian_zhu_tu_he" data-key="0" @click="预览点击">
+    <image :src="主图.地址" class="tu_pian_pu_man" mode="aspectFill" />
+    <view v-if="主图.角标" class="tu_pian_jiao_biao_you_xia">
+      <text class="wen_ben_biao_qian_xiao yan_se_zhu_wen">{{ 主图.角标 }}</text>
+    </view>
+  </view>
+  <view v-if="缩略图列表.length" class="heng_pai jj_t_6">
+    <view
+      v-for="(图片, 位置) in 缩略图列表"
+      :key="图片.地址"
+      class="tu_pian_suo_lve_he"
+      :class="图片 !== 缩略图列表[0] ? 'jj_l_6' : ''"
+      :data-key="缩略图序号列表[位置]"
+      @click="预览点击"
+    >
+      <image :src="图片.地址" class="tu_pian_pu_man" mode="aspectFill" />
+      <view v-if="图片.角标" class="tu_pian_jiao_biao_zuo_xia">
+        <text class="wen_ben_biao_qian_xiao yan_se_zhu_wen">{{ 图片.角标 }}</text>
+      </view>
+    </view>
+  </view>
+</view>
+</template>
+
+<style>
+.heng_pai {
+  display: flex;
+  flex-direction: row;
+  box-sizing: border-box;
+}
+
+.tu_pian_ji_ka_pian {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background-color: #FFFFFF;
+  border-radius: 16px;
+  padding: 6px;
+  box-sizing: border-box;
+}
+
+.tu_pian_zhu_tu_he {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: 100%;
+  height: 148px;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: #F8FAF8;
+}
+
+.tu_pian_suo_lve_he {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 84px;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: #F8FAF8;
+}
+
+.tu_pian_pu_man {
+  width: 100%;
+  height: 100%;
+}
+
+.tu_pian_jiao_biao_you_xia {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  padding-left: 8px;
+  padding-right: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+.tu_pian_jiao_biao_zuo_xia {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding-left: 6px;
+  padding-right: 6px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+/* 队列圆角：App 端动态 class 只认单个类名，所以每种位置的四角半径一次写全 */
+.yuan_jiao_zuo_dan { border-top-left-radius: 4px; }
+.yuan_jiao_zuo_shou { border-top-left-radius: 4px; border-bottom-left-radius: 8px; }
+.yuan_jiao_zuo_zhong { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+.yuan_jiao_zuo_wei { border-top-left-radius: 8px; border-bottom-left-radius: 4px; }
+.yuan_jiao_you_dan { border-top-right-radius: 4px; }
+.yuan_jiao_you_shou { border-top-right-radius: 4px; border-bottom-right-radius: 8px; }
+.yuan_jiao_you_zhong { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+.yuan_jiao_you_wei { border-top-right-radius: 8px; border-bottom-right-radius: 4px; }
+
+.wen_ben_biao_qian_xiao {
+  font-family: 'PJS600';
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.26px;
+}
+
+.yan_se_zhu_wen {
+  color: #191C1B;
+}
+
+/* #ifndef WEB */
+.jj_l_6 { margin-left: 6px; }
+.jj_t_6 { margin-top: 6px; }
+/* #endif */
+
+/* #ifdef WEB */
+.tu_pian_ji_ka_pian { gap: 6px; }
+/* #endif */
+</style>

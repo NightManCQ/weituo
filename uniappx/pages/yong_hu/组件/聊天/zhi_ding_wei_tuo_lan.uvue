@@ -1,0 +1,245 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { 图标路径 } from './图标'
+
+const 属性 = defineProps({
+  shiQunLiao: { type: Boolean, required: true },
+  yiZhanKai: { type: Boolean, required: true },
+  zhuangTai: { type: String, required: true }
+});
+defineEmits(['qie-huan']);
+
+const 标题 = computed(() =>
+  属性.shiQunLiao ? '【群聊委托】赛博像素猫咪表情包' : '【委托中】赛博像素猫咪表情包'
+);
+const 状态摘要 = computed(() => {
+  if (属性.zhuangTai === '已结算') return '已完成 · 托管赏金已释放';
+  if (属性.zhuangTai === '待修改') return '待修改 · 已发送反馈问题';
+  return 属性.shiQunLiao ? '3 人协作中 · 待验收结算' : '进行中 · 待对方提交终稿';
+});
+
+// 展开箭头与状态图标都按「图标名 + 颜色」取图，App 端没有 Material Symbols 字体
+const 箭头图标 = computed(() => 图标路径('expand_less', 'yan_se_ci_wen'));
+const 状态图标 = computed(() => {
+  if (属性.zhuangTai === '已结算') return 图标路径('verified', 'yan_se_zhu_se');
+  return 图标路径(属性.shiQunLiao ? 'groups' : 'sync', 'yan_se_cheng');
+});
+</script>
+
+<template>
+<view class="wei_tuo_tiao_bei_jing">
+  <view class="wei_tuo_tiao_nei_ju">
+    <view class="wei_tuo_ka_pian">
+      <view class="wei_tuo_tou_bu_an_niu" @click="$emit('qie-huan')">
+        <view class="heng_pai zhan_man dui_qi_zhong">
+          <view class="zhuang_tai_yuan_dian" :class="zhuangTai === '已结算' ? 'zhuang_tai_yuan_dian_lv' : ''"></view>
+          <text class="wen_ben_biao_qian_da yan_se_zhu_wen wen_ben_sheng_lve jj_l_8">{{ 标题 }}</text>
+        </view>
+        <view class="heng_pai dui_qi_zhong bu_suo_fang jj_l_8">
+          <view class="tuo_guan_jiao_nang" :class="zhuangTai === '已结算' ? 'tuo_guan_jiao_nang_lv' : ''">
+            <text class="wen_ben_biao_qian_xiao deng_kuan_shu_zi" :class="zhuangTai === '已结算' ? 'yan_se_zhu_se' : 'yan_se_shen_cheng'">
+              {{ zhuangTai === '已结算' ? '500 PTS 已结算' : '500 PTS 托管' }}
+            </text>
+          </view>
+          <image class="tu_biao_zi_ti tu_biao_18 jj_l_6" :class="yiZhanKai ? '' : 'xuan_zhuan_180'" :src="箭头图标" />
+        </view>
+      </view>
+
+      <view v-if="yiZhanKai" class="wei_tuo_xiang_qing_he">
+        <view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
+          <view class="heng_pai dui_qi_zhong">
+            <image class="tu_biao_zi_ti tu_biao_15" :src="状态图标" />
+            <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen jj_l_4">{{ 状态摘要 }}</text>
+          </view>
+          <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi">编号 #QK-8821</text>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>
+</template>
+
+<style>
+.heng_pai {
+  display: flex;
+  flex-direction: row;
+  box-sizing: border-box;
+}
+
+.zhan_man {
+  flex: 1;
+  min-width: 0;
+}
+
+.bu_suo_fang {
+  flex-shrink: 0;
+}
+
+.dui_qi_zhong {
+  align-items: center;
+}
+
+.liang_duan_dui_qi {
+  justify-content: space-between;
+}
+
+.wei_tuo_tiao_bei_jing {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background-color: #F8FAF8;
+  box-sizing: border-box;
+}
+
+.wei_tuo_tiao_nei_ju {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  box-sizing: border-box;
+}
+
+.wei_tuo_ka_pian {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background-color: #FFFFFF;
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+}
+
+.wei_tuo_tou_bu_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border-width: 0;
+  background-color: transparent;
+  padding: 0;
+}
+
+.zhuang_tai_yuan_dian {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: #ECA23F;
+  flex-shrink: 0;
+}
+
+.zhuang_tai_yuan_dian_lv {
+  background-color: #1F6C2C;
+}
+
+.tuo_guan_jiao_nang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-left: 8px;
+  padding-right: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 9999px;
+  background-color: #FDF3E7;
+  flex-shrink: 0;
+}
+
+.tuo_guan_jiao_nang_lv {
+  background-color: #E8F3E8;
+}
+
+.wei_tuo_xiang_qing_he {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+  padding-top: 10px;
+  background-color: #FFFFFF;
+  box-sizing: border-box;
+}
+
+.xuan_zhuan_180 {
+  transform: rotate(180deg);
+}
+
+.wen_ben_biao_qian_da {
+  font-family: 'PJS700';
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+  letter-spacing: 0.16px;
+}
+
+.wen_ben_biao_qian_xiao {
+  font-family: 'PJS600';
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.26px;
+}
+
+.wen_ben_zheng_wen_xiao {
+  font-family: 'PJS400';
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+}
+
+.yan_se_zhu_wen {
+  color: #191C1B;
+}
+
+.yan_se_ci_wen {
+  color: #40493E;
+}
+
+.yan_se_zhu_se {
+  color: #1F6C2C;
+}
+
+.yan_se_cheng {
+  color: #ECA23F;
+}
+
+.yan_se_shen_cheng {
+  color: #8A5300;
+}
+
+.wen_ben_sheng_lve {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tu_biao_zi_ti {
+  flex-shrink: 0;
+}
+
+.tu_biao_15 {
+  width: 15px;
+  height: 15px;
+}
+
+.tu_biao_18 {
+  width: 18px;
+  height: 18px;
+}
+
+/* #ifndef WEB */
+.jj_l_4 { margin-left: 4px; }
+.jj_l_6 { margin-left: 6px; }
+.jj_l_8 { margin-left: 8px; }
+/* #endif */
+
+/* #ifdef WEB */
+.deng_kuan_shu_zi { font-variant-numeric: tabular-nums; }
+.jian_ju_4 { gap: 4px; }
+.jian_ju_6 { gap: 6px; }
+.jian_ju_8 { gap: 8px; }
+.wei_tuo_tou_bu_an_niu { gap: 8px; }
+.wei_tuo_xiang_qing_he { gap: 10px; }
+/* #endif */
+</style>

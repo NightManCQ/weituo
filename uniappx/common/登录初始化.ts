@@ -6,7 +6,7 @@ import { 刷新联系人列表 } from "../pages/lianxiren/联系人列表";
 /**
  * 登录成功后的统一初始化入口。
  *
- * 启动时已登录（App.ts）和登录页认证成功（pages/deng_lu/deng_lu.uvue）都走这里，
+ * 启动时已登录（App.ts）和登录页认证成功（/pages/deng_lu/deng_lu.uvue）都走这里，
  * 避免两条链路各写一遍「刷新会话列表 -> 连接实时消息 -> 刷新联系人列表」。
  *
  * 顺序不能调换：MQTT 订阅的主题是按 会话列表[].MQTT主题 算出来的，

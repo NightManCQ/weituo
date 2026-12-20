@@ -34,9 +34,8 @@ type 标签名 = '消息' | '世界' | '我的'
 
 const 当前标签 = ref<标签名>('消息')
 
-// setup 同步取一次，避免 onLoad 之后才赋值导致首帧顶栏 padding / 底栏偏移不对
+// setup 同步取一次，避免 onLoad 之后才赋值导致首帧底栏偏移不对
 const 系统信息 : any = uni.getSystemInfoSync()
-const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
 const 窗口底高 = ref(系统信息.windowBottom ?? 0)
 
 // 根容器最小高度：写死兜底 1200px（超过主流手机视口），避免页面容器（浅色）在深色页底部露出来。
@@ -104,7 +103,6 @@ onLoad((参数) => {
 onShow(() => {
 	已登录.value = 读取当前用户() != null
 	const 信息 : any = uni.getSystemInfoSync()
-	状态栏高.value = 信息.statusBarHeight ?? 0
 	窗口底高.value = 信息.windowBottom ?? 0
 })
 </script>
@@ -112,7 +110,7 @@ onShow(() => {
 <template>
 	<view class="sy_ye" :style="{ minHeight: 页面最小高度 + 'px' }">
 		<!-- 整页唯一一份顶栏：深色设计稿标签都显示，外观按标签切换 -->
-		<ding_lan v-if="显示顶栏" :外观="顶栏外观" :标题="顶栏标题" :状态栏高="状态栏高" :浅色="true">
+		<ding_lan v-if="显示顶栏" :外观="顶栏外观" :标题="顶栏标题" :浅色="true">
 			<!-- 设计稿 header 右侧绿色圆角方块加号按钮（点击展开快捷入口，功能保留） -->
 			<view class="sy_tb_add" @click="切换加号菜单">
 				<image class="sy_tb_add_tu" src="/static/lv_icons/hui_hua/i_add.svg" mode="aspectFit"></image>

@@ -1,5 +1,3 @@
-use std::env;
-
 use argon2::{
     Argon2,
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
@@ -99,9 +97,8 @@ fn 签发访问令牌(
     有效期秒: Option<usize>,
 ) -> Result<String, 应用错误> {
     // 有效期未配置时保持 None（无 exp 长期令牌）；配置后按当前时间推算 exp。
-    let 过期时间 = 有效期秒.map(|秒| {
-        (chrono::Utc::now() + chrono::Duration::seconds(秒 as i64)).timestamp() as usize
-    });
+    let 过期时间 = 有效期秒
+        .map(|秒| (chrono::Utc::now() + chrono::Duration::seconds(秒 as i64)).timestamp() as usize);
     let 令牌内容 = 令牌声明 {
         主体: 用户编号,
         过期时间,
@@ -157,23 +154,14 @@ async fn 查询用户消息主题(
         .into_iter()
         .map(|群组编号| format!("q/{群组编号}"))
         .collect::<Vec<_>>();
-    主题列表.extend(
-        会话编号列表
-            .into_iter()
-            .map(构造会话消息主题),
-    );
+    主题列表.extend(会话编号列表.into_iter().map(构造会话消息主题));
     主题列表.push(构造用户通知主题(用户编号));
     Ok(主题列表)
-}
-
-fn 获取消息地址() -> String {
-    env::var("MQTT_PUBLIC_URL").unwrap_or_else(|_| "ws://localhost:9001/mqtt".into())
 }
 
 #[derive(Serialize)]
 pub(super) struct 消息凭据响应 {
     pub(super) 访问令牌: String,
-    pub(super) 消息地址: String,
 }
 
 /// 重新签发带最新订阅权限的访问令牌。
@@ -196,7 +184,6 @@ pub(super) async fn 刷新消息令牌(
             主题列表,
             状态.访问令牌有效期秒,
         )?,
-        消息地址: 获取消息地址(),
     }))
 }
 
@@ -303,7 +290,6 @@ pub(super) async fn 注册用户(
             访问令牌: 令牌,
             令牌类型: "Bearer",
             用户,
-            消息地址: 获取消息地址(),
         }),
     ))
 }
@@ -312,11 +298,21 @@ pub(super) async fn 登录用户(
     State(状态): State<应用状态>,
     Json(事件内容): Json<登录请求>,
 ) -> Result<Json<认证响应>, 应用错误> {
+    let 登录名 = 事件内容.登录名.trim();
+    // 前端登录页已做必填与长度上限校验，这里再兜一次：
+    // 空串和超长串直接挡在数据库和 Argon2 之外，避免白查一次库、白算一次哈希。
+    // 注意只校验上限不校验下限：历史上密码短于 10 字节的老账号仍要能登录。
+    if 登录名.is_empty() || 事件内容.密码.is_empty() {
+        return Err(应用错误::请求错误("登录名与密码不能为空".into()));
+    }
+    if 登录名.chars().count() > 64 || 事件内容.密码.len() > 128 {
+        return Err(应用错误::请求错误("登录名或密码格式不正确".into()));
+    }
     let 记录 = sqlx::query(
         r#"SELECT "用户编号", "登录名", "密码摘要", "昵称"
            FROM "系统_用户" WHERE "登录名" = $1 AND "账号状态" = '正常'"#,
     )
-    .bind(事件内容.登录名.trim())
+    .bind(登录名)
     .fetch_optional(&状态.数据库)
     .await?
     .ok_or_else(|| 应用错误::未授权("登录名或密码错误".into()))?;
@@ -345,7 +341,6 @@ pub(super) async fn 登录用户(
         访问令牌: 令牌,
         令牌类型: "Bearer",
         用户,
-        消息地址: 获取消息地址(),
     }))
 }
 
@@ -381,8 +376,7 @@ mod 访问令牌测试 {
         let 用户编号 = Uuid::new_v4();
         let 密钥 = "测试用的访问令牌签名密钥";
         let 前瞻 = chrono::Utc::now() + chrono::Duration::seconds(3600);
-        let 令牌 = 签发访问令牌(用户编号, 密钥, vec![], Some(3600))
-            .expect("访问令牌应能签发");
+        let 令牌 = 签发访问令牌(用户编号, 密钥, vec![], Some(3600)).expect("访问令牌应能签发");
         let 声明 = 校验令牌(&令牌, 密钥);
 
         assert_eq!(声明.主体, 用户编号);
@@ -410,12 +404,10 @@ mod 访问令牌测试 {
         let mut 校验规则 = Validation::default();
         校验规则.required_spec_claims.remove("exp");
         校验规则.leeway = 0;
-        assert!(decode::<令牌声明>(
-            &令牌,
-            &DecodingKey::from_secret(密钥.as_bytes()),
-            &校验规则
-        )
-        .is_err());
+        assert!(
+            decode::<令牌声明>(&令牌, &DecodingKey::from_secret(密钥.as_bytes()), &校验规则)
+                .is_err()
+        );
     }
 
     #[test]

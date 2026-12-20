@@ -14,6 +14,7 @@ import { 图标路径 } from './组件/图标'
 import type { 聊天消息, 群聊成员详情, 群聊详细信息, 用户 } from '../../common/类型'
 import { 创建编号, 发送请求, 读取当前用户 } from '../../common/网络'
 import { 订阅实时事件 } from '../../common/实时'
+import { 顶栏返回 } from '../../common/顶栏'
 import type { 实时事件 } from '../../common/实时'
 import { 设置当前打开会话, 清除当前打开会话, 清零会话新消息条数 } from '../../状态/会话列表'
 import { 格式化日期标签, 格式化消息时间, 消息日期键 } from '../xiaoxi/时间'
@@ -112,6 +113,8 @@ let 语音起始纵坐标 = 0;
 
 const 输入草稿 = ref('');
 const 聊天输入框 = ref(null);
+// 发送后补焦用的延时器；不用 :focus 属性绑定，App 端属性为 false 时会压住用户点击聚焦
+let 补焦计时器 : any = null;
 const 消息流容器 = ref(null);
 const 引用消息 = ref(null);
 const 已发送语音中 = ref(null);
@@ -579,17 +582,16 @@ function 滚动到底部(平滑 = true) {
   });
 }
 
+/**
+ * 顶栏返回：转账 / 红包子页面先退回聊天视图，其余走全项目统一的顶栏返回规则。
+ */
 function 返回上一页() {
   if (当前子页面.value === '转账' || 当前子页面.value === '红包') {
     当前子页面.value = '聊天';
     return;
   }
-  uni.navigateBack({
-    success: () => {
-      播放中语音块.value = null;
-    },
-    fail: () => 显示轻提示('返回消息列表')
-  });
+  播放中语音块.value = null;
+  顶栏返回();
 }
 
 function 打开聊天设置() {
@@ -663,12 +665,19 @@ function 切换委托详情() {
 
 function 切换扩展抽屉() {
   是否打开抽屉.value = !是否打开抽屉.value;
-  if (是否打开抽屉.value) 是否打开表情.value = false;
+  if (是否打开抽屉.value) {
+    是否打开表情.value = false;
+    // 抽屉与表情面板是输入栏上方的整块区域，打开时让键盘让位
+    收起键盘();
+  }
 }
 
 function 切换表情面板() {
   是否打开表情.value = !是否打开表情.value;
-  if (是否打开表情.value) 是否打开抽屉.value = false;
+  if (是否打开表情.value) {
+    是否打开抽屉.value = false;
+    收起键盘();
+  }
 }
 
 function 切换语音模式() {
@@ -676,16 +685,49 @@ function 切换语音模式() {
   if (是否语音模式.value) {
     是否打开表情.value = false;
     是否打开抽屉.value = false;
-  } else if (是否正在录音.value) {
+    return;
+  }
+  if (是否正在录音.value) {
     停止录音(false);
     引用消息.value = null;
   }
+  // 切回文本输入：textarea 是 v-else 重新挂载的新元素，切换这一瞬间它还不存在，
+  // 不补焦的话输入框没有焦点、键盘也不会弹。必须等 DOM 更新后再 focus。
+  nextTick(() => {
+    if (聊天输入框.value != null) 聊天输入框.value.focus();
+  });
+  // 再兜一次：部分平台要等挂载彻底完成才接受 focus
+  发送后保持焦点();
 }
 
 function 聚焦输入框() {
   nextTick(() => {
     if (聊天输入框.value) 聊天输入框.value.focus();
   });
+}
+
+/**
+ * 发送后把焦点还给输入框，保证能接着输入下一条。
+ * Web 端按键盘发送键后输入框会失焦，同步补一次就能保持；
+ * App 端点击发送按钮造成的失焦发生在点击事件之后，同步补焦会被盖掉，
+ * 所以等这次点击走完再补一次。全程不动 focus 属性，避免先失焦再聚焦造成页面闪烁。
+ */
+function 发送后保持焦点() {
+  if (聊天输入框.value != null) 聊天输入框.value.focus();
+  if (补焦计时器 != null) clearTimeout(补焦计时器);
+  补焦计时器 = setTimeout(() => {
+    if (聊天输入框.value != null) 聊天输入框.value.focus();
+    补焦计时器 = null;
+  }, 80);
+}
+
+/**
+ * 主动让输入框失焦并收起键盘。
+ * textarea 开了 hold-keyboard 后，点页面其它区域不再自动收键盘，
+ * 所以进入整屏子页面、弹窗这类必须让出屏幕的场景时要显式收一次。
+ */
+function 收起键盘() {
+  if (聊天输入框.value != null) 聊天输入框.value.blur();
 }
 
 function 追加表情(表情) {
@@ -747,14 +789,15 @@ function 追加我的消息块(消息块) {
 }
 
 function 发送消息() {
+  // 发送动作本身会让输入框失焦（点按钮、键盘发送键、清空草稿都会触发），先把焦点还回去
+  if (!是否语音模式.value) 发送后保持焦点();
+
   const 文本 = 输入草稿.value.trim();
   if (!文本) return;
 
   const 引用 = 引用消息.value ? { ...引用消息.value } : null;
   输入草稿.value = '';
   引用消息.value = null;
-  // 点发送按钮会把输入框焦点抢走，立刻还回去：App 端键盘保持弹出，可以接着输入下一条
-  if (聊天输入框.value != null) 聊天输入框.value.focus();
 
   // 真实会话：交给后端落库，消息由接口回显 + MQTT 推送，按消息编号去重
   if (
@@ -1079,19 +1122,24 @@ function 点击工具项(工具) {
   } else if (工具.键 === '转账') {
     是否打开抽屉.value = false;
     成员搜索词.value = '';
+    收起键盘();
     当前子页面.value = '转账';
   } else if (工具.键 === '红包') {
     是否打开抽屉.value = false;
+    收起键盘();
     当前子页面.value = '红包';
   } else if (工具.键 === '语音通话' || 工具.键 === '视频通话') {
     是否打开抽屉.value = false;
+    收起键盘();
     发起通话会话(工具.键 === '视频通话' ? 'video' : 'voice');
   } else if (工具.键 === '群投票') {
+    收起键盘();
     群投票弹窗.value = true;
   }
 }
 
 function 打开大图预览(图片列表, 索引) {
+  收起键盘();
   大图预览.图片列表 = 图片列表;
   大图预览.索引 = 索引;
   大图预览.打开 = true;
@@ -1236,6 +1284,7 @@ function 重新提交验收(来源卡片) {
 }
 
 function 打开修改意见弹窗(来源卡片) {
+  收起键盘();
   待修改委托卡片 = 来源卡片 || null;
   修改意见弹窗.草稿 = 是否群聊.value
     ? '绿叶围巾边缘可以再提亮一点，辛苦大家微调~'
@@ -1569,12 +1618,12 @@ onBeforeUnmount(() => {
   播放中语音块.value = null;
   取消订阅实时?.();
   取消订阅实时 = null;
+  // #ifdef WEB
+  停止网页键盘监听();
+  // #endif
 });
 
 const 系统信息 : any = uni.getSystemInfoSync();
-let 初始状态栏 = 0;
-if (系统信息 != null && 系统信息.statusBarHeight != null) 初始状态栏 = 系统信息.statusBarHeight as number;
-const 状态栏高 = ref(初始状态栏);
 let 初始底部安全 = 0;
 if (系统信息 != null && 系统信息.safeAreaInsets != null && 系统信息.safeAreaInsets.bottom != null) {
   初始底部安全 = 系统信息.safeAreaInsets.bottom as number;
@@ -1582,6 +1631,89 @@ if (系统信息 != null && 系统信息.safeAreaInsets != null && 系统信息.
 const 底部安全高 = ref(初始底部安全);
 const 顶栏高 = ref(0);
 const 底栏高 = ref(0);
+
+// 键盘高度：App 走 textarea 的 keyboardheightchange，H5 走 visualViewport。
+// 底栏用它把自己抬到键盘上沿，顶栏保持 fixed 不动。
+const 键盘高 = ref(0);
+
+/** 键盘高度变化后统一走这里：抬底栏 + 让最后一条消息重新贴到输入栏上方 */
+function 应用键盘高度(高度 : number) {
+  const 新高度 = 高度 > 0 ? 高度 : 0;
+  if (键盘高.value == 新高度) return;
+  键盘高.value = 新高度;
+  nextTick(() => {
+    测量固定栏();
+    滚动到底部(false);
+  });
+}
+
+/** App 端：textarea 的 keyboardheightchange 事件 */
+function 键盘高度变化(事件 : any) {
+  if (事件 == null || 事件.detail == null) return;
+  const 高度 = 事件.detail.height;
+  if (typeof 高度 == 'number') 应用键盘高度(高度 as number);
+}
+
+// #ifdef WEB
+/**
+ * H5 端没有 keyboardheightchange，用 visualViewport 推算键盘高度。
+ *
+ * 键盘弹起时浏览器会压缩可视区，但压缩量不等于键盘高度：地址栏、底部操作栏同时伸缩，
+ * 页面还可能被浏览器整体上推，这几段都会被算进去，底栏就会抬得比键盘还高。
+ *
+ * 所以只在输入框聚焦那一刻记一次压缩量当基准（此时键盘还没弹起），
+ * 之后只抬「相对基准多出来的那部分」。键盘收起时把底栏放回原位。
+ *
+ * 只监听 resize：scroll 是键盘动画中途的平移，拿它刷新基准会把基准污染成「已平移」的值。
+ */
+let 网页键盘监听 : any = null;
+let 网页基准压缩 = 0;
+
+function 读取网页压缩高度() : number {
+  const 视口 : any = (window as any).visualViewport;
+  if (视口 == null) return 0;
+  return window.innerHeight - 视口.height - 视口.offsetTop;
+}
+
+function 启动网页键盘监听() {
+  const 视口 : any = (window as any).visualViewport;
+  if (视口 == null) return;
+  网页基准压缩 = 读取网页压缩高度();
+  网页键盘监听 = () => {
+    const 键盘高度 = 读取网页压缩高度() - 网页基准压缩;
+    // 差值很小说明键盘没有弹起（或已收起），保持底栏贴底
+    应用键盘高度(键盘高度 > 2 ? 键盘高度 : 0);
+  };
+  视口.addEventListener('resize', 网页键盘监听);
+}
+function 停止网页键盘监听() {
+  const 视口 : any = (window as any).visualViewport;
+  if (视口 == null || 网页键盘监听 == null) return;
+  视口.removeEventListener('resize', 网页键盘监听);
+  网页键盘监听 = null;
+}
+// #endif
+
+/**
+ * 输入框聚焦：H5 端在键盘弹起前记一次压缩量当基准。
+ * 键盘已经弹起时（发送后补焦）不能重记，否则基准里会带上键盘高度，底栏就再也抬不起来。
+ */
+function 输入框聚焦() {
+  // #ifdef WEB
+  if (键盘高.value == 0) 网页基准压缩 = 读取网页压缩高度();
+  // #endif
+}
+
+/**
+ * 输入框失焦：H5 端把底栏放回原位。
+ * App 端不处理：键盘高度由 keyboardheightchange 驱动，失焦早于键盘完全收起，
+ * 提前归零会被随后的高度事件再拉回来，造成底栏抖动。
+ */
+function 输入框失焦() {
+  // #ifdef WEB
+  应用键盘高度(0);
+  // #endif
+}
 
 function 测量固定栏() {
   uni.createSelectorQuery().select('.ding_bu_dao_hang').boundingClientRect((矩形 : any) => {
@@ -1663,6 +1795,9 @@ onMounted(() => {
     首屏定位定时器 = null;
     滚动到底部(false);
   }, 120);
+  // #ifdef WEB
+  启动网页键盘监听();
+  // #endif
 });
 
 /* uni-app x 对「@click="方法(循环变量)"」的内联传参绑定不可靠，
@@ -1760,8 +1895,8 @@ function 消息长按开始事件(事件 : any) {
 
     <!-- 主页面：聊天消息流（常驻挂载，最小重绘策略） -->
     <view class="ye_mian_wai_ke">
-    <!-- 顶部上下文导航栏 -->
-    <view class="ding_bu_dao_hang" :style="{ paddingTop: 状态栏高 + 'px' }">
+    <!-- 顶部上下文导航栏：状态栏留白交给 CSS 变量，与其它顶栏同源 -->
+    <view class="ding_bu_dao_hang">
       <view class="dao_hang_nei_rong">
         <view class="heng_pai zhan_man dui_qi_zhong jian_ju_10">
           <view class="tu_biao_an_niu" @click="返回上一页">
@@ -1841,8 +1976,9 @@ function 消息长按开始事件(事件 : any) {
     <!-- 固定顶栏占位 -->
     <view :style="{ height: 顶栏高 + 'px' }"></view>
 
-    <!-- 主体页面级滚动消息流 -->
-    <view ref="消息流容器" class="xiao_xi_liu_zhu_ti" :style="{ paddingBottom: (底栏高 + 16) + 'px' }" @scroll="关闭消息操作框">
+    <!-- 主体页面级滚动消息流：键盘弹起时底栏被抬高，底部要多留出键盘高度，
+         否则页面不够长，最后一条消息滚不到输入栏上方 -->
+    <view ref="消息流容器" class="xiao_xi_liu_zhu_ti" :style="{ paddingBottom: (底栏高 + 16 + 键盘高) + 'px' }" @scroll="关闭消息操作框" @click="收起键盘">
       <template v-for="条目 in 当前消息流" :key="条目.编号">
         <!-- 1. 系统通知胶囊 -->
         <view v-if="条目.类型 === '系统'" class="heng_pai ju_zhong">
@@ -1975,8 +2111,10 @@ function 消息长按开始事件(事件 : any) {
       <view class="xiao_xi_liu_mo_wei"></view>
     </view>
 
-    <!-- 底部固定输入栏、引用条、表情面板与扩展工具抽屉 -->
-    <view class="di_bu_shu_ru_lan" :style="{ paddingBottom: 底部安全高 + 'px' }">
+    <!-- 底部固定输入栏、引用条、表情面板与扩展工具抽屉。
+         键盘弹起时把整条底栏抬到键盘上沿（bottom = 键盘高），
+         键盘已经盖住底部安全区，所以这时不再叠加 底部安全高。 -->
+    <view class="di_bu_shu_ru_lan" :style="{ bottom: 键盘高 + 'px', paddingBottom: (键盘高 > 0 ? 0 : 底部安全高) + 'px' }">
       <view v-if="是否已归档" class="gui_dang_di_bu_tiao">
         <view class="heng_pai zhan_man dui_qi_zhong jian_ju_8">
           <image class="tu_biao_zi_ti tu_biao_18 yan_se_ci_wen"  :src="图标路径('lock_dark')" />
@@ -2037,21 +2175,26 @@ function 消息长按开始事件(事件 : any) {
         </view>
 
         <view v-else class="shu_ru_jiao_nang_he">
-          <textarea ref="聊天输入框" v-model="输入草稿" :placeholder="输入框提示语" class="liao_tian_wen_ben_yu" rows="1" @confirm="发送消息" confirm-type="send"></textarea>
+          <!-- confirm-hold：点键盘「发送」后框架不再主动 blur 输入框，避免焦点丢失后又被补焦造成键盘收起再弹出；
+               hold-keyboard：聚焦状态下点页面其它区域（发送按钮、表情、工具）不收起键盘。
+               adjust-position=false：关掉 App 默认的「transform 上移整页」，否则固定顶栏会被键盘顶出屏幕；
+               底栏改由 keyboardheightchange（App）/ visualViewport（H5）拿到键盘高度后自己抬到键盘上沿。
+               focus/blur：H5 端在聚焦那一刻记压缩量基准，失焦时把底栏放回原位。 -->
+          <textarea ref="聊天输入框" v-model="输入草稿" :placeholder="输入框提示语" class="liao_tian_wen_ben_yu" rows="1" @confirm="发送消息" confirm-type="send" :confirm-hold="true" :hold-keyboard="true" :adjust-position="false" @keyboardheightchange="键盘高度变化" @focus="输入框聚焦" @blur="输入框失焦"></textarea>
           <view class="biao_qing_an_niu_32 jj_l_8" @click="切换表情面板">
             <image class="tu_biao_zi_ti tu_biao_20"  :class="是否打开表情 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'" :src="图标路径(是否打开表情 ? 'sentiment_satisfied_primary' : 'sentiment_satisfied')" />
           </view>
         </view>
 
-        <view class="yuan_xing_an_niu_40" :class="是否语音模式 ? 'yuan_xing_an_niu_zhu_se' : 'yuan_xing_an_niu_qian_hui'" @click="切换语音模式">
+        <view class="yuan_xing_an_niu_40 jj_l_8" :class="是否语音模式 ? 'yuan_xing_an_niu_zhu_se' : 'yuan_xing_an_niu_qian_hui'" @click="切换语音模式">
           <image class="tu_biao_zi_ti tu_biao_20"  :class="是否语音模式 ? 'yan_se_bai' : 'yan_se_ci_wen'" :src="图标路径(是否语音模式 ? 'keyboard' : 'mic')" />
         </view>
 
-        <view class="yuan_xing_an_niu_40" :class="是否打开抽屉 ? 'yuan_xing_an_niu_zhu_se' : 'yuan_xing_an_niu_qian_hui'" @click="切换扩展抽屉">
+        <view class="yuan_xing_an_niu_40 jj_l_8" :class="是否打开抽屉 ? 'yuan_xing_an_niu_zhu_se' : 'yuan_xing_an_niu_qian_hui'" @click="切换扩展抽屉">
           <image class="tu_biao_zi_ti tu_biao_22"  :class="[是否打开抽屉 ? 'yan_se_bai' : 'yan_se_ci_wen', 是否打开抽屉 ? 'xuan_zhuan_45' : '']" :src="图标路径(是否打开抽屉 ? 'add_white' : 'add')" />
         </view>
 
-        <view class="yuan_xing_an_niu_40 yuan_xing_an_niu_zhu_se" @click="发送消息">
+        <view class="yuan_xing_an_niu_40 yuan_xing_an_niu_zhu_se jj_l_8" @click="发送消息">
           <image class="tu_biao_zi_ti tu_biao_19 yan_se_bai"  :src="图标路径('send')" />
         </view>
       </view>
@@ -2567,6 +2710,8 @@ function 消息长按开始事件(事件 : any) {
       margin-left: auto;
       margin-right: auto;
       z-index: 20;
+      /* 状态栏留白交给 CSS 变量，App 端自动响应状态栏高度变化 */
+      padding-top: var(--status-bar-height, 0px);
       background-color: #FFFFFF;
       flex-shrink: 0;
       box-sizing: border-box;

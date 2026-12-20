@@ -6,7 +6,7 @@
 	// 本页由首页 pages/shou_ye/shou_ye 用 v-show 当组件挂载，自身不渲染顶栏与底栏：
 	// 顶栏统一由首页 ding_lan 渲染（标题「消息」+ 右侧绿色加号菜单），
 	// 底栏统一由首页 di_lan 渲染（消息 / 世界 / 我的 三项，保持 3 个图标）。
-	// 本页只保留顶部占位（64 + 状态栏高）与底部占位（96 + 窗口底高）做避让。
+	// 本页只保留顶部占位（状态栏留白 + 61px 顶栏行）与底部占位（96 + 窗口底高）做避让。
 
 	import type { 用户, 消息会话, 同意好友申请结果 } from '../../common/类型'
 	import { 刷新消息访问权限 } from '../../common/实时'
@@ -54,7 +54,6 @@
 	// 本页既是独立页面，也会被首页当组件挂载；组件的 onLoad 不会触发，
 	// 所以窗口信息在 setup 期间同步取一次，两种挂载方式都能拿到正确的顶栏/底栏偏移。
 	const 系统信息 : any = uni.getSystemInfoSync()
-	const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
 	// di_lan 会抬到 windowBottom 之上，页面底部占位要同步加这段高度
 	const 窗口底高 = ref(系统信息.windowBottom ?? 0)
 	const 按下键 = ref('')
@@ -264,14 +263,14 @@
 
 		if (类型 == '好友') {
 			uni.navigateTo({
-				url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(关联编号)}`,
+				url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(关联编号)}`,
 			})
 			return
 		}
 
 		if (类型 == '群聊') {
 			uni.navigateTo({
-				url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话编号)}`,
+				url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话编号)}`,
 			})
 			return
 		}
@@ -283,7 +282,7 @@
 				return
 			}
 			uni.navigateTo({
-				url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=委托&bian_hao=${encodeURIComponent(任务编号)}`,
+				url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=委托&bian_hao=${encodeURIComponent(任务编号)}`,
 			})
 		}
 	}
@@ -337,7 +336,7 @@
 					await 刷新消息访问权限()
 					// 同意接口只返回 会话编号/好友编号，不返回名称；标题直接用验证卡片上的对方昵称
 					uni.navigateTo({
-						url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(结果.会话编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(结果.好友编号)}`,
+						url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(结果.会话编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(结果.好友编号)}`,
 					})
 				} else {
 					await 发送请求(`/my/friend-requests/${encodeURIComponent(会话.会话编号)}/reject`, {
@@ -353,7 +352,7 @@
 					// 入群后要订阅 q/群组编号，同样需要重新签发令牌
 					await 刷新消息访问权限()
 					uni.navigateTo({
-						url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话.关联编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话.关联编号)}`,
+						url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(会话.关联编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话.关联编号)}`,
 					})
 				} else {
 					移除会话(会话.会话编号, '群邀请')
@@ -398,8 +397,8 @@
 <template>
 	<view class="hh_ye">
 		<view class="hh_nei_rong">
-			<!-- 顶栏占位：首页统一渲染 fixed 顶栏（60px + 1px 底边 + 状态栏高） -->
-			<view :style="{ height: (61 + 状态栏高) + 'px' }"></view>
+			<!-- 顶栏占位：首页统一渲染 fixed 顶栏（60px + 1px 底边），状态栏留白用 CSS 变量与顶栏同源 -->
+			<view class="hh_ding_zhan_wei"><view class="hh_ding_zhan_wei_hang"></view></view>
 
 			<!-- 设计稿 OngoingQuestBanner：白底 section + 扁平委托卡 -->
 			<view class="hh_hud_qu">
@@ -489,6 +488,10 @@
 	/* 页面级自然滚动：根容器不锁死高度，由内容撑开；首页 sy_ye 已保证浅色底与最小高度 */
 	.hh_ye { display: flex; flex-direction: column; width: 100%; background-color: #F8FAF8; }
 	.hh_nei_rong { display: flex; flex-direction: column; width: 100%; }
+	/* 顶栏占位：外层只留状态栏留白，内层是首页 ding_lan 的 60px 标题行 + 1px 底边。
+	   分两层是因为默认 border-box，写在一起会把留白算进 61px 里。 */
+	.hh_ding_zhan_wei { display: flex; flex-direction: column; width: 100%; padding-top: var(--status-bar-height, 0px); }
+	.hh_ding_zhan_wei_hang { width: 100%; height: 61px; }
 	.hh_di_zhan_wei { height: 96px; }
 
 	/* 设计稿 OngoingQuestBanner */

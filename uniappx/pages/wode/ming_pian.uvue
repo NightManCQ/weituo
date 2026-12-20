@@ -3,7 +3,7 @@
 	import { onLoad } from '@dcloudio/uni-app'
 
 	// 设计图「设计图/我的/二维码名片.htm」（浅色绿主题）的 1:1 实现。
-	// 结构：固定顶栏（返回 + 个人名片 / 普通群聊 / 委托群聊 三 Tab）
+	// 结构：顶栏（components/zi_ye_ding_lan 的返回 + 下方插槽里的 个人名片 / 普通群聊 / 委托群聊 三 Tab）
 	// → 白色圆角卡片（身份区 + 委托群聊关联委托横幅 + 二维码区 + 保存图片/分享名片）
 	// → 底部提示条（安全说明 + 刷新样式）→ 顶部深灰胶囊 Toast。
 	//
@@ -106,15 +106,6 @@
 		当前标签.value = 键
 	}
 
-	function 返回() {
-		const 栈 = getCurrentPages()
-		if (栈.length > 1) {
-			uni.navigateBack()
-		} else {
-			显示提示('返回上一页')
-		}
-	}
-
 	// showToast: false —— 设计稿只显示自己的顶部胶囊 Toast，不要 uni 内置的居中提示
 	function 复制内容(值 : string, 名称 : string) {
 		uni.setClipboardData({
@@ -167,30 +158,25 @@
 
 <template>
 	<view class="mp_ye" :style="{ minHeight: 页面最小高 + 'px' }">
-		<!-- 固定顶栏：返回按钮 + 三段式名片类型切换（设计稿 sticky header + 白底底边） -->
-		<view class="mp_ding" :style="{ paddingTop: 状态栏高 + 'px' }">
-			<view class="mp_ding_hang">
-				<view class="mp_fan_an" @click="返回">
-					<image class="mp_tu_20" src="/static/lv_icons/mingpian/arrow_back.svg" mode="aspectFit"></image>
-				</view>
-			</view>
-			<view class="mp_tab_qu">
-				<view class="mp_tab_ka">
-					<view class="mp_tab_an" :class="当前标签 == 'personal' ? 'mp_tab_an_ji' : ''" @click="切到标签('personal')">
-						<text :class="当前标签 == 'personal' ? 'mp_tab_zi_ji' : 'mp_tab_zi'">个人名片</text>
-					</view>
-					<view class="mp_tab_an mp_tab_an_hou" :class="当前标签 == 'group' ? 'mp_tab_an_ji' : ''" @click="切到标签('group')">
-						<text :class="当前标签 == 'group' ? 'mp_tab_zi_ji' : 'mp_tab_zi'">普通群聊</text>
-					</view>
-					<view class="mp_tab_an mp_tab_an_hou" :class="当前标签 == 'bounty' ? 'mp_tab_an_ji' : ''" @click="切到标签('bounty')">
-						<text :class="当前标签 == 'bounty' ? 'mp_tab_zi_ji' : 'mp_tab_zi'">委托群聊</text>
+		<!-- 顶栏统一用 components/zi_ye_ding_lan：返回按钮 + 下方插槽放三段式名片类型切换。
+		     切换区自带底边，所以关掉组件底边，避免出现两条线。 -->
+		<zi_ye_ding_lan :下方高度="57" :显示底边="false">
+			<template v-slot:xia_fang>
+				<view class="mp_tab_qu">
+					<view class="mp_tab_ka">
+						<view class="mp_tab_an" :class="当前标签 == 'personal' ? 'mp_tab_an_ji' : ''" @click="切到标签('personal')">
+							<text :class="当前标签 == 'personal' ? 'mp_tab_zi_ji' : 'mp_tab_zi'">个人名片</text>
+						</view>
+						<view class="mp_tab_an mp_tab_an_hou" :class="当前标签 == 'group' ? 'mp_tab_an_ji' : ''" @click="切到标签('group')">
+							<text :class="当前标签 == 'group' ? 'mp_tab_zi_ji' : 'mp_tab_zi'">普通群聊</text>
+						</view>
+						<view class="mp_tab_an mp_tab_an_hou" :class="当前标签 == 'bounty' ? 'mp_tab_an_ji' : ''" @click="切到标签('bounty')">
+							<text :class="当前标签 == 'bounty' ? 'mp_tab_zi_ji' : 'mp_tab_zi'">委托群聊</text>
+						</view>
 					</view>
 				</view>
-			</view>
-		</view>
-
-		<!-- 固定顶栏占位：返回行 56 + 切换区（pt 4 + 胶囊 40 + pb 12 + 底边 1） -->
-		<view :style="{ height: (状态栏高 + 113) + 'px' }"></view>
+			</template>
+		</zi_ye_ding_lan>
 
 		<!-- Main Content：px-4 pt-5 pb-10，两端对齐（卡片 + 底部提示条） -->
 		<view class="mp_zhu">
@@ -301,7 +287,6 @@
 	   本地只有 PJS，统一按字重映射 PJS400/600/700，App 端不依赖外链。 */
 
 	/* 通用图标尺寸 */
-	.mp_tu_20 { width: 20px; height: 20px; }
 	.mp_tu_22 { width: 22px; height: 22px; }
 	.mp_tu_18 { width: 18px; height: 18px; }
 
@@ -315,36 +300,7 @@
 	}
 
 	/* ---------- 固定顶栏 ---------- */
-	.mp_ding {
-		position: fixed;
-		left: 0;
-		right: 0;
-		top: 0;
-		z-index: 100;
-		background-color: #FFFFFF;
-	}
-	.mp_ding_hang {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		width: 100%;
-		max-width: 448px;
-		height: 56px;
-		margin-left: auto;
-		margin-right: auto;
-		padding-left: 16px;
-		padding-right: 16px;
-	}
-	.mp_fan_an {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 36px;
-		height: 36px;
-		border-radius: 12px;
-		background-color: #F2F4F2;
-		flex-shrink: 0;
-	}
+	/* ---------- 顶栏下方插槽：名片类型切换区（自带底边） ---------- */
 	.mp_tab_qu {
 		width: 100%;
 		max-width: 448px;

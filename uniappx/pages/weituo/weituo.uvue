@@ -63,7 +63,6 @@
 
 	const 收藏键 = '委托收藏'
 
-	const 状态栏高 = ref(0)
 	const 委托编号 = ref('')
 	const 委托 = ref<任务 | null>(null)
 	const 当前用户 = ref<用户 | null>(null)
@@ -581,7 +580,7 @@
 			const 结果 = await 发送请求<{ 群组编号 : string }>('/tasks/' + encodeURIComponent(单.任务编号) + '/group-chat')
 			// 委托群聊按群组编号进真实群聊会话，任务编号只作业务标识带走
 			uni.navigateTo({
-				url: '/pages/yong_hu/dui_hua?hui_hua=' + encodeURIComponent(结果.群组编号) + '&ming_cheng=' + encodeURIComponent(单.标题) + '&lei_xing=群聊&bian_hao=' + encodeURIComponent(单.任务编号),
+				url: '/pages/yong_hu/liao_tian_xiao_xi?hui_hua=' + encodeURIComponent(结果.群组编号) + '&ming_cheng=' + encodeURIComponent(单.标题) + '&lei_xing=群聊&bian_hao=' + encodeURIComponent(单.任务编号),
 			})
 		} catch (原因) {
 			提示(原因 instanceof Error ? 原因.message : '打开委托会话失败')
@@ -636,8 +635,6 @@
 	/* ---------------- 生命周期 ---------------- */
 
 	onLoad((参数) => {
-		const 信息 = uni.getSystemInfoSync()
-		状态栏高.value = 信息.statusBarHeight ?? 0
 		const 编号 = 参数['id']
 		委托编号.value = 编号 == null ? '' : '' + 编号
 		当前用户.value = 读取当前用户()
@@ -672,7 +669,7 @@
 <template>
 	<view class="wt_ye">
 		<!-- 固定顶栏：与设计稿一致，返回按钮由 ding_lan 内部按页面栈判断 -->
-		<ding_lan 外观="委托详情" :显示返回="true" :状态栏高="状态栏高">
+		<ding_lan 外观="委托详情" :显示返回="true">
 			<view class="wt_ding_tou">
 				<image class="wt_ding_tou_tu" src="/static/wei_tuo/icons/person.svg" mode="aspectFit"></image>
 			</view>
@@ -680,7 +677,8 @@
 
 		<!-- 页面级滚动：内容由页面自身撑开，顶栏/底部操作栏仍为 fixed -->
 		<view class="wt_nei_rong">
-			<view :style="{ height: (64 + 状态栏高) + 'px' }"></view>
+			<!-- 顶栏占位：状态栏留白用 CSS 变量，与 ding_lan 顶栏同源，不会错位 -->
+			<view class="wt_ding_zhan_wei"><view class="wt_ding_zhan_wei_hang"></view></view>
 
 			<!-- 加载 / 错误：只在拿不到委托时占位，避免整页空白或假数据 -->
 			<view v-if="正在加载" class="wt_zhuang_tai_ka">
@@ -1005,6 +1003,15 @@
 		flex-direction: column;
 		width: 100%;
 	}
+	/* 顶栏占位：外层只留状态栏留白，内层是 ding_lan 的 64px 内容行。
+	   分两层是因为默认 border-box，写在一起会把留白算进 64px 里。 */
+	.wt_ding_zhan_wei {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		padding-top: var(--status-bar-height, 0px);
+	}
+	.wt_ding_zhan_wei_hang { width: 100%; height: 64px; }
 
 	/* ---------- 顶栏右侧插槽内容（顶栏本体样式在 components/ding_lan 里） ---------- */
 	.wt_ding_tou {

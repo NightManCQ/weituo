@@ -159,9 +159,11 @@ async function 连接() {
       if (令牌 == "") return;
       当前身份键 = `${用户信息.用户编号}:${令牌}`;
 
-      // 地址来自全局变量（登录页登录前填写或使用默认值）；
+      // 地址来自全局变量（登录页必填）；没填就不连，避免拼出 ws://:8083/mqtt 这种空主机地址
+      const 原始MQTT地址 = MQTT地址.value.trim();
+      if (原始MQTT地址.length == 0) return;
       // Web 走 WebSocket(路径 /mqtt)，Android App 原生插件走 mqtt://host:1883
-      const 地址 = 构造MQTT地址(MQTT地址.value);
+      const 地址 = 构造MQTT地址(原始MQTT地址);
 
       await emqxMqtt.连接({
         地址,
@@ -228,7 +230,6 @@ export async function 断开实时消息() {
 
 type 消息凭据 = {
   访问令牌: string;
-  消息地址: string;
 };
 
 /**

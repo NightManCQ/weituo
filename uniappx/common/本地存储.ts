@@ -3,6 +3,21 @@ const 令牌键 = "访问令牌";
 const MQTT地址键 = "MQTT地址";
 const API地址键 = "API地址";
 const 委托位置键 = "委托位置";
+const 服务地址版本键 = "服务地址版本";
+
+/**
+ * 服务地址配置版本。默认开发主机变化时递增。
+ * 版本对不上就把本地存的接口/MQTT 地址当过期数据清掉，
+ * 否则存储里的旧 IP（比如已下线的 192.168.1.106）会一直盖住「全局.ts」里的新默认值。
+ * 3 版：接口主机改为 192.168.1.101，MQTT 主机改为 192.168.1.103。
+ */
+const 服务地址版本 = 3;
+
+/** 本地存的服务地址是否属于当前版本；没存过版本号的老数据也算过期 */
+function 服务地址已过期(): boolean {
+  const 已存版本 = uni.getStorageSync(服务地址版本键);
+  return typeof 已存版本 != "number" || 已存版本 != 服务地址版本;
+}
 
 export function 存储用户信息(数据: Any): void {
   uni.setStorageSync(用户信息键, 数据);
@@ -50,36 +65,36 @@ export function 移除令牌(): void {
 
 export function 存储MQTT地址(地址: string): void {
   uni.setStorageSync(MQTT地址键, 地址);
+  uni.setStorageSync(服务地址版本键, 服务地址版本);
   uni.removeStorageSync("renwu_mqtt_url");
 }
 
 export function 读取MQTT地址(): string {
-  const 地址 = uni.getStorageSync(MQTT地址键);
-  if (typeof 地址 == "string") return 地址;
-
-  const 旧地址 = uni.getStorageSync("renwu_mqtt_url");
-  if (typeof 旧地址 == "string") {
-    存储MQTT地址(旧地址);
-    return 旧地址;
+  // 旧版本存的地址可能指向已废弃的开发主机，直接作废、回落到默认值
+  if (服务地址已过期()) {
+    uni.removeStorageSync(MQTT地址键);
+    uni.removeStorageSync("renwu_mqtt_url");
+    return "";
   }
-  return "";
+  const 地址 = uni.getStorageSync(MQTT地址键);
+  return typeof 地址 == "string" ? 地址 : "";
 }
 
 export function 存储API地址(地址: string): void {
   uni.setStorageSync(API地址键, 地址);
+  uni.setStorageSync(服务地址版本键, 服务地址版本);
   uni.removeStorageSync("renwu_api_base");
 }
 
 export function 读取API地址(): string {
-  const 地址 = uni.getStorageSync(API地址键);
-  if (typeof 地址 == "string") return 地址;
-
-  const 旧地址 = uni.getStorageSync("renwu_api_base");
-  if (typeof 旧地址 == "string") {
-    存储API地址(旧地址);
-    return 旧地址;
+  // 旧版本存的地址可能指向已废弃的开发主机，直接作废、回落到默认值
+  if (服务地址已过期()) {
+    uni.removeStorageSync(API地址键);
+    uni.removeStorageSync("renwu_api_base");
+    return "";
   }
-  return "";
+  const 地址 = uni.getStorageSync(API地址键);
+  return typeof 地址 == "string" ? 地址 : "";
 }
 
 export function 存储委托位置(位置: Any): void {

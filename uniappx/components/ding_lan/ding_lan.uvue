@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { 顶栏返回 } from '../../common/顶栏'
 
 /**
  * 设计稿页面的固定顶栏合并组件：
@@ -7,34 +7,18 @@ import { computed } from 'vue'
  *   外观='委托详情' → Connect & Create / LINKQUEST NET（原 .wt_ding_lan）
  *   外观='我的委托' → 单行大标题 My Delegations（设计图/我的委托.html 的顶栏，无 logo / 副标题）
  * 右侧图标按钮区（原 .hh_tu_an_niu 那一组）交给默认插槽，页面自己排内容。
- * 返回按钮由 显示返回 用 v-if 控制；直接打开页面时没有上一页，退回会话列表。
+ * 返回按钮由 显示返回 用 v-if 控制，行为统一走 common/顶栏.ts 的 顶栏返回()。
+ *
+ * 状态栏留白：统一用 CSS 变量 --status-bar-height（App 4.61+ 会自动响应状态栏高度变化），
+ * 不再由页面传 状态栏高 —— 页面与顶栏各取一次 JS 值容易不同步，CSS 变量天然同源。
  */
 const 属性 = defineProps({
 	外观: { type: String, default: '会话列表' },
 	标题: { type: String, default: '' },
 	显示返回: { type: Boolean, default: false },
-	// 页面要用 64 + 状态栏高 做内容占位，所以两边共用同一个值；不传时组件自己取
-	状态栏高: { type: Number, default: -1 },
 	// 浅色主题开关：仅首页四个主 Tab 页传 true；其余深色页面不传，保持原深色外观
 	浅色: { type: Boolean, default: false },
 })
-
-// 必须是 computed：页面在 onLoad 里才拿到 statusBarHeight，prop 会晚一拍更新，
-// 用 ref 只在 setup 取一次会让安卓端顶栏拿不到状态栏留白。
-const 顶栏状态栏高 = computed(() =>
-	属性.状态栏高 >= 0 ? 属性.状态栏高 : (uni.getSystemInfoSync().statusBarHeight ?? 0)
-)
-
-/** 有上一页就退回；页面栈只剩自己（直接打开/分享进入）时回会话列表。
- *  会话列表是 tabBar 页，必须用 switchTab；navigateBack 的 fail 再做一次兜底。 */
-function 返回() {
-	const 栈 = getCurrentPages()
-	if (栈.length > 1) {
-		uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/xiaoxi/xiaoxi' }) })
-	} else {
-		uni.switchTab({ url: '/pages/xiaoxi/xiaoxi' })
-	}
-}
 </script>
 
 <template>
@@ -44,7 +28,6 @@ function 返回() {
 			属性.外观 == '委托详情' ? 'dl_ding_lan_wei' : (属性.外观 == '我的委托' ? 'dl_ding_lan_wd' : 'dl_ding_lan_hui'),
 			属性.浅色 ? 'dl_qian' : ''
 		]"
-		:style="{ paddingTop: 顶栏状态栏高 + 'px' }"
 	>
 		<view class="dl_ding_nei" :class="属性.浅色 ? 'dl_ding_nei_qian' : ''">
 			<!-- 浅色主题：严格按设计稿 .topbar > .tb-l —— 只有纯标题，无 logo / 无品牌字 -->
@@ -54,7 +37,7 @@ function 返回() {
 
 			<!-- 深色主题（其他页面）：保留原 logo + 品牌字 + 标题，完全不动 -->
 			<view v-else class="dl_ding_zuo">
-				<view v-if="属性.显示返回" class="dl_fan_hui" @click="返回">
+				<view v-if="属性.显示返回" class="dl_fan_hui" @click="顶栏返回">
 					<image class="dl_fan_hui_tu" src="/static/wei_tuo/icons/arrow_back.svg" mode="aspectFit"></image>
 				</view>
 				<image
@@ -104,6 +87,8 @@ function 返回() {
 	left: 0;
 	right: 0;
 	z-index: 50;
+	/* 状态栏留白交给 CSS 变量，App 端自动响应状态栏高度变化，Web 端为 0 */
+	padding-top: var(--status-bar-height, 0px);
 	box-shadow: 0 1px 8px rgba(0, 0, 0, 0.04);
 }
 /* 会话列表沿用设计稿的半透明底；委托详情 App 端不支持 backdrop-blur，用不透明底 */

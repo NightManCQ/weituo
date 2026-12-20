@@ -1,10 +1,11 @@
-import type { 任务, 任务位置, 周边地址结果, 用户 } from './类型'
+import type { 任务, 任务位置, 周边地址结果, 用户, 认证响应 } from './类型'
 import {
 	读取令牌,
 	读取用户信息,
 	读取委托位置 as 读取存储委托位置,
 	移除登录信息,
 	移除委托位置,
+	存储令牌,
 	存储用户信息,
 } from './本地存储'
 import { API地址 } from '../状态/全局'
@@ -72,6 +73,14 @@ export function 读取委托位置() : 任务位置 | null {
 
 function 执行请求<T>(路径 : string, 选项 : 请求选项 = {}) : Promise<T> {
 	return new Promise<T>((resolve, reject) => {
+		// 地址必填：没填就直接失败，避免拼成相对路径打到前端开发服务器上，
+		// 那种请求会拿回一段 HTML，最后报成看不懂的「无法识别的响应结构」
+		const 接口前缀 = 获取API地址()
+		if (接口前缀.length == 0) {
+			reject(new Error('请先在登录页填写接口地址'))
+			return
+		}
+
 		const 请求头 : UTSJSONObject = { 'Content-Type': 'application/json' }
 		if (选项.headers) {
 			Object.keys(选项.headers).forEach((键) => {
@@ -81,9 +90,9 @@ function 执行请求<T>(路径 : string, 选项 : 请求选项 = {}) : Promise<
 
 		const 令牌 = 获取令牌()
 		if (令牌.length > 0) 请求头['Authorization'] = 'Bearer ' + 令牌
-		console.log("-----------网路请求", `${获取API地址()}${路径}`);
+		console.log("-----------网路请求", `${接口前缀}${路径}`);
 		uni.request({
-			url: `${获取API地址()}${路径}`,
+			url: `${接口前缀}${路径}`,
 			method: 选项.method || 'GET',
 			data: 选项.data || {},
 			header: 请求头,
@@ -202,4 +211,47 @@ export async function 发布委托(
 
 export async function 加载积分() : Promise<积分账户> {
 	return await 发送请求<积分账户>('/my/points')
+}
+
+/**
+ * 登录。请求体字段必须与后端 登录请求 一致：login_name、password。
+ * 成功后立刻把令牌与用户信息写入本地，App 重启时的登录态判断依赖这两项。
+ */
+export async function 请求登录(登录名 : string, 密码 : string) : Promise<认证响应> {
+	const 结果 = await 发送请求<认证响应>('/auth/login', {
+		method: 'POST',
+		data: {
+			login_name: 登录名,
+			password: 密码,
+		} as UTSJSONObject,
+	})
+	保存登录结果(结果)
+	return 结果
+}
+
+/**
+ * 注册。后端比登录多要一个 nickname（1-40 个字符），
+ * 并会自动创建一个登录名为「登录名_im」的共生账号，前端不需要处理这件事。
+ */
+export async function 请求注册(登录名 : string, 密码 : string, 昵称 : string) : Promise<认证响应> {
+	const 结果 = await 发送请求<认证响应>('/auth/register', {
+		method: 'POST',
+		data: {
+			login_name: 登录名,
+			password: 密码,
+			nickname: 昵称,
+		} as UTSJSONObject,
+	})
+	保存登录结果(结果)
+	return 结果
+}
+
+/**
+ * 落地登录凭据。
+ * 后端不再下发 MQTT 地址，前端只使用用户在登录页填写的地址（默认值只是预填），
+ * 所以这里只存令牌和用户信息，不再碰 MQTT 配置。
+ */
+function 保存登录结果(结果 : 认证响应) : void {
+	存储令牌(结果.访问令牌)
+	存储用户信息(结果.用户)
 }

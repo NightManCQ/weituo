@@ -42,15 +42,15 @@
 				"backgroundColor": "#F8FAF8"
 			}
 		},
-		{
-			"path": "pages/deng_lu/deng_lu",
-			"style": {
-				"backgroundColorContent": "#F8FAF8",
-				"navigationStyle": "custom",
-				"backgroundColor": "#F8FAF8",
-				"navigationBarTitleText": "登录"
-			}
-		},
+		// {
+		// 	"path": "/pages/deng_lu/deng_lu",
+		// 	"style": {
+		// 		"backgroundColorContent": "#F8FAF8",
+		// 		"navigationStyle": "custom",
+		// 		"backgroundColor": "#F8FAF8",
+		// 		"navigationBarTitleText": "登录"
+		// 	}
+		// },
 		{
 			"path": "pages/wode/ming_pian",
 			"style": {
@@ -118,6 +118,14 @@
       }
     },
     {
+      "path": "pages/yong_hu/liao_tian_xiao_xi",
+      "style": {
+        "backgroundColorContent": "#F8FAF8",
+        "navigationStyle": "custom",
+        "backgroundColor": "#F8FAF8"
+      }
+    },
+    {
       "path": "pages/yong_hu/hao_you",
       "style": {
         "backgroundColorContent": "#F8FAF8",
@@ -155,14 +163,24 @@
         "backgroundColorContent": "#F8FAF8",
         "navigationBarTitleText": "选择地址"
       }
-    }
+	},
+	{
+		"path": "pages/deng_lu/deng_lu",
+		"style": {
+			"navigationBarTitleText": ""
+		}
+	}
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",
+	"navigationStyle": "custom",
     "navigationBarTitleText": "委托协作",
     "navigationBarBackgroundColor": "#F8FAF8",
     "backgroundColor": "#F8FAF8",
     "backgroundColorContent": "#F8FAF8"
+  },
+  "easycom": {
+    "autoscan": true
   },
   "tabBar": {
     "color": "#939BAD",

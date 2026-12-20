@@ -12,11 +12,11 @@ import { 移除委托位置 } from '../../common/本地存储'
  *   ① 草稿同步条 / ② 可用赏金池横幅 / ③ 委托模式（抢单 · 竞标）
  *   ④ 委托分类胶囊 / ⑤ 悬赏内容（标题·模板·描述·附件）/ ⑥ 时间与排期
  *   ⑦ 履约地点（线上 / 线下）/ ⑧ 悬赏金额与门槛
- * 顶栏由本页自渲染 components/ding_lan（「委托详情」外观 = Connect & Create /
- * LINKQUEST NET，带返回按钮与右侧圆形头像，与设计稿 header 一致），底栏不渲染：
+ * 顶栏统一用 components/zi_ye_ding_lan（返回 + 标题「发布委托」+ 标题后徽标 +
+ * 右侧存草稿，设计稿状态条放在「下方」插槽），底栏不渲染：
  * 本页是 pages.json 注册的独立页面（navigationStyle custom），由世界页右下悬浮按钮 /
  * 委托广场「去发布」等入口 uni.navigateTo 打开，不再作为首页 v-if 组件挂载；
- * 顶栏 fixed 由组件负责，本页只留顶部 / 底部占位与坞底距做避让。
+ * 顶栏 fixed 与顶部占位都由组件负责，本页只留底部占位与坞底距做避让。
  *
  * 页面级滚动：根容器不锁死高度，内容自然撑开，滚动发生在页面上。
  *
@@ -33,9 +33,8 @@ type 分类项类型 = { 键 : string; 图开 : string; 图关 : string }
 type 附件项 = { 路径 : string; 名称 : string }
 type 附件槽类型 = { 键 : string; 类型 : string; 路径 : string }
 
-// 窗口信息在 setup 期间同步取值，保证首帧顶部/底部占位就位
+// 窗口信息在 setup 期间同步取值，保证首帧底部占位就位
 const 系统信息 : any = uni.getSystemInfoSync()
-const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
 const 窗口底高 = ref(系统信息.windowBottom ?? 0)
 
 const 图 = '/static/fabuweituo/icons/'
@@ -461,9 +460,8 @@ function 初始化页面() {
 	const 现在 = Date.now()
 	if (现在 - 上次初始化 < 400) return
 	上次初始化 = 现在
-	// 顶栏与占位共用状态栏高，从后台返回 / 状态栏变化时同步刷新（与首页一致）
+	// 从后台返回 / 窗口变化时同步刷新底部安全区（顶部状态栏留白已交给 CSS 变量）
 	const 信息 : any = uni.getSystemInfoSync()
-	状态栏高.value = 信息.statusBarHeight ?? 0
 	窗口底高.value = 信息.windowBottom ?? 0
 	当前用户.value = 读取当前用户()
 	const 结果 = 读取委托位置()
@@ -492,23 +490,15 @@ onMounted(() => {
 	初始化页面()
 })
 
-// 顶部让出 fixed 顶栏：64px 内容行 + 状态栏（顶栏组件用同一个 状态栏高，两者严格对齐）。
+// 顶部让出 fixed 顶栏由 components/zi_ye_ding_lan 自带的占位负责，页面不用再算。
 // 底部发布坞按设计稿「fixed bottom-0」贴页面底部：本页是独立页面，
 // 不再有首页底栏 / 中间凸起发布胶囊，所以不再额外抬高 86px。
 // 内容底部占位 = 坞高 72 + 系统安全区 + 12 余量，保证滚到底不被坞遮住。
-const 顶部占位 = computed(() : number => 90 + 状态栏高.value)
 const 底部占位 = computed(() : number => 64 + 窗口底高.value + 12)
 const 坞底距 = computed(() : number => 窗口底高.value)
 
 
 /* ================= 设计稿浅色页增补状态（不改动上述任何业务逻辑） ================= */
-
-/** 顶栏返回：独立页自行处理返回，退无可退时回主看板 */
-function 返回() {
-	uni.navigateBack({
-		fail: () => { uni.reLaunch({ url: '/pages/shou_ye/shou_ye?tab=消息' }) },
-	})
-}
 
 /** 设计稿顶栏状态条：草稿同步文案（未存草稿时给设计稿示例时间） */
 const 同步文案 = computed(() : string => 草稿时间.value == '' ? '草稿已同步 10:42' : '草稿已同步 ' + 草稿时间.value)
@@ -596,44 +586,42 @@ const 附件计数文案 = computed(() : string => '(' + 附件列表.value.leng
 
 <template>
 	<view class="fb_ye">
-		<!-- 浅色顶栏（设计稿 sticky header，本页自绘，不改共用 ding_lan） -->
-		<view class="fb_ding" :style="{ paddingTop: 状态栏高 + 'px' }">
-			<view class="fb_ding_zhu">
-				<view class="fb_ding_zuo">
-					<view class="fb_ding_fan" @click="返回">
-						<image class="fb_ding_fan_tu" src="/static/fabuweituo/icons_qian/arrow_back.svg" mode="aspectFit"></image>
-					</view>
-					<text class="fb_ding_biao">发布委托</text>
-					<view class="fb_ding_gao">
-						<view class="fb_ding_gao_dian"></view>
-						<text class="fb_ding_gao_zi">智能草稿</text>
-					</view>
+		<!-- 顶栏统一用 components/zi_ye_ding_lan：返回 + 标题「发布委托」+ 标题后徽标 + 右侧存草稿；
+		     设计稿状态条放进「下方」插槽（高 26 = 上下各 6 + 文字 14），组件自带等高占位 -->
+		<zi_ye_ding_lan 标题="发布委托" :下方高度="26" :显示底边="false">
+			<template v-slot:biao_ti_hou>
+				<view class="fb_ding_gao">
+					<view class="fb_ding_gao_dian"></view>
+					<text class="fb_ding_gao_zi">智能草稿</text>
 				</view>
-				<view class="fb_ding_cun" @click="存草稿">
-					<image class="fb_ding_cun_tu" src="/static/fabuweituo/icons_qian/save.svg" mode="aspectFit"></image>
-					<text class="fb_ding_cun_zi">存草稿</text>
-				</view>
+			</template>
+			<view class="fb_ding_cun" @click="存草稿">
+				<image class="fb_ding_cun_tu" src="/static/fabuweituo/icons_qian/save.svg" mode="aspectFit"></image>
+				<text class="fb_ding_cun_zi">存草稿</text>
 			</view>
-			<view class="fb_zhuang_tiao">
-				<view class="fb_zt_zuo">
-					<image class="fb_zt_sync" src="/static/fabuweituo/icons_qian/sync.svg" mode="aspectFit"></image>
-					<text class="fb_zt_zi">{{ 同步文案 }}</text>
-				</view>
-				<view class="fb_zt_you">
-					<view class="fb_zt_qian">
-						<image class="fb_zt_qian_tu" src="/static/fabuweituo/icons_qian/wallet.svg" mode="aspectFit"></image>
-						<text class="fb_zt_qian_zi">赏金池&nbsp;</text>
-						<text class="fb_zt_qian_shu">{{ 积分文本 }} PTS</text>
+			<template v-slot:xia_fang>
+				<view class="fb_zhuang_tiao">
+					<view class="fb_zt_zuo">
+						<image class="fb_zt_sync" src="/static/fabuweituo/icons_qian/sync.svg" mode="aspectFit"></image>
+						<text class="fb_zt_zi">{{ 同步文案 }}</text>
 					</view>
-					<view class="fb_zt_shou">
-						<image class="fb_zt_shou_tu" src="/static/fabuweituo/icons_qian/verified_user.svg" mode="aspectFit"></image>
-						<text class="fb_zt_shou_zi">智能托管中</text>
+					<view class="fb_zt_you">
+						<view class="fb_zt_qian">
+							<image class="fb_zt_qian_tu" src="/static/fabuweituo/icons_qian/wallet.svg" mode="aspectFit"></image>
+							<text class="fb_zt_qian_zi">赏金池&nbsp;</text>
+							<text class="fb_zt_qian_shu">{{ 积分文本 }} PTS</text>
+						</view>
+						<view class="fb_zt_shou">
+							<image class="fb_zt_shou_tu" src="/static/fabuweituo/icons_qian/verified_user.svg" mode="aspectFit"></image>
+							<text class="fb_zt_shou_zi">智能托管中</text>
+						</view>
 					</view>
 				</view>
-			</view>
-		</view>
+			</template>
+		</zi_ye_ding_lan>
 
-		<scroll-view class="fb_nei" :style="{ paddingTop: 顶部占位 + 'px', paddingBottom: 底部占位 + 'px' }">
+		<!-- 顶栏占位由组件自带，这里只留底部发布坞的避让 -->
+		<scroll-view class="fb_nei" :style="{ paddingBottom: 底部占位 + 'px' }">
 
 			<!-- 1. 委托模式 -->
 			<view class="fb_sec">
@@ -996,11 +984,11 @@ const 附件计数文案 = computed(() : string => '(' + 附件列表.value.leng
 
 <style>
 	/* 设计稿 Plus Jakarta Sans：label/headline 600·700，body 400；项目已注册 PJS 字体族 */
-	.fb_ding_biao, .fb_sec_zi, .fb_mo_title, .fb_mo_tag_zi, .fb_biao_zi, .fb_fen_biao,
+	.fb_sec_zi, .fb_mo_title, .fb_mo_tag_zi, .fb_biao_zi, .fb_fen_biao,
 	.fb_men_zi, .fb_wu_shu, .fb_cg_biao, .fb_jin_yu {
 		font-family: 'PJS600';
 	}
-	.fb_ding_biao, .fb_cg_biao, .fb_jin_shu {
+	.fb_cg_biao, .fb_jin_shu {
 		font-family: 'PJS700';
 	}
 	.fb_zt_zi, .fb_zt_qian_zi, .fb_zt_shou_zi,
@@ -1043,37 +1031,7 @@ const 附件计数文案 = computed(() : string => '(' + 附件列表.value.leng
 	.fb_sec_fu_tu { width: 14px; height: 14px; margin-right: 4px; }
 	.fb_sec_fu_zi { color: #1F6C2C; font-size: 11px; line-height: 14px; font-weight: 600; }
 
-	/* ---------- 顶栏（浅色自定义 header，不改动共用 ding_lan） ---------- */
-	.fb_ding {
-		position: fixed;
-		top: 0;
-		left: 0;
-		right: 0;
-		z-index: 50;
-		background-color: #FFFFFF;
-	}
-	.fb_ding_zhu {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		height: 64px;
-		padding-left: 16px;
-		padding-right: 16px;
-	}
-	.fb_ding_zuo { display: flex; flex-direction: row; align-items: center; }
-	.fb_ding_fan {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 36px;
-		height: 36px;
-		margin-right: 10px;
-		border-radius: 12px;
-		background-color: #F2F4F2;
-	}
-	.fb_ding_fan_tu { width: 20px; height: 20px; }
-	.fb_ding_biao { color: #191C1B; font-size: 20px; line-height: 28px; font-weight: 700; }
+	/* ---------- 顶栏插槽内容（顶栏本体在 components/zi_ye_ding_lan） ---------- */
 	.fb_ding_gao {
 		display: flex;
 		flex-direction: row;

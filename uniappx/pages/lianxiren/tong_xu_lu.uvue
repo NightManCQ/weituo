@@ -20,8 +20,8 @@ import {
  * 旧版的搜索过滤、登录判断、点击进聊天在这里原样保留，目标页换成新版 dui_hua。
  *
  * 本页已在 pages.json 注册为独立页面（入口在「我的 → 社交圈 → 互助好友」），
- * 不再是首页标签：顶栏由本页自行绘制（返回 + 标题「联系人」+ 添加联系人），
- * 底栏不再有；顶部/底部占位按本页顶栏高度计算。
+ * 不再是首页标签：顶栏统一用 components/zi_ye_ding_lan（返回 + 标题「联系人」），
+ * 右侧绿色加号通过默认插槽注入；底栏不再有。
  *
  * 页面级滚动：根容器不锁死高度，内容自然撑开；分组头为静态头（uvue 页面级滚动
  * 下 sticky 不可靠，首屏视觉与设计稿一致）。
@@ -55,7 +55,8 @@ type 筛选项 = { 键: string; 名称: string; 数: string; 图标: string; 激
 type 字母项 = { 字: string; 目标: string; 淡: boolean }
 type 桶 = { 字母: string; 列表: 联系人[] }
 
-// 独立页面：顶栏 60px 内容行 + 状态栏，内容顶部占位与滚动定位都用它
+// 顶栏由 components/zi_ye_ding_lan 渲染（60px 标题行 + 状态栏留白，占位组件自带）。
+// 这里只在「点字母跳到分组」时用总高做滚动定位，布局不再依赖它。
 const 顶栏内容高 = 60
 const 顶栏总高 = computed<number>(() => 顶栏内容高 + 状态栏高.value)
 
@@ -346,12 +347,6 @@ function 切换筛选(事件: any) {
 function 清除搜索() { 搜索词.value = '' }
 function 重置筛选() { 搜索词.value = ''; 筛选.value = 'all' }
 
-/** 顶栏返回：独立页自行处理返回，退无可退时回首页 */
-function 返回() {
-	uni.navigateBack({
-		fail: () => { uni.reLaunch({ url: '/pages/shou_ye/shou_ye?tab=消息' }) },
-	})
-}
 /** 顶栏右侧绿色加号（设计稿「添加联系人」） */
 function 添加联系人() { 去添加好友() }
 function 提示(文字: string) { uni.showToast({ title: 文字, icon: 'none' }) }
@@ -382,7 +377,7 @@ function 点联系人(事件参数: any) {
 			if ('群聊:' + 群.群组编号 == 键) {
 				// 点击群聊联系人：直接进群聊会话页；群聊的 会话编号 就是群组编号
 				uni.navigateTo({
-					url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(群.群组编号)}&ming_cheng=${encodeURIComponent(群.群组名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(群.群组编号)}`,
+					url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(群.群组编号)}&ming_cheng=${encodeURIComponent(群.群组名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(群.群组编号)}`,
 				})
 				return
 			}
@@ -561,24 +556,14 @@ function 结束滑动() { 上次序.value = -1 }
 
 <template>
 	<view class="lxr_ye" :style="{ minHeight: 视口高 + 'px' }">
-		<!-- 独立页自绘顶栏：返回 + 标题「联系人」+ 设计稿右侧绿色加号（添加联系人） -->
-		<view class="lxr_ding" :style="{ paddingTop: 状态栏高 + 'px' }">
-			<view class="lxr_ding_zhu">
-				<view class="lxr_ding_zuo">
-					<view class="lxr_ding_fan" @click="返回">
-						<image class="lxr_ding_fan_tu" src="/static/lv_icons/lianxiren/arrow_back.svg" mode="aspectFit"></image>
-					</view>
-					<text class="lxr_ding_biao">联系人</text>
-				</view>
-				<view class="lxr_ding_add" @click="添加联系人">
-					<image class="lxr_ding_add_tu" src="/static/lv_icons/lianxiren/add_white.svg" mode="aspectFit"></image>
-				</view>
+		<!-- 顶栏统一用 components/zi_ye_ding_lan：返回 + 标题「联系人」，右侧插槽放设计稿绿色加号 -->
+		<zi_ye_ding_lan 标题="联系人">
+			<view class="lxr_ding_add" @click="添加联系人">
+				<image class="lxr_ding_add_tu" src="/static/lv_icons/lianxiren/add_white.svg" mode="aspectFit"></image>
 			</view>
-		</view>
+		</zi_ye_ding_lan>
 
 		<view class="lxr_nei_rong">
-			<!-- 顶栏占位：本页顶栏 fixed -->
-			<view :style="{ height: 顶栏总高 + 'px' }"></view>
 
 			<!-- 设计稿 Quick Entry Bar：白底 border-y，只有一行「新的好友与协作请求」 -->
 			<view class="lxr_kuai_qu">
@@ -690,21 +675,16 @@ function 结束滑动() { 上次序.value = -1 }
 
 <style>
 	/* 文字样式必须写在 text 上；设计稿字体：headline/label=Plus Jakarta Sans(PJS)，body=400 */
-	.lxr_ding_biao, .lxr_kuai_ming, .lxr_kuai_fu, .lxr_xin_shen_qing,
+	.lxr_kuai_ming, .lxr_kuai_fu, .lxr_xin_shen_qing,
 	.lxr_zu_shu, .lxr_ming, .lxr_fu_zi,
 	.lxr_cuo_wu_zi, .lxr_cuo_wu_an, .lxr_kong_ming, .lxr_kong_fu, .lxr_kong_an_zi,
 	.lxr_tong_ji_zi, .lxr_tong_ji_fu, .lxr_lian_jie, .lxr_lian_jie_ge,
 	.lxr_hud_zi, .lxr_zi_mu_zi { font-family: 'PJS400'; }
-	.lxr_kuai_ming, .lxr_ming, .lxr_zu_biao, .lxr_kong_ming, .lxr_lian_jie, .lxr_ding_biao { font-family: 'PJS600'; }
+	.lxr_kuai_ming, .lxr_ming, .lxr_zu_biao, .lxr_kong_ming, .lxr_lian_jie { font-family: 'PJS600'; }
 	.lxr_xin_shen_qing, .lxr_hud_zi, .lxr_zi_mu_ji, .lxr_kuai_ming { font-weight: 700; }
 
-	/* 独立页自绘顶栏：白底 + 1px #e5e7eb 底边，高 60；返回按钮复用发布委托页同款圆角块 */
-	.lxr_ding { position: fixed; top: 0; left: 0; right: 0; z-index: 50; background-color: #FFFFFF; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #E5E7EB; }
-	.lxr_ding_zhu { display: flex; flex-direction: row; align-items: center; justify-content: space-between; height: 60px; padding-left: 16px; padding-right: 16px; }
-	.lxr_ding_zuo { display: flex; flex-direction: row; align-items: center; }
-	.lxr_ding_fan { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-right: 10px; border-radius: 12px; background-color: #F2F4F2; }
-	.lxr_ding_fan_tu { width: 20px; height: 20px; }
-	.lxr_ding_biao { color: #1F2937; font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: -0.5px; }
+	/* 顶栏统一用 components/zi_ye_ding_lan（白底 + 底边 + 返回 + 标题），
+	   这里只留右侧绿色加号按钮的样式 */
 	.lxr_ding_add { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 12px; background-color: #59A55D; }
 	.lxr_ding_add_tu { width: 20px; height: 20px; }
 

@@ -1,0 +1,143 @@
+<script setup lang="ts">
+import { 顶栏返回 } from '../../common/顶栏'
+
+/**
+ * 子页面顶栏（白底 + 底边 + 返回 + 标题 + 右侧插槽）。
+ *
+ * 与 components/ding_lan 的区别：ding_lan 是首页/委托页的深色品牌顶栏（logo + 品牌字），
+ * 这里是子页面通用的「返回 + 标题」形态，两者外观不同，所以各留一个组件。
+ *
+ * 安全区：状态栏留白用 CSS 变量 --status-bar-height，不再让每个页面自己
+ * uni.getSystemInfoSync().statusBarHeight。App 端自 4.61 起会自动响应状态栏高度变化，
+ * Web/H5 端该变量为 0（浏览器没有系统状态栏），三端不用各写一套。
+ *
+ * 占位：顶栏是 fixed，组件自带一个等高占位把正文推到顶栏下方。
+ * 标题行下方还有内容（切换条、状态条）时用「下方」插槽，并把这段内容的高度
+ * 传给 下方高度，占位才会把它算进去。
+ *
+ * 插槽：默认插槽放右侧内容；「biao_ti_hou」放紧跟标题的小徽标；「xia_fang」放标题行下面的整行内容。
+ * 插槽名用拼音：uvue 模板里的具名插槽名走编译器属性解析，中文名没有先例，稳妥起见不用。
+ */
+const 属性 = defineProps({
+	标题: { type: String, default: '' },
+	显示返回: { type: Boolean, default: true },
+	// 标题行下方插槽内容的高度（px）；不用下方插槽时保持 0
+	下方高度: { type: Number, default: 0 },
+	// 底边开关：下方插槽自己已经带底边时传 false，避免出现两条线
+	显示底边: { type: Boolean, default: true },
+})
+
+// 标题行高度全项目统一 60px，占位与顶栏共用这一个值
+const 标题行高 = 60
+</script>
+
+<template>
+	<view class="zydl_gen">
+		<!-- 固定顶栏：状态栏留白交给 CSS 变量，标题行固定 60px -->
+		<view class="zydl_ding_lan" :class="属性.显示底边 ? 'zydl_ding_lan_bian' : ''">
+			<view class="zydl_hang">
+				<view class="zydl_zuo">
+					<view v-if="属性.显示返回" class="zydl_fan" @click="顶栏返回">
+						<image class="zydl_fan_tu" src="/static/lv_icons/lianxiren/arrow_back.svg" mode="aspectFit"></image>
+					</view>
+					<text v-if="属性.标题 != ''" class="zydl_biao_ti">{{ 属性.标题 }}</text>
+					<!-- 标题后插槽：放紧跟标题的小徽标（如「智能草稿」） -->
+					<slot name="biao_ti_hou"></slot>
+				</view>
+				<view class="zydl_you">
+					<slot></slot>
+				</view>
+			</view>
+			<slot name="xia_fang"></slot>
+		</view>
+
+		<!-- 占位：状态栏留白 + 标题行 + 下方内容，与顶栏严格等高 -->
+		<view class="zydl_zhan_wei">
+			<view :style="{ height: (标题行高 + 属性.下方高度) + 'px' }"></view>
+		</view>
+	</view>
+</template>
+
+<style>
+/* 组件里也有 text，uni-app x 不继承父 view 字体，字体得在组件内再注册一次 */
+.zydl_biao_ti { font-family: 'PJS700'; }
+
+.zydl_gen {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+}
+
+.zydl_ding_lan {
+	display: flex;
+	flex-direction: column;
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 50;
+	padding-top: var(--status-bar-height, 0px);
+	background-color: #FFFFFF;
+}
+.zydl_ding_lan_bian {
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+	border-bottom-color: #E5E7EB;
+}
+
+.zydl_hang {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	height: 60px;
+	padding-left: 16px;
+	padding-right: 16px;
+	box-sizing: border-box;
+}
+
+.zydl_zuo {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	flex: 1;
+	min-width: 0;
+}
+
+.zydl_you {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	flex-shrink: 0;
+}
+
+.zydl_fan {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 12px;
+	background-color: #F2F4F2;
+	flex-shrink: 0;
+}
+.zydl_fan_tu { width: 20px; height: 20px; }
+
+.zydl_biao_ti {
+	margin-left: 10px;
+	font-size: 20px;
+	line-height: 28px;
+	font-weight: 700;
+	letter-spacing: -0.5px;
+	color: #191C1B;
+}
+
+/* 占位：状态栏留白与顶栏同源，剩下高度由内层 view 按 标题行高 + 下方高度 撑开 */
+.zydl_zhan_wei {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	padding-top: var(--status-bar-height, 0px);
+}
+</style>

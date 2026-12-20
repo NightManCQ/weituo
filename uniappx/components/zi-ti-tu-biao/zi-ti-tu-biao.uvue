@@ -1,0 +1,57 @@
+<script setup>
+import { computed } from 'vue'
+
+defineOptions({ name: '图标组件' })
+
+const 属性 = defineProps({
+  名称: { type: String, required: true }
+})
+
+// 名称到字体图标的 Unicode 字符；App 端对对象字面量做动态 key 取值不可靠，所以写成 if 分支
+function 取图标字符(名称) {
+  if (名称 === 'person') return '\uf256'
+  if (名称 === 'person_add') return '\uf25e'
+  if (名称 === 'lock') return '\ueece'
+  if (名称 === 'verified_user') return '\uf100'
+  if (名称 === 'visibility') return '\uecb5'
+  if (名称 === 'visibility_off') return '\uecb7'
+  if (名称 === 'check') return '\ueb7b'
+  if (名称 === 'check_circle') return '\ueb81'
+  if (名称 === 'error') return '\ueca1'
+  if (名称 === 'shield') return '\uf108'
+  if (名称 === 'close') return '\ueb99'
+  if (名称 === 'link_quest') return '\ueeb8'
+  if (名称 === 'link') return '\ueeaf'
+  if (名称 === 'public') return '\uedcf'
+  return '\ue60b'
+}
+
+const 图标字符 = computed(() => 取图标字符(属性.名称))
+</script>
+
+<template>
+  <text class="tu_biao_zi_ti">{{ 图标字符 }}</text>
+</template>
+
+<style>
+@font-face {
+  font-family: 'imZhuShouZiTi';
+  src: url('https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.ttf') format('truetype');
+}
+
+.tu_biao_zi_ti {
+  font-family: 'imZhuShouZiTi';
+  font-style: normal;
+  font-weight: normal;
+  text-align: center;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  flex-shrink: 0;
+  transition-property: color, transform;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+</style>

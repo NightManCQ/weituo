@@ -1,0 +1,224 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { 图标路径 } from './图标'
+
+const 属性 = defineProps({
+  shiWo: { type: Boolean, required: true },
+  faSongZhe: { type: String, default: '' },
+  shouKuanRen: { type: String, default: '' },
+  jinE: { type: Number, required: true },
+  beiZhu: { type: String, default: '' },
+  zhuangTai: { type: String, default: '待收款' },
+  yuanJiaoLei: { type: String, default: '' }
+});
+const 触发 = defineEmits(['shou-kuan']);
+
+const 是否已收 = computed(() => 属性.zhuangTai === '已收款');
+const 流向标签 = computed(() =>
+  属性.shiWo
+    ? '我 → ' + (属性.shouKuanRen || '对方')
+    : (属性.faSongZhe || '对方') + ' → ' + (属性.shouKuanRen || '我')
+);
+const 状态文案 = computed(() => {
+  if (是否已收.value) return '已收款';
+  return 属性.shiWo ? '待对方收' : '点击收下';
+});
+const 备注文案 = computed(() => 属性.beiZhu || '积分即时转账');
+
+// 已收/未收两套配色，图标按状态取不同颜色的图
+const 头部图标 = computed(() =>
+  是否已收.value ? 图标路径('check_circle', 'yan_se_jin_wan_cheng') : 图标路径('toll', 'yan_se_jin_shen')
+);
+const 金额颜色类 = computed(() => (是否已收.value ? 'yan_se_jin_wan_cheng' : 'yan_se_jin_shen'));
+const 备注颜色类 = computed(() => (是否已收.value ? 'yan_se_jin_wan_cheng' : 'yan_se_jin_ci'));
+</script>
+
+<template>
+<view class="zhuan_zhang_xiao_xi_ka" :class="yuanJiaoLei" @click="!是否已收 && 触发('shou-kuan')">
+  <view :class="是否已收 ? 'zhuan_zhang_tou_jin_yi_shou' : 'zhuan_zhang_tou_jin'">
+    <view :class="是否已收 ? 'zhuan_zhang_tu_biao_jin_yi_shou' : 'zhuan_zhang_tu_biao_jin'">
+      <image class="tu_biao_zi_ti tu_biao_20" :src="头部图标" />
+    </view>
+    <view class="shu_pai zhan_man jj_l_10">
+      <text class="wen_ben_biao_ti_xiao deng_kuan_shu_zi" :class="金额颜色类">
+        {{ jinE }} PTS
+      </text>
+      <text class="wen_ben_zheng_wen_xiao wen_ben_sheng_lve jj_t_2" :class="备注颜色类">
+        {{ 备注文案 }}
+      </text>
+    </view>
+  </view>
+  <view :class="是否已收 ? 'zhuan_zhang_wei_jin_yi_shou' : 'zhuan_zhang_wei_jin'">
+    <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="金额颜色类">
+      {{ 流向标签 }}
+    </text>
+    <text class="wen_ben_biao_qian_xiao bu_suo_fang jj_l_8" :class="金额颜色类">
+      {{ 状态文案 }}
+    </text>
+  </view>
+</view>
+</template>
+
+<style>
+.shu_pai {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.zhan_man {
+  flex: 1;
+  min-width: 0;
+}
+
+.bu_suo_fang {
+  flex-shrink: 0;
+}
+
+.zhuan_zhang_xiao_xi_ka {
+  display: flex;
+  flex-direction: column;
+  width: 232px;
+  min-width: 0;
+  flex-shrink: 1;
+  border-radius: 16px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.zhuan_zhang_tou_jin {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 12px 14px;
+  background-color: #F5B429;
+  box-sizing: border-box;
+}
+
+.zhuan_zhang_tou_jin_yi_shou {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 12px 14px;
+  background-color: #FDF2D6;
+  box-sizing: border-box;
+}
+
+.zhuan_zhang_tu_biao_jin {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.34);
+  flex-shrink: 0;
+}
+
+.zhuan_zhang_tu_biao_jin_yi_shou {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background-color: #F5E1AE;
+  flex-shrink: 0;
+}
+
+.zhuan_zhang_wei_jin {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 14px;
+  background-color: #E8A317;
+  box-sizing: border-box;
+}
+
+.zhuan_zhang_wei_jin_yi_shou {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 14px;
+  background-color: #F7E8C1;
+  box-sizing: border-box;
+}
+
+/* 队列圆角：App 端动态 class 只认单个类名，所以每种位置的四角半径一次写全 */
+.yuan_jiao_zuo_dan { border-top-left-radius: 4px; }
+.yuan_jiao_zuo_shou { border-top-left-radius: 4px; border-bottom-left-radius: 8px; }
+.yuan_jiao_zuo_zhong { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+.yuan_jiao_zuo_wei { border-top-left-radius: 8px; border-bottom-left-radius: 4px; }
+.yuan_jiao_you_dan { border-top-right-radius: 4px; }
+.yuan_jiao_you_shou { border-top-right-radius: 4px; border-bottom-right-radius: 8px; }
+.yuan_jiao_you_zhong { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+.yuan_jiao_you_wei { border-top-right-radius: 8px; border-bottom-right-radius: 4px; }
+
+.wen_ben_biao_ti_xiao {
+  font-family: 'PJS800';
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+
+.wen_ben_biao_qian_xiao {
+  font-family: 'PJS600';
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.26px;
+}
+
+.wen_ben_zheng_wen_xiao {
+  font-family: 'PJS400';
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+}
+
+.yan_se_jin_shen {
+  color: #3B2100;
+}
+
+.yan_se_jin_ci {
+  color: #5C3500;
+}
+
+.yan_se_jin_wan_cheng {
+  color: #6B5124;
+}
+
+.wen_ben_sheng_lve {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tu_biao_zi_ti {
+  flex-shrink: 0;
+}
+
+.tu_biao_20 {
+  width: 20px;
+  height: 20px;
+}
+
+/* #ifndef WEB */
+.jj_l_8 { margin-left: 8px; }
+.jj_l_10 { margin-left: 10px; }
+.jj_t_2 { margin-top: 2px; }
+/* #endif */
+
+/* #ifdef WEB */
+.deng_kuan_shu_zi { font-variant-numeric: tabular-nums; }
+.zhuan_zhang_tou_jin { gap: 10px; }
+.zhuan_zhang_tou_jin_yi_shou { gap: 10px; }
+.zhuan_zhang_wei_jin { gap: 8px; }
+.zhuan_zhang_wei_jin_yi_shou { gap: 8px; }
+/* #endif */
+</style>

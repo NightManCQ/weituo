@@ -28,7 +28,6 @@
 	// 组件的 onLoad 不会触发，窗口信息改为 setup 期间同步取值，
 	// 保证首页 v-if 挂载时顶栏 padding 与底栏占位依旧正确。
 	const 系统信息 : any = uni.getSystemInfoSync()
-	const 状态栏高 = ref(系统信息.statusBarHeight ?? 0)
 	// di_lan 会抬到 windowBottom 之上，页面底部占位要同步加这段高度
 	const 窗口底高 = ref(系统信息.windowBottom ?? 0)
 	const 当前标签 = ref('active')
@@ -201,7 +200,7 @@
 
 	// ---------- 真实数据加载 ----------
 
-	// 登录 / 注册表单与请求逻辑已整体迁到 pages/deng_lu/deng_lu（设计稿登录注册页），
+	// 登录 / 注册表单与请求逻辑已整体迁到 /pages/deng_lu/deng_lu（设计稿登录注册页），
 	// 这里只保留「去登录」入口；从登录页返回时 onShow 会重新读取当前用户。
 	function 打开登录页() {
 		uni.navigateTo({ url: '/pages/deng_lu/deng_lu' })
@@ -289,7 +288,7 @@
 <view class="yh_ye">
 		<view class="yh_nei_rong">
 			<!-- 设计稿「我的」页无顶栏：仅保留状态栏安全区 pt-safe -->
-			<view :style="{ height: 状态栏高 + 'px' }"></view>
+			<view class="yh_zhuang_tai_zhan_wei"></view>
 
 			<!-- 未登录入口（真实登录态，业务保留） -->
 			<view v-if="当前用户 == null" class="yh_section yh_deng_lu_ka">
@@ -545,6 +544,8 @@
 
 .yh_ye { display: flex; flex-direction: column; width: 100%; min-height: 800px; background-color: #F8FAF8; overflow: visible; }
 .yh_nei_rong { display: flex; flex-direction: column; width: 100%; max-width: 448px; margin-left: auto; margin-right: auto; overflow: visible; }
+/* 「我的」页无顶栏，只让出状态栏；与 ding_lan 顶栏用同一个 CSS 变量 */
+.yh_zhuang_tai_zhan_wei { width: 100%; height: var(--status-bar-height, 0px); }
 
 /* 白底 section：p-4(16px)，段间 14px（设计稿 gap-3.5） */
 .yh_section {
