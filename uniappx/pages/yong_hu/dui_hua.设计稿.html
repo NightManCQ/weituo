@@ -1172,13 +1172,12 @@
       border-radius: 10px;
       background-color: #F2F4F2;
       box-sizing: border-box;
-      transition-property: background-color, box-shadow;
+      transition-property: background-color;
       transition-duration: 180ms;
     }
 
     .cheng_yuan_sou_suo_ju_jiao {
-      background-color: #FFFFFF;
-      box-shadow: 0 0 0 1.5px #1F6C2C;
+      background-color: #E8F3E8;
     }
 
     .cheng_yuan_sou_suo_shu_ru {
@@ -1807,7 +1806,7 @@
     .shu_ru_zuo_ce_rong_qi {
       display: flex;
       flex-direction: row;
-      align-items: center;
+      align-items: flex-end;
       position: relative;
       flex: 1;
       min-width: 0;
@@ -1819,7 +1818,7 @@
     .shu_ru_jiao_nang_he {
       display: flex;
       flex-direction: row;
-      align-items: center;
+      align-items: flex-end;
       width: 100%;
       min-width: 0;
       min-height: 44px;
@@ -1832,14 +1831,13 @@
       box-sizing: border-box;
       opacity: 1;
       transform: scale(1) translateY(0);
-      transition-property: opacity, transform, background-color, box-shadow;
+      transition-property: opacity, transform, background-color;
       transition-duration: 200ms;
       transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .shu_ru_jiao_nang_ju_jiao {
-      background-color: #FFFFFF;
-      box-shadow: 0 0 0 1.5px #1F6C2C;
+      background-color: #F2F4F2;
     }
 
     .shu_ru_jiao_nang_yin_cang {
@@ -1930,10 +1928,11 @@
     .liao_tian_wen_ben_yu {
       flex: 1;
       min-width: 0;
+      height: 32px;
+      max-height: 248px;
       background-color: transparent;
       border-width: 0;
       resize: none;
-      max-height: 96px;
       padding-top: 4px;
       padding-bottom: 4px;
       font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -1941,6 +1940,10 @@
       line-height: 24px;
       font-weight: 400;
       color: #191C1B;
+      box-sizing: border-box;
+      transition-property: height;
+      transition-duration: 180ms;
+      transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .biao_qing_an_niu_32 {
@@ -2059,13 +2062,12 @@
       font-size: 16px;
       line-height: 24px;
       color: #191C1B;
-      transition-property: background-color, box-shadow;
+      transition-property: background-color;
       transition-duration: 180ms;
     }
 
     .tan_chuang_wen_ben_yu_ju_jiao {
-      background-color: #FFFFFF;
-      box-shadow: 0 0 0 1.5px #1F6C2C;
+      background-color: #F2F4F2;
     }
 
     .xuan_xiang_jiao_nang {
@@ -3089,6 +3091,7 @@
               :placeholder="输入框提示语"
               class="liao_tian_wen_ben_yu"
               rows="1"
+              @input="调整输入框高度"
               @focus="处理输入框聚焦"
               @blur="处理输入框失焦"
               @keydown.enter.exact.prevent="发送消息"
@@ -5669,6 +5672,63 @@
           };
         });
 
+        const 单行输入高度 = 32;
+        const 最大输入高度 = 248;
+        const 当前输入高度 = ref(单行输入高度);
+        let 测量镜像输入框 = null;
+
+        function 获取测量镜像(输入框元素) {
+          if (!测量镜像输入框) {
+            测量镜像输入框 = document.createElement('textarea');
+            测量镜像输入框.setAttribute('aria-hidden', 'true');
+            测量镜像输入框.tabIndex = -1;
+            测量镜像输入框.style.position = 'fixed';
+            测量镜像输入框.style.top = '-9999px';
+            测量镜像输入框.style.left = '-9999px';
+            测量镜像输入框.style.visibility = 'hidden';
+            测量镜像输入框.style.pointerEvents = 'none';
+            测量镜像输入框.style.overflow = 'hidden';
+            测量镜像输入框.style.height = 单行输入高度 + 'px';
+            测量镜像输入框.style.minHeight = 单行输入高度 + 'px';
+            测量镜像输入框.style.maxHeight = 'none';
+            测量镜像输入框.style.resize = 'none';
+            测量镜像输入框.style.zIndex = '-1';
+            document.body.appendChild(测量镜像输入框);
+          }
+          const 计算样式 = window.getComputedStyle(输入框元素);
+          测量镜像输入框.style.width = 输入框元素.clientWidth + 'px';
+          测量镜像输入框.style.boxSizing = 计算样式.boxSizing;
+          测量镜像输入框.style.fontFamily = 计算样式.fontFamily;
+          测量镜像输入框.style.fontSize = 计算样式.fontSize;
+          测量镜像输入框.style.fontWeight = 计算样式.fontWeight;
+          测量镜像输入框.style.lineHeight = 计算样式.lineHeight;
+          测量镜像输入框.style.letterSpacing = 计算样式.letterSpacing;
+          测量镜像输入框.style.paddingTop = 计算样式.paddingTop;
+          测量镜像输入框.style.paddingBottom = 计算样式.paddingBottom;
+          测量镜像输入框.style.paddingLeft = 计算样式.paddingLeft;
+          测量镜像输入框.style.paddingRight = 计算样式.paddingRight;
+          测量镜像输入框.style.borderWidth = 计算样式.borderWidth;
+          return 测量镜像输入框;
+        }
+
+        function 调整输入框高度() {
+          const 输入框元素 = 聊天输入框.value;
+          if (!输入框元素 || !输入框元素.clientWidth) return;
+          const 镜像 = 获取测量镜像(输入框元素);
+          镜像.style.height = 单行输入高度 + 'px';
+          镜像.value = 输入框元素.value || '';
+          const 内容高度 = 镜像.scrollHeight;
+          const 目标高度 = Math.min(Math.max(内容高度, 单行输入高度), 最大输入高度);
+          if (目标高度 !== 当前输入高度.value) {
+            当前输入高度.value = 目标高度;
+            输入框元素.style.height = 目标高度 + 'px';
+          }
+        }
+
+        watch(输入草稿, () => {
+          nextTick(调整输入框高度);
+        });
+
         function 同步底部栏高度() {
           if (底部输入栏.value) {
             const 新高度 = Math.ceil(底部输入栏.value.getBoundingClientRect().height);
@@ -6533,6 +6593,7 @@
         }
 
         onMounted(() => {
+          调整输入框高度();
           同步底部栏高度();
           if (typeof ResizeObserver === 'function' && 底部输入栏.value) {
             底部栏尺寸监听 = new ResizeObserver(() => {
@@ -6557,6 +6618,10 @@
         });
 
         onUnmounted(() => {
+          if (测量镜像输入框 && 测量镜像输入框.parentNode) {
+            测量镜像输入框.parentNode.removeChild(测量镜像输入框);
+            测量镜像输入框 = null;
+          }
           if (底部栏尺寸监听) {
             底部栏尺寸监听.disconnect();
             底部栏尺寸监听 = null;
@@ -6657,6 +6722,7 @@
           切换语音模式,
           处理输入框聚焦,
           处理输入框失焦,
+          调整输入框高度,
           收起模拟键盘,
           收起底部弹出层,
           处理页面上方点击,
