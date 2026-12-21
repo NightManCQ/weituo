@@ -21,3 +21,5 @@ kotlinapp
 /.sop/runs/
 /.workbuddy/
 /微信读取MCP
+# 微信读取 MCP 是上游开源项目，由客户自行维护更新，不纳入本仓库跟踪
+/微信自动回复/微信读取mcp/
