@@ -82,6 +82,10 @@ function 浮球移动(事件) {
   if (!已移动.value && (Math.abs(坐标.x - 起始X) > 6 || Math.abs(坐标.y - 起始Y) > 6)) {
     已移动.value = true;
   }
+  // 位移超过阈值后阻止页面默认滚动（设计稿 touchmove 监听的 { passive: false } 语义）
+  if (已移动.value && 事件.cancelable) {
+    事件.preventDefault();
+  }
   if (!已移动.value) return;
   待处理坐标 = 坐标;
   if (!帧号) {

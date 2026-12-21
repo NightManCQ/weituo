@@ -23,6 +23,7 @@
 		刷新会话列表,
 		会话列表刚刚刷新过,
 		监听会话列表变化,
+		更新会话投递状态,
 	} from '../../状态/会话列表'
 
 	// 设计稿「消息列表 (简约明亮科技风)」已 1:1 迁移；会话数据仍由 状态/会话列表 提供：
@@ -49,6 +50,10 @@
 		需验证 : boolean
 		// '' = 正常；'进入' / '退出' / '已归档' 对应设计稿的归档动效三个阶段
 		归档阶段 : string
+		// 设计稿新增的会话发送过程状态：'正常' / '发送中' / '发送失败'
+		发送状态 : string
+		// 真实微信投递状态推导出来的发送状态；调试演示态不会覆盖它
+		真实发送状态 : string
 	}
 
 	// 本页既是独立页面，也会被首页当组件挂载；组件的 onLoad 不会触发，
@@ -97,6 +102,12 @@
 	const 归档阶段 = ref('')
 	let 归档计时器1 : ReturnType<typeof setTimeout> | null = null
 	let 归档计时器2 : ReturnType<typeof setTimeout> | null = null
+
+	// 调试态发送状态演示：只作用于视图层，绝不写回真实会话列表；
+	// 生产态默认空 Map，会话列表保持纯净真实数据
+	const 演示运行环境 = ref('生产')
+	const 演示发送状态 = new Map<string, string>()
+	const 发送定时器映射 = new Map<string, ReturnType<typeof setTimeout>>()
 
 	// 沿用旧版 xiaoxi.uvue「普通会话列表」的排序：按最近消息时间倒序，
 	// 时间解析不出来的项统一沉底，避免 NaN 让排序结果不稳定。
@@ -153,11 +164,20 @@
 		let 阶段 = ''
 		if (键 == 归档目标键.value) 阶段 = 归档阶段.value
 
+		// 与 dui_hua.uvue 的 微信投递发送状态() 同口径：待发送→发送中、发送失败→发送失败，
+		// 已发送/微信来信→正常（设计稿这一档不显示状态图标）。
+		const 真实投递 = 类型 == '微信' ? (会话.最近投递状态 ?? '') : ''
+		const 真实发送状态 = 真实投递 == '待发送' ? '发送中'
+			: 真实投递 == '发送失败' ? '发送失败' : '正常'
+		// 调试面板的演示态只在开发态覆盖真实状态；生产态默认空 Map，完全由真实投递状态驱动
+		const 演示态 = 演示发送状态.get(键) || '正常'
+		const 最终发送状态 = 演示态 != '正常' ? 演示态 : 真实发送状态
+
 		return {
 			键: 键,
-			// 渲染键带上 最近消息/时间/未读：uni-app x 原生端 v-for 在 :key 不变时会复用旧节点，
-			// 卡片里的摘要就停在旧值。键里带内容，内容一变就重建这一行。
-			渲染键: `${键}#${会话.最近消息时间}#${条数}#${正文.slice(0, 12)}`,
+			// 渲染键带上 最近消息/时间/未读/发送状态：uni-app x 原生端 v-for 在 :key 不变时会复用旧节点，
+			// 卡片里的摘要或发送状态图标就停在旧值。键里带内容，内容一变就重建这一行。
+			渲染键: `${键}#${会话.最近消息时间}#${条数}#${正文.slice(0, 12)}#${最终发送状态}`,
 			会话编号: 会话.会话编号,
 			会话类型: 类型,
 			头像字: 头像字,
@@ -171,6 +191,8 @@
 			委托相关: 类型 == '委托' || 会话.任务编号 != null,
 			需验证: 需验证,
 			归档阶段: 阶段,
+			发送状态: 最终发送状态,
+			真实发送状态: 真实发送状态,
 		}
 	}
 
@@ -178,6 +200,10 @@
 	// 这条链不一定重算，MQTT 收到消息后摘要会一直停在旧值。
 	// 改成由 监听会话列表变化 显式触发重建，整表替换给 ref，原生端必然重渲染。
 	const 会话项列表 = ref<会话项[]>([])
+	// 同 dui_hua.uvue 的消息流版本号：H5/App 的 v-for 在 :key 不变时会复用旧节点，
+	// 微信会话两条消息时间取较大值、摘要前 12 字又可能相同时，卡片会停在旧摘要。
+	// 每次整表重建递增版本号，强制重建所有会话行。
+	const 会话列表版本号 = ref(0)
 	let 取消会话列表监听 : (() => void) | null = null
 
 	function 命中筛选(项 : 会话项) : boolean {
@@ -211,6 +237,7 @@
 		const 普通项 = 真实结果.filter((项) => !项.已置顶)
 		// 整表赋值 + 全新对象：不依赖框架对「元素字段变更」的细粒度追踪
 		会话项列表.value = 置顶项.concat(普通项)
+		会话列表版本号.value += 1
 	}
 
 	// 旧版 onShow 只读取当前用户；顺手触发一次刷新（模块内已有并发去重与未登录短路）。
@@ -258,6 +285,7 @@
 		清理长按计时器()
 		清理提示计时器()
 		清理归档计时器()
+		清理发送定时器()
 	})
 	// 搜索、筛选、置顶表都走同一套重建，避免 computed 与监听两套逻辑并存
 	watch(搜索词, () => {
@@ -471,6 +499,20 @@
 		弹出提示(新条数 > 0 ? '已标为未读' : '已标为已读')
 	}
 
+	function 执行删除会话() {
+		const 键 = 长按目标键.value
+		if (键 == '') return
+		const 项 = 会话项列表.value.find((项目) => 项目.键 == 键)
+		const 名称 = 项 != null ? 项.名称 : ''
+		关闭长按弹窗()
+		清理发送定时器(键)
+		演示发送状态.delete(键)
+		const 会话 = 真实会话列表.value.find((项目) => 会话键(项目) == 键)
+		if (会话 != null) 移除会话(会话.会话编号, 会话.会话类型)
+		else 重建会话项列表()
+		弹出提示('已删除与「' + 名称 + '」的会话')
+	}
+
 	// ============ 轻提示 ============
 	function 清理提示计时器() {
 		if (提示计时器 != null) {
@@ -549,6 +591,160 @@
 		}, 1500)
 	}
 
+	// ============ 会话发送过程状态（发送中 / 发送失败 / 重发） ============
+	function 清理发送定时器(会话键 ?: string) {
+		if (会话键 != null) {
+			const 定时器 = 发送定时器映射.get(会话键)
+			if (定时器 != null) {
+				clearTimeout(定时器)
+				发送定时器映射.delete(会话键)
+			}
+			return
+		}
+		发送定时器映射.forEach((定时器) => clearTimeout(定时器))
+		发送定时器映射.clear()
+	}
+
+	function 设置演示发送状态(键 : string, 状态 : string) {
+		if (状态 == '正常') 演示发送状态.delete(键)
+		else 演示发送状态.set(键, 状态)
+		重建会话项列表()
+	}
+
+	function 按下重发会话事件(事件 : any) {
+		const 键 = 取数据键(事件)
+		if (键 == '') return
+		按压元素.value = '重发会话_' + 键
+	}
+
+	// 与 dui_hua.uvue 同口径：2 分钟内有明确失败原因走原编号重投，否则弹窗确认后换新编号
+	const 原编号重发窗口毫秒 = 2 * 60 * 1000
+
+	function 生成客户端编号() : string {
+		return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10)
+	}
+
+	// 真实失败态点击红色感叹号：走后端 /replies 重发，不用 4 秒假动画
+	async function 真实重发微信会话(项 : 会话项) {
+		if (项.会话类型 != '微信') return
+		try {
+			const 服务端列表 = await 发送请求<any[]>('/wechat/conversations/' + 项.会话编号 + '/messages?limit=20')
+			const 失败消息 = Array.isArray(服务端列表)
+				? 服务端列表.find((消息) => 消息.投递状态 === '发送失败' && 消息.方向 === '主人回复')
+				: null
+			if (失败消息 == null) {
+				弹出提示('没有需要重发的失败消息')
+				void 刷新会话列表()
+				return
+			}
+			const 时刻 = new Date(失败消息.创建时间).getTime()
+			const 可原编号 = !Number.isNaN(时刻)
+				&& Date.now() - 时刻 <= 原编号重发窗口毫秒
+				&& typeof 失败消息.客户端消息编号 === 'string'
+				&& typeof 失败消息.失败原因 === 'string'
+				&& 失败消息.失败原因.trim() !== ''
+			const 提交 = async (客户端编号 : string) => {
+				await 发送请求('/wechat/conversations/' + 项.会话编号 + '/replies', {
+					method: 'POST',
+					data: { 客户端消息编号: 客户端编号, 消息正文: 失败消息.消息正文 }
+				})
+				// 后端会推 微信回复状态已更新 / 微信回复已创建，会话列表自动收敛为发送中
+				更新会话投递状态(项.会话编号, '待发送')
+				弹出提示('已重新发送给「' + 项.名称 + '」')
+			}
+			if (可原编号) {
+				await 提交(失败消息.客户端消息编号)
+			} else {
+				uni.showModal({
+					title: '重发确认',
+					content: '这条消息发送失败已超过 2 分钟，无法完全确认对方是否收到。重发会作为一条新消息发出，原失败记录保留。是否继续？',
+					confirmText: '重发',
+					cancelText: '取消',
+					success: (结果) => {
+						if (结果.confirm) void 提交(生成客户端编号())
+					},
+					fail: () => {}
+				})
+			}
+		} catch (原因) {
+			弹出提示('重发失败，请稍后重试')
+		}
+	}
+
+	function 重发会话消息事件(事件 : any) {
+		const 键 = 取数据键(事件)
+		if (键 == '') return
+		const 项 = 会话项列表.value.find((项目) => 项目.键 == 键)
+		if (项 == null) return
+		if (项.发送状态 == '发送中') return
+		if (项.真实发送状态 == '发送失败' || 演示发送状态.get(键) == '发送失败') {
+			void 真实重发微信会话(项)
+			return
+		}
+		const 名称 = 项.名称
+		清理发送定时器(键)
+		设置演示发送状态(键, '发送中')
+		弹出提示('正在重新发送给「' + 名称 + '」...')
+		const 定时器 = setTimeout(() => {
+			发送定时器映射.delete(键)
+			设置演示发送状态(键, '正常')
+			弹出提示('「' + 名称 + '」的消息已发送')
+		}, 4000)
+		发送定时器映射.set(键, 定时器)
+	}
+
+	function 演示发送中动画() {
+		const 目标 = 会话项列表.value.find((项) => !项.需验证 && 项.归档阶段 == '')
+		if (目标 == null) {
+			弹出提示('当前没有可演示的会话')
+			return
+		}
+		const 键 = 目标.键
+		const 名称 = 目标.名称
+		清理发送定时器(键)
+		设置演示发送状态(键, '发送中')
+		弹出提示('已将「' + 名称 + '」设为发送中动画（4秒后完成）')
+		const 定时器 = setTimeout(() => {
+			发送定时器映射.delete(键)
+			设置演示发送状态(键, '正常')
+			弹出提示('「' + 名称 + '」的消息发送成功')
+		}, 4000)
+		发送定时器映射.set(键, 定时器)
+	}
+
+	function 演示失败动画() {
+		const 候选 = 会话项列表.value.filter((项) => !项.需验证 && 项.归档阶段 == '')
+		const 目标 = 候选.length > 1 ? 候选[候选.length - 1] : 候选[0]
+		if (目标 == null) {
+			弹出提示('当前没有可演示的会话')
+			return
+		}
+		const 键 = 目标.键
+		const 名称 = 目标.名称
+		清理发送定时器(键)
+		设置演示发送状态(键, '正常')
+		// 下一帧再置失败，触发红色感叹号的弹入动画（按帧合并用 setTimeout 16，不用 rAF）
+		setTimeout(() => {
+			if (演示发送状态.get(键) != null) return
+			设置演示发送状态(键, '发送失败')
+			弹出提示('已模拟「' + 名称 + '」发送失败，点击红色感叹号可重发')
+		}, 16)
+	}
+
+	// 调试态「生产 / 开发」只控制发送状态演示，绝不注入假会话覆盖真实数据
+	function 调试切换运行环境(环境 : string) {
+		演示运行环境.value = 环境
+		清理发送定时器()
+		演示发送状态.clear()
+		if (环境 == '开发') {
+			const 候选 = 会话项列表.value.filter((项) => !项.需验证 && 项.归档阶段 == '')
+			if (候选.length > 0) 演示发送状态.set(候选[0].键, '发送中')
+			if (候选.length > 1) 演示发送状态.set(候选[候选.length - 1].键, '发送失败')
+		}
+		重建会话项列表()
+		弹出提示(环境 == '生产' ? '已切回生产环境（真实会话数据）' : '已切至开发环境（已注入发送状态演示）')
+	}
+
 	function 调试切换筛选(值 : string) {
 		当前筛选.value = 值
 	}
@@ -621,22 +817,6 @@
 		uni.showToast({ title: '已全部标记为已读', icon: 'none' })
 	}
 
-	// 空状态文案按「加载中 / 搜索 / 筛选 / 无会话」四种原因分别兜底
-	const 空态主文案 = computed(() : string => {
-		if (正在加载.value && 真实会话列表.value.length == 0) return '正在同步会话…'
-		if (搜索词.value.trim() != '') return '没有匹配的会话'
-		if (当前筛选.value == '未读') return '暂无未读消息'
-		if (当前筛选.value == '委托') return '暂无委托会话'
-		return '还没有会话'
-	})
-
-	const 空态副文案 = computed(() : string => {
-		if (正在加载.value && 真实会话列表.value.length == 0) return '首次进入需要从服务器拉取会话列表'
-		if (搜索词.value.trim() != '') return '换个关键词再试试'
-		if (当前筛选.value == '未读') return '所有对话与委托动态均已阅读完毕'
-		if (当前筛选.value == '委托') return '发布或接取委托后会自动建群沟通'
-		return '添加好友或加入群聊后，会话会出现在这里'
-	})
 </script>
 
 <template>
@@ -673,10 +853,10 @@
 				</view>
 
 				<!-- 设计稿 hui_hua_lie_biao：白底全宽扁平列表 + 1px 分隔线 -->
-				<view v-if="会话项列表.length > 0" class="hui_hua_lie_biao">
+				<view class="hui_hua_lie_biao">
 					<view
-						v-for="会话 in 会话项列表"
-						:key="会话.渲染键"
+					v-for="会话 in 会话项列表"
+					:key="会话.渲染键 + '#' + 会话列表版本号"
 						:data-key="会话.键"
 						class="hui_hua_xiang"
 						:class="会话行类名(会话)"
@@ -702,14 +882,37 @@
 									</view>
 									<text class="wen_ben_biao_qian_xiao yan_se_ci_wen bu_suo_fang jj_l_8">{{ 会话.时间 }}</text>
 								</view>
-								<view class="heng_pai dui_qi_zhong liang_duan_dui_qi jj_t_4">
-									<text class="wen_ben_zheng_wen_xiao wen_ben_sheng_lve zhan_man" :class="会话.归档阶段 != '' ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">
+							<view class="heng_pai dui_qi_zhong liang_duan_dui_qi jj_t_4">
+								<view class="heng_pai dui_qi_zhong zhan_man">
+									<view v-if="会话.发送状态 == '发送中' && 会话.归档阶段 == ''" class="fa_song_zhong_biao_zhi">
+										<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se fa_song_zhong_tu_biao" 名称="loader_4"></zi-ti-tu-biao>
+									</view>
+									<view
+										v-else-if="会话.发送状态 == '发送失败' && 会话.归档阶段 == ''"
+										class="fa_song_shi_bai_biao_zhi"
+										:class="按压元素 == '重发会话_' + 会话.键 ? 'fa_song_shi_bai_biao_zhi_an_xia' : ''"
+										:data-key="会话.键"
+										@mousedown.stop="按下重发会话事件"
+										@touchstart.stop="按下重发会话事件"
+										@mouseup.stop="松开元素"
+										@mouseleave="松开元素"
+										@touchend.stop="松开元素"
+										@touchcancel.stop="松开元素"
+										@click.stop="重发会话消息事件"
+									>
+										<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_wei_xian" 名称="error_warning"></zi-ti-tu-biao>
+									</view>
+									<text
+										class="wen_ben_zheng_wen_xiao wen_ben_sheng_lve zhan_man"
+										:class="会话.归档阶段 != '' ? 'yan_se_zhu_se' : (会话.发送状态 == '发送中' ? 'wen_ben_fa_song_zhong' : 'yan_se_ci_wen')"
+									>
 										{{ 会话.归档阶段 != '' ? '已完成 · 正在归档至「我的委托」...' : 会话.摘要 }}
 									</text>
-									<view v-if="会话.未读数 > 0 && 会话.归档阶段 == ''" class="wei_du_jiao_biao jj_l_8">
-										<text class="wen_ben_ji_shu_xiao yan_se_bai">{{ 会话.未读文案 }}</text>
-									</view>
 								</view>
+								<view v-if="会话.未读数 > 0 && 会话.归档阶段 == ''" class="wei_du_jiao_biao jj_l_8">
+									<text class="wen_ben_ji_shu_xiao yan_se_bai">{{ 会话.未读文案 }}</text>
+								</view>
+							</view>
 							</view>
 						</view>
 
@@ -745,15 +948,8 @@
 					</view>
 				</view>
 
-				<!-- 设计稿 kong_zhuang_tai_ka：空状态兜底 -->
-				<view v-else class="kong_zhuang_tai_ka">
-					<zi-ti-tu-biao class="tu_biao_24 yan_se_zhu_se" 名称="check_circle"></zi-ti-tu-biao>
-					<text class="wen_ben_zheng_wen_da yan_se_zhu_wen jj_t_8">{{ 空态主文案 }}</text>
-					<text class="wen_ben_biao_qian_xiao yan_se_ruo_wen jj_t_4">{{ 空态副文案 }}</text>
-				</view>
-
-				<!-- 设计稿 hua_dong_ti_shi_qu：底部操作提示 -->
-				<view class="hua_dong_ti_shi_qu">
+				<!-- 设计稿 hua_dong_ti_shi_qu：底部操作提示（空列表时不渲染） -->
+				<view v-if="会话项列表.length > 0" class="hua_dong_ti_shi_qu">
 					<zi-ti-tu-biao class="tu_biao_16 yan_se_ci_wen" 名称="touch_app"></zi-ti-tu-biao>
 					<text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">长按消息行可置顶或标为未读 · 委托完成后自动归档</text>
 				</view>
@@ -810,6 +1006,20 @@
 					<zi-ti-tu-biao class="tu_biao_22 yan_se_ci_wen" 名称="check_circle"></zi-ti-tu-biao>
 					<text class="wen_ben_zheng_wen_da yan_se_ci_wen jj_l_8">{{ 长按目标未读数 > 0 ? '标为已读' : '标为未读' }}</text>
 				</view>
+				<view
+					class="tan_chuang_cao_zuo_an_niu tan_chuang_cao_zuo_wei_xian"
+					:class="按压元素 == '弹窗删除' ? 'tan_chuang_cao_zuo_an_xia' : ''"
+					@mousedown="按下元素('弹窗删除')"
+					@mouseup="松开元素"
+					@mouseleave="松开元素"
+					@touchstart="按下元素('弹窗删除')"
+					@touchend="松开元素"
+					@touchcancel="松开元素"
+					@click="执行删除会话"
+				>
+					<zi-ti-tu-biao class="tu_biao_22 yan_se_wei_xian" 名称="delete_bin"></zi-ti-tu-biao>
+					<text class="wen_ben_zheng_wen_da yan_se_wei_xian jj_l_8">删除会话</text>
+				</view>
 			</view>
 		</view>
 
@@ -818,6 +1028,26 @@
 		<kai_fa_tan_chuang>
 			<view class="shu_pai jj_t_16">
 				<view class="heng_pai dui_qi_zhong">
+					<text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">运行环境</text>
+					<view class="fen_duan_gui_dao jj_l_12">
+						<view
+							class="fen_duan_xuan_xiang"
+							:class="演示运行环境 == '生产' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+							@click="调试切换运行环境('生产')"
+						>
+							<text class="wen_ben_biao_qian_xiao" :class="演示运行环境 == '生产' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">生产</text>
+						</view>
+						<view
+							class="fen_duan_xuan_xiang"
+							:class="演示运行环境 == '开发' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+							@click="调试切换运行环境('开发')"
+						>
+							<text class="wen_ben_biao_qian_xiao" :class="演示运行环境 == '开发' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">开发</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="heng_pai dui_qi_zhong jj_t_12">
 					<text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">消息筛选</text>
 					<view class="fen_duan_gui_dao jj_l_12">
 						<view
@@ -851,6 +1081,18 @@
 						<text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_6">{{ 有可归档会话 ? '演示归档' : '重播归档' }}</text>
 					</view>
 				</view>
+
+				<view class="heng_pai dui_qi_zhong jj_t_12">
+					<text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">发送状态</text>
+					<view class="tiao_shi_cao_zuo_an_niu jj_l_12" @click="演示发送中动画">
+						<zi-ti-tu-biao class="tu_biao_16 yan_se_zhu_se" 名称="loader_4"></zi-ti-tu-biao>
+						<text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_6">演示发送中</text>
+					</view>
+					<view class="tiao_shi_cao_zuo_an_niu jj_l_8" style="background-color: #FFDAD6;" @click="演示失败动画">
+						<zi-ti-tu-biao class="tu_biao_16 yan_se_wei_xian" 名称="error_warning"></zi-ti-tu-biao>
+						<text class="wen_ben_biao_qian_xiao yan_se_wei_xian jj_l_6">模拟失败</text>
+					</view>
+				</view>
 			</view>
 		</kai_fa_tan_chuang>
 		<!-- ==================== [开发调试组件标签 · 结束] ==================== -->
@@ -879,6 +1121,23 @@
 	@keyframes ti_shi_dan_ru {
 		0% { opacity: 0; transform: translateY(-8px) scale(0.96); }
 		100% { opacity: 1; transform: translateY(0) scale(1); }
+	}
+
+	@keyframes fa_song_zhuan_quan {
+		0% { transform: rotate(0deg); }
+		100% { transform: rotate(360deg); }
+	}
+
+	@keyframes shi_bai_ti_shi_tan_ru {
+		0% { opacity: 0; transform: scale(0.65); }
+		70% { opacity: 1; transform: scale(1.08); }
+		100% { opacity: 1; transform: scale(1); }
+	}
+
+	@keyframes fa_song_zhong_wen_ben_hu_xi {
+		0% { opacity: 0.62; }
+		50% { opacity: 1; }
+		100% { opacity: 0.62; }
 	}
 
 	/* ---------- 页面骨架：自然滚动，根容器不锁死高度 ---------- */
@@ -914,8 +1173,6 @@
 
 	.biao_qian_lv { display: flex; flex-direction: row; align-items: center; padding-left: 8px; padding-right: 8px; padding-top: 2px; padding-bottom: 2px; border-radius: 9999px; background-color: #E8F3E8; flex-shrink: 0; }
 
-	.kong_zhuang_tai_ka { display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 48px; padding-bottom: 48px; padding-left: 24px; padding-right: 24px; background-color: #FFFFFF; }
-
 	.hua_dong_ti_shi_qu { display: flex; flex-direction: row; align-items: center; justify-content: center; padding-top: 22px; padding-bottom: 22px; padding-left: 16px; padding-right: 16px; width: 100%; box-sizing: border-box; }
 
 	/* ---------- 设计稿 弹窗层（长按操作） ---------- */
@@ -926,6 +1183,7 @@
 	.tan_chuang_guan_bi_an_xia { background-color: #E6E9E7; transform: scale(0.88); opacity: 0.78; }
 	.tan_chuang_cao_zuo_an_niu { display: flex; flex-direction: row; align-items: center; justify-content: center; width: 100%; height: 48px; margin-top: 10px; border-radius: 12px; background-color: #E8F3E8; border-width: 0; transition-property: transform, opacity, background-color; transition-duration: 140ms; box-sizing: border-box; }
 	.tan_chuang_cao_zuo_hui { background-color: #F2F4F2; }
+	.tan_chuang_cao_zuo_wei_xian { background-color: #FFDAD6; }
 	.tan_chuang_cao_zuo_an_xia { transform: scale(0.96); opacity: 0.85; }
 
 	/* ---------- 设计稿 轻提示 ---------- */
@@ -948,7 +1206,13 @@
 	.yan_se_zhu_se { color: #1F6C2C; }
 	.yan_se_zhu_rong_qi { color: #59A55D; }
 	.yan_se_shen_cheng { color: #8A5300; }
+	.yan_se_wei_xian { color: #BA1A1A; }
 	.yan_se_bai { color: #FFFFFF; }
+	.fa_song_shi_bai_biao_zhi { display: flex; flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; margin-right: 5px; animation: shi_bai_ti_shi_tan_ru 240ms cubic-bezier(0.22, 1, 0.36, 1); transition-property: transform, opacity; transition-duration: 140ms; }
+	.fa_song_shi_bai_biao_zhi_an_xia { transform: scale(0.84); opacity: 0.72; }
+	.fa_song_zhong_biao_zhi { display: flex; flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; margin-right: 5px; }
+	.fa_song_zhong_tu_biao { animation: fa_song_zhuan_quan 950ms linear infinite; }
+	.wen_ben_fa_song_zhong { color: #40493E; animation: fa_song_zhong_wen_ben_hu_xi 1400ms ease-in-out infinite; }
 
 	/* ---------- 设计稿 排版工具类（只保留本页用到的） ---------- */
 	.shu_pai { display: flex; flex-direction: column; overflow: visible; box-sizing: border-box; }

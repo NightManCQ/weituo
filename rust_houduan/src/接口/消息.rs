@@ -25,6 +25,9 @@ pub(super) struct 消息会话视图 {
     pub(super) mqtt主题: Option<String>,
     pub(super) 申请人登录名: Option<String>,
     pub(super) 申请附言: Option<String>,
+    /// 微信会话最新一条消息的投递状态（待发送 / 已发送 / 发送失败），供会话列表显示发送中/失败标志
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) 最近投递状态: Option<String>,
 }
 
 pub(super) async fn 查询我的消息会话(
@@ -64,7 +67,8 @@ pub(super) async fn 查询我的消息会话(
                       NULL::uuid AS "邀请人编号",
                       NULL::timestamptz AS "过期时间",
                       NULL::text AS "申请人登录名",
-                      NULL::text AS "申请附言"
+                      NULL::text AS "申请附言",
+                      NULL::text AS "最近投递状态"
                FROM "委托" t
                JOIN "群_群组" g ON g."关联任务编号" = t."任务编号"
                                   AND g."群组状态" = '正常'
@@ -104,7 +108,8 @@ pub(super) async fn 查询我的消息会话(
                       i."邀请人编号" AS "邀请人编号",
                       i."过期时间" AS "过期时间",
                       NULL::text AS "申请人登录名",
-                      NULL::text AS "申请附言"
+                      NULL::text AS "申请附言",
+                      NULL::text AS "最近投递状态"
                FROM "群_邀请" i
                JOIN "群_群组" g ON g."群组编号" = i."群组编号"
                JOIN "系统_用户" inviter ON inviter."用户编号" = i."邀请人编号"
@@ -131,7 +136,8 @@ pub(super) async fn 查询我的消息会话(
                       NULL::uuid AS "邀请人编号",
                       NULL::timestamptz AS "过期时间",
                       applicant."登录名" AS "申请人登录名",
-                      a."申请附言" AS "申请附言"
+                      a."申请附言" AS "申请附言",
+                      NULL::text AS "最近投递状态"
                FROM "好友_申请" a
                JOIN "系统_用户" applicant ON applicant."用户编号" = a."申请人编号"
                WHERE a."目标用户编号" = $1
@@ -155,7 +161,8 @@ pub(super) async fn 查询我的消息会话(
                       NULL::uuid AS "邀请人编号",
                       NULL::timestamptz AS "过期时间",
                       NULL::text AS "申请人登录名",
-                      NULL::text AS "申请附言"
+                      NULL::text AS "申请附言",
+                      NULL::text AS "最近投递状态"
                FROM "好友_会话" s
                JOIN "好友_关系" f
                  ON f."用户甲编号" = s."用户甲编号"
@@ -194,7 +201,8 @@ pub(super) async fn 查询我的消息会话(
                       NULL::uuid AS "邀请人编号",
                       NULL::timestamptz AS "过期时间",
                       NULL::text AS "申请人登录名",
-                      NULL::text AS "申请附言"
+                      NULL::text AS "申请附言",
+                      NULL::text AS "最近投递状态"
                FROM "群_群组" g
                JOIN "群_成员" member
                  ON member."群组编号" = g."群组编号"
@@ -232,9 +240,17 @@ pub(super) async fn 查询我的消息会话(
                       NULL::uuid AS "邀请人编号",
                       NULL::timestamptz AS "过期时间",
                       NULL::text AS "申请人登录名",
-                      NULL::text AS "申请附言"
+                      NULL::text AS "申请附言",
+                      最新微信."投递状态" AS "最近投递状态"
                FROM "微信_会话" c
                JOIN "微信_链路" l ON l."链路编号" = c."链路编号"
+               LEFT JOIN LATERAL (
+                   SELECT message."投递状态"
+                   FROM "微信_消息" message
+                   WHERE message."会话编号" = c."会话编号"
+                   ORDER BY message."创建时间" DESC, message."消息编号" DESC
+                   LIMIT 1
+               ) 最新微信 ON TRUE
                WHERE l."主账号编号" = $1
                  AND l."链路状态" = '正常'
                  AND c."最近消息时间" IS NOT NULL
@@ -287,6 +303,7 @@ pub(super) async fn 查询我的消息会话(
                     mqtt主题,
                     申请人登录名: 记录.get("申请人登录名"),
                     申请附言: 记录.get("申请附言"),
+                    最近投递状态: 记录.get("最近投递状态"),
                 }
             })
             .collect(),

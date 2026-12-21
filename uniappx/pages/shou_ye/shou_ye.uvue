@@ -66,16 +66,38 @@ const 顶栏标题 = computed(() => {
 	return '消息'
 })
 
-/** 设计稿顶栏加号菜单：展开/收起 + 三项快捷入口 */
+/** 设计稿顶栏右上角 + 弹出框：展开/收起 + 四项快捷入口 + 保留「全部已读」 */
 const 加号菜单展开 = ref(false)
+const 菜单按压元素 = ref('')
+let 加号打开时间 = 0
 function 切换加号菜单() {
-	加号菜单展开.value = !加号菜单展开.value
+	if (加号菜单展开.value) {
+		加号菜单展开.value = false
+		return
+	}
+	加号打开时间 = Date.now()
+	加号菜单展开.value = true
+}
+// 遮罩 400ms 防幽灵点击：F12 移动端模拟下 touchend 后补发的 click 会瞬间关掉刚打开的菜单
+function 点击加号遮罩() {
+	if (Date.now() - 加号打开时间 < 400) return
+	加号菜单展开.value = false
+}
+function 按下菜单项(标识 : string) {
+	菜单按压元素.value = 标识
+}
+function 松开菜单项() {
+	菜单按压元素.value = ''
 }
 function 菜单跳转(地址 : string) {
 	加号菜单展开.value = false
 	uni.navigateTo({ url: 地址 })
 }
-// 消息页设计稿无「全部已读」按钮，入口迁到顶栏菜单，保留原有清零逻辑
+function 点击扫一扫() {
+	加号菜单展开.value = false
+	uni.showToast({ title: '正在打开扫一扫相机', icon: 'none' })
+}
+// 消息页设计稿无「全部已读」按钮，入口留在菜单末尾，保留原有清零逻辑
 function 全部已读() {
 	加号菜单展开.value = false
 	全部清零会话新消息条数()
@@ -110,29 +132,105 @@ onShow(() => {
 	<view class="sy_ye" :style="{ minHeight: 页面最小高度 + 'px' }">
 		<!-- 整页唯一一份顶栏：深色设计稿标签都显示，外观按标签切换 -->
 		<ding_lan v-if="显示顶栏" :外观="顶栏外观" :标题="顶栏标题" :浅色="true">
-			<!-- 设计稿 header 右侧绿色圆角方块加号按钮（点击展开快捷入口，功能保留） -->
-			<view class="sy_tb_add" @click="切换加号菜单">
-				<image class="sy_tb_add_tu" src="/static/lv_icons/hui_hua/i_add.svg" mode="aspectFit"></image>
-			</view>
-			<view v-if="加号菜单展开" class="sy_add_menu">
-				<view class="sy_add_menu_item" @click="菜单跳转('/pages/tianjiahaoyou/tianjiahaoyou')">
-					<view class="sy_add_menu_mi"><image class="sy_add_menu_tu" src="/static/lv_icons/hui_hua/i_menu_addfriend.svg" mode="aspectFit"></image></view>
-					<text class="sy_add_menu_zi">添加好友</text>
-				</view>
-				<view class="sy_add_menu_item" @click="菜单跳转('/pages/chuanjianqun/chuanjianqun')">
-					<view class="sy_add_menu_mi"><image class="sy_add_menu_tu" src="/static/lv_icons/hui_hua/i_menu_group.svg" mode="aspectFit"></image></view>
-					<text class="sy_add_menu_zi">添加群聊</text>
-				</view>
-				<view class="sy_add_menu_item" @click="菜单跳转('/pages/fabuweituo/fabuweituo')">
-					<view class="sy_add_menu_mi"><image class="sy_add_menu_tu" src="/static/lv_icons/hui_hua/i_menu_task.svg" mode="aspectFit"></image></view>
-					<text class="sy_add_menu_zi">创建委托</text>
-				</view>
-				<view class="sy_add_menu_item" @click="全部已读">
-					<view class="sy_add_menu_mi"><image class="sy_add_menu_tu" src="/static/lv_icons/hui_hua/i_menu_done.svg" mode="aspectFit"></image></view>
-					<text class="sy_add_menu_zi">全部已读</text>
-				</view>
+			<!-- 设计稿 .tu_biao_an_niu：顶栏右侧 40x40 浅灰圆角加号按钮（点击展开快捷入口，功能保留） -->
+			<view
+				class="tu_biao_an_niu"
+				:class="菜单按压元素 == '加号_按钮' ? 'tu_biao_an_niu_an_xia' : ''"
+				@mousedown="按下菜单项('加号_按钮')"
+				@touchstart="按下菜单项('加号_按钮')"
+				@mouseup="松开菜单项"
+				@mouseleave="松开菜单项"
+				@touchend="松开菜单项"
+				@touchcancel="松开菜单项"
+				@click="切换加号菜单"
+			>
+				<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22 yan_se_ci_wen" 名称="add"></zi-ti-tu-biao>
 			</view>
 		</ding_lan>
+
+		<!-- 设计稿 you_shang_cai_dan_ka：右上角 + 小块弹出框列表。
+		     放在首页根节点而非 ding_lan 插槽内，既复用顶栏封装，又能在菜单里正常使用字体图标组件。
+		     遮罩从顶栏下沿开始，且不依赖 pointer-events（App 蒸汽模式不认）。 -->
+		<view v-if="加号菜单展开" class="you_shang_cai_dan_zhe_zhao" @click="点击加号遮罩"></view>
+		<view v-if="加号菜单展开" class="you_shang_cai_dan_ding_wei">
+			<view class="you_shang_cai_dan_ka" @click.stop>
+				<view
+					class="you_shang_cai_dan_xiang"
+					:class="菜单按压元素 == '加号_扫一扫' ? 'you_shang_cai_dan_xiang_an_xia' : ''"
+					@mousedown="按下菜单项('加号_扫一扫')"
+					@touchstart="按下菜单项('加号_扫一扫')"
+					@mouseup="松开菜单项"
+					@mouseleave="松开菜单项"
+					@touchend="松开菜单项"
+					@touchcancel="松开菜单项"
+					@click="点击扫一扫"
+				>
+					<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18 yan_se_zhu_wen" 名称="qr_scan"></zi-ti-tu-biao>
+					<text class="wen_ben_biao_qian_da yan_se_zhu_wen jj_l_10">扫一扫</text>
+				</view>
+				<view class="you_shang_cai_dan_fen_ge"></view>
+				<view
+					class="you_shang_cai_dan_xiang"
+					:class="菜单按压元素 == '加号_添加好友' ? 'you_shang_cai_dan_xiang_an_xia' : ''"
+					@mousedown="按下菜单项('加号_添加好友')"
+					@touchstart="按下菜单项('加号_添加好友')"
+					@mouseup="松开菜单项"
+					@mouseleave="松开菜单项"
+					@touchend="松开菜单项"
+					@touchcancel="松开菜单项"
+					@click="菜单跳转('/pages/tianjiahaoyou/tianjiahaoyou')"
+				>
+					<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18 yan_se_zhu_wen" 名称="person_add"></zi-ti-tu-biao>
+					<text class="wen_ben_biao_qian_da yan_se_zhu_wen jj_l_10">添加好友</text>
+				</view>
+				<view class="you_shang_cai_dan_fen_ge"></view>
+				<view
+					class="you_shang_cai_dan_xiang"
+					:class="菜单按压元素 == '加号_添加群聊' ? 'you_shang_cai_dan_xiang_an_xia' : ''"
+					@mousedown="按下菜单项('加号_添加群聊')"
+					@touchstart="按下菜单项('加号_添加群聊')"
+					@mouseup="松开菜单项"
+					@mouseleave="松开菜单项"
+					@touchend="松开菜单项"
+					@touchcancel="松开菜单项"
+					@click="菜单跳转('/pages/chuanjianqun/chuanjianqun')"
+				>
+					<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18 yan_se_zhu_wen" 名称="group_add"></zi-ti-tu-biao>
+					<text class="wen_ben_biao_qian_da yan_se_zhu_wen jj_l_10">添加群聊</text>
+				</view>
+				<view class="you_shang_cai_dan_fen_ge"></view>
+				<view
+					class="you_shang_cai_dan_xiang"
+					:class="菜单按压元素 == '加号_发布委托' ? 'you_shang_cai_dan_xiang_an_xia' : ''"
+					@mousedown="按下菜单项('加号_发布委托')"
+					@touchstart="按下菜单项('加号_发布委托')"
+					@mouseup="松开菜单项"
+					@mouseleave="松开菜单项"
+					@touchend="松开菜单项"
+					@touchcancel="松开菜单项"
+					@click="菜单跳转('/pages/fabuweituo/fabuweituo')"
+				>
+					<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18 yan_se_zhu_se" 名称="publish_bounty"></zi-ti-tu-biao>
+					<text class="wen_ben_biao_qian_da yan_se_zhu_se jj_l_10">发布委托</text>
+				</view>
+				<!-- 原有「全部已读」入口，设计稿未画，为保留功能留在末尾 -->
+				<view class="you_shang_cai_dan_fen_ge"></view>
+				<view
+					class="you_shang_cai_dan_xiang"
+					:class="菜单按压元素 == '加号_全部已读' ? 'you_shang_cai_dan_xiang_an_xia' : ''"
+					@mousedown="按下菜单项('加号_全部已读')"
+					@touchstart="按下菜单项('加号_全部已读')"
+					@mouseup="松开菜单项"
+					@mouseleave="松开菜单项"
+					@touchend="松开菜单项"
+					@touchcancel="松开菜单项"
+					@click="全部已读"
+				>
+					<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18 yan_se_zhu_wen" 名称="check_circle"></zi-ti-tu-biao>
+					<text class="wen_ben_biao_qian_da yan_se_zhu_wen jj_l_10">全部已读</text>
+				</view>
+			</view>
+		</view>
 
 		<!-- 三个标签用 v-show 同时挂载，只把「当前是否可见」传给它们：
 		     隐藏的标签不拉数据，第一次切过去再拉，避免启动时为看不见的标签白打接口 -->
@@ -168,51 +266,48 @@ onShow(() => {
 	width: 100%;
 }
 
-/* ---------- 顶栏右侧插槽：设计稿 .tb-add 紫色加号 + .add-menu 弹出菜单 ----------
-   插槽内容属于首页作用域，类名必须定义在首页；顶栏本体样式仍在 components/ding_lan 里。 */
-/* 设计稿 header 右侧绿色圆角方块加号：w-9 h-9(36) rounded-xl(12) bg-[#59A55D] 白色加号 */
-.sy_tb_add {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 36px;
-	height: 36px;
-	border-radius: 12px;
-	background-color: #1F6C2C;
-}
-.sy_tb_add_tu { width: 20px; height: 20px; }
-.sy_add_menu {
-	position: absolute;
-	top: 44px;
-	right: 0;
-	width: 170px;
-	background-color: #FFFFFF;
-	border: 1px solid #E5E7EB;
-	border-radius: 14px;
-	box-shadow: 0 8px 24px rgba(25, 28, 27, 0.10);
-	padding: 6px;
-	z-index: 20;
-}
-.sy_add_menu_item {
+/* ---------- 顶栏右侧插槽：设计稿 .tu_biao_an_niu ----------
+   插槽内容属于首页作用域，类名必须定义在首页；顶栏本体 .tb_r / .tb_r_qian 仍在 components/ding_lan 里。 */
+.tu_biao_an_niu {
 	display: flex;
 	flex-direction: row;
 	align-items: center;
-	padding: 9px 10px;
-	border-radius: 10px;
-}
-.sy_add_menu_mi {
-	display: flex;
-	align-items: center;
 	justify-content: center;
-	width: 30px;
-	height: 30px;
-	border-radius: 9px;
-	background-color: #E8F3E8;
+	width: 40px;
+	height: 40px;
+	border-radius: 12px;
+	background-color: #F2F4F2;
+	border-width: 0;
+	padding: 0;
+	flex-shrink: 0;
+	transition-property: transform, opacity, background-color;
+	transition-duration: 140ms;
+	transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
-.sy_add_menu_tu { width: 16px; height: 16px; }
-.sy_add_menu_zi { color: #191C1B; font-size: 12.5px; font-weight: 600; }
+.tu_biao_an_niu_an_xia {
+	background-color: #E6E9E7;
+	transform: scale(0.9);
+	opacity: 0.82;
+}
 
-/* #ifdef WEB */
-	.sy_add_menu_item { gap: 10px; }
-/* #endif */
+/* ---------- 设计稿 you_shang_cai_dan_ka：右上角 + 小块弹出框列表 ----------
+   不用 pointer-events：App 蒸汽模式不支持，且父级 none 会作废子级 auto。
+   遮罩从顶栏下沿开始，不挡加号按钮；定位层只宽 152px，不覆盖整行。 */
+@keyframes you_shang_cai_dan_tan_ru {
+	0% { opacity: 0; transform: translateY(-6px) scale(0.94); }
+	100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.you_shang_cai_dan_zhe_zhao { position: fixed; top: 60px; bottom: 0; left: 0; right: 0; z-index: 54; background-color: transparent; }
+.you_shang_cai_dan_ding_wei { position: fixed; top: 60px; right: 16px; width: 152px; z-index: 56; display: flex; flex-direction: column; overflow: visible; box-sizing: border-box; }
+.you_shang_cai_dan_ka { display: flex; flex-direction: column; width: 152px; padding-top: 6px; padding-bottom: 6px; padding-left: 6px; padding-right: 6px; border-radius: 14px; background-color: #FFFFFF; border-width: 1px; border-style: solid; border-color: #ECEEEC; box-shadow: 0 10px 28px rgba(25, 28, 27, 0.14); animation: you_shang_cai_dan_tan_ru 160ms cubic-bezier(0.22, 1, 0.36, 1); box-sizing: border-box; }
+.you_shang_cai_dan_xiang { display: flex; flex-direction: row; align-items: center; width: 100%; height: 44px; padding-left: 12px; padding-right: 12px; border-radius: 10px; background-color: transparent; transition-property: background-color, transform, opacity; transition-duration: 140ms; box-sizing: border-box; }
+.you_shang_cai_dan_xiang_an_xia { background-color: #E8F3E8; transform: scale(0.96); opacity: 0.86; }
+.you_shang_cai_dan_fen_ge { display: flex; flex-direction: column; height: 1px; margin-left: 10px; margin-right: 10px; margin-top: 2px; margin-bottom: 2px; background-color: #ECEEEC; }
+.tu_biao_18 { font-size: 18px; line-height: 18px; width: 18px; height: 18px; }
+.tu_biao_22 { font-size: 22px; line-height: 22px; width: 22px; height: 22px; }
+.wen_ben_biao_qian_da { font-family: 'PJS600'; font-size: 16px; line-height: 22px; font-weight: 700; }
+.yan_se_zhu_wen { color: #191C1B; }
+.yan_se_zhu_se { color: #1F6C2C; }
+.yan_se_ci_wen { color: #40493E; }
+.jj_l_10 { margin-left: 10px; }
 </style>

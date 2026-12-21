@@ -123,6 +123,8 @@ export type 消息会话 = {
   申请附言?: string | null
   新消息条数?: number
   MQTT主题?: string
+  /** 微信会话最新一条消息的投递状态：待发送 / 已发送 / 发送失败；其他会话为 null */
+  最近投递状态?: string | null
 }
 
 /**

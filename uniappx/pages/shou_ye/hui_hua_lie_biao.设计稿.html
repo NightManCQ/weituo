@@ -49,7 +49,8 @@
     }
   </style>
   <style>
-    /* uni-app x (App 蒸汽模式 / HBuilderX 5.39) ucss 与模板限制：
+    /* 目标生产环境：uni-app x + Vue 3 + <script setup>（App 蒸汽模式 / HBuilderX 5.39），页面代码直接面向生产编写。
+     * ucss 与模板限制：
      * 1. 仅单 class 选择器（[A-Za-z0-9_-]），禁 tag/#id/[attr]/伪类/伪元素/后代/>/+/~，规则勿漏点号 .。
      * 2. 仅 Flex 布局与定位：uni-app x 编译到 Web 和小程序时默认布局已重置为 flex 且默认方向为竖向（flex-direction: column），编写 flex 容器时须默认显式声明 flex-direction: column（横向才写 row）；display 仅支持 flex | none（禁 block/inline-block 等）；禁止 gap / row-gap，改用 jj_t_* / jj_l_* 外边距；position 仅支持 relative | absolute | fixed，严禁使用 position: sticky（吸顶改 fixed + 等高空占位）。
      * 3. 样式不继承、文本换行与单位限制：文本字号/颜色/字重/行高直接写在文本元素自身 class；框架 text 默认 flex-shrink: 0 且不加 display: block，确实需要换行或省略号截断的长文本须显式写 flex-shrink: 1; min-width: 0;；uvue-css 不支持 font-variant-numeric（编译报 WARNING），严禁书写 tabular-nums，不可依赖等宽数字对齐；letter-spacing 仅支持 number | pixel（禁 em/rem）；动态 :class 仅返回单类名，v-for 数字索引在真机不可信，循环项事件改用 :data-key + 无参 handler 或稳定数据键。
@@ -60,10 +61,11 @@
      * 8. 禁用 <img> 与外部/本地图片资源，头像与图片展示统一使用纯色块 <view> 占位。
      * 9. 严禁选中/聚焦边框高亮：禁止 border-color、outline 或 box-shadow 边框高亮，统一用浅灰/浅绿背景色调微调。
      *
-     * 编码要求（强制工作要求）：
+     * 编码要求（强制工作要求 · 面向生产）：
      * 1. 命名规范：CSS 类名统一采用小写拼音加下划线 _ 分隔（如 .ying_yong_gen）；JS 中的所有属性名、响应式变量、计算属性、方法名及组件 props 传参统一使用中文命名（如 当前聊天类型、切换模式、发送消息），禁止使用拼音命名。
-     * 2. 开发调试组件隔离与 F12 触控防穿透规范：开发调试面板须独立封装为 <kai-fa-tiao-shi>（可拖动悬浮按钮 + 弹窗），零侵入正式页面；调试组件 CSS 必须单独使用独立的 <style> 标签包裹，调试 JS 逻辑与选项配置必须完整封装在开发调试组件内部，禁止混入正式页面逻辑。悬浮球禁止使用 @touchstart.prevent，须在 @touchmove 位移超过 6px 后再阻止默认滚动；打开动作统一走 打开弹窗()（记录 弹窗打开时间 = Date.now()），遮罩层使用 点击遮罩() 做 400ms 防幽灵点击保护，避免 F12 移动端模拟下 touchend 后浏览器补发兼容 click 瞬间关闭刚打开的弹窗；同时监听 resize 校准浮球位置并在 onUnmounted 全量回收。
-     * 3. 一键删除说明：移除开发调试功能时，按注释整块删除以下三处即可，正式页面零残留且不受任何影响：① 独立的调试 <style> 块；② 模板中的 <kai-fa-tiao-shi> 标签；③ 脚本中的 const 开发调试 = ... 组件定义及注册。
+     * 2. 生产数据与测试数据彻底隔离（核心原则）：默认生产状态就是空状态——正式页面 setup() 中仅定义空响应式变量与默认生产初始态（如 ref([])），不预设任何示例数据，空消息列表保持纯净空白（不渲染"暂无未读消息"、"暂无聊天消息"、"消息列表已清空"等空态提示与占位图标）；所有测试/示例数据（如示例会话列表、推荐好友等）必须全部保存在 <kai-fa-tiao-shi> 开发调试组件内部，并在调试组件挂载时通过事件注入正式页面变量，确保删除调试组件后即为零测试数据污染的完整生产环境代码。
+     * 3. 开发调试组件隔离与 F12 触控防穿透规范：开发调试面板须独立封装为 <kai-fa-tiao-shi>（可拖动悬浮按钮 + 弹窗），零侵入正式页面；调试弹窗内必须包含「运行环境：生产 / 开发」两种状态切换（独立一行）：切换为「生产」时清空测试数据并恢复默认空状态，切换为「开发」时向正式页面变量注入完整测试数据。调试组件 CSS 必须单独使用独立的 <style> 标签包裹，调试 JS 逻辑与选项配置必须完整封装在开发调试组件内部，禁止混入正式页面逻辑。悬浮球禁止使用 @touchstart.prevent，须在 @touchmove 位移超过 6px 后再阻止默认滚动；打开动作统一走 打开弹窗()（记录 弹窗打开时间 = Date.now()），遮罩层使用 点击遮罩() 做 400ms 防幽灵点击保护，避免 F12 移动端模拟下 touchend 后浏览器补发兼容 click 瞬间关闭刚打开的弹窗；同时监听 resize 校准浮球位置并在 onUnmounted 全量回收。
+     * 4. 一键删除说明：移除开发调试功能时，按注释整块删除以下三处即可，正式页面零残留且可直接用于生产上线：① 独立的调试 <style> 块；② 模板中的 <kai-fa-tiao-shi> 标签；③ 脚本中的 const 开发调试 = ... 组件定义及注册。
      *
      * 最高交互与设计 KPI（强制工作要求）：
      * 1. 性能与抗重绘：输入/拖拽按帧合并（rAF）并缓存命中矩形；列表稳定 :key 复用节点，动画仅作用于 transform / opacity；尽可能减少页面大面积重绘，若局部改动易引发大面积跳动或闪烁，须从设计与交互锚点上优化（如顶部锚定、共享节点复用），消除闪烁感；定时器与事件监听全量回收。
@@ -85,6 +87,28 @@
 
     @keyframes ti_shi_dan_ru {
       0% { opacity: 0; transform: translateY(-8px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes fa_song_zhuan_quan {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    @keyframes shi_bai_ti_shi_tan_ru {
+      0% { opacity: 0; transform: scale(0.65); }
+      70% { opacity: 1; transform: scale(1.08); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes fa_song_zhong_wen_ben_hu_xi {
+      0% { opacity: 0.62; }
+      50% { opacity: 1; }
+      100% { opacity: 0.62; }
+    }
+
+    @keyframes you_shang_cai_dan_tan_ru {
+      0% { opacity: 0; transform: translateY(-6px) scale(0.94); }
       100% { opacity: 1; transform: translateY(0) scale(1); }
     }
 
@@ -369,18 +393,6 @@
       flex-shrink: 0;
     }
 
-    .kong_zhuang_tai_ka {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding-top: 48px;
-      padding-bottom: 48px;
-      padding-left: 24px;
-      padding-right: 24px;
-      background-color: #FFFFFF;
-    }
-
     .hua_dong_ti_shi_qu {
       display: flex;
       flex-direction: row;
@@ -553,9 +565,94 @@
       background-color: #F2F4F2;
     }
 
+    .tan_chuang_cao_zuo_wei_xian {
+      background-color: #FFDAD6;
+    }
+
     .tan_chuang_cao_zuo_an_xia {
       transform: scale(0.96);
       opacity: 0.85;
+    }
+
+    /* --- 右上角 + 小块弹出框列表 --- */
+    .you_shang_cai_dan_zhe_zhao {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 54;
+      background-color: transparent;
+    }
+
+    .you_shang_cai_dan_ding_wei {
+      position: fixed;
+      top: 60px;
+      left: 0;
+      right: 0;
+      margin-left: auto;
+      margin-right: auto;
+      width: 100%;
+      max-width: 440px;
+      padding-right: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      z-index: 56;
+      pointer-events: none;
+      overflow: visible;
+      box-sizing: border-box;
+    }
+
+    .you_shang_cai_dan_ka {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      width: 152px;
+      padding-top: 6px;
+      padding-bottom: 6px;
+      padding-left: 6px;
+      padding-right: 6px;
+      border-radius: 14px;
+      background-color: #FFFFFF;
+      border-width: 1px;
+      border-style: solid;
+      border-color: #ECEEEC;
+      box-shadow: 0 10px 28px rgba(25, 28, 27, 0.14);
+      animation: you_shang_cai_dan_tan_ru 160ms cubic-bezier(0.22, 1, 0.36, 1);
+      box-sizing: border-box;
+    }
+
+    .you_shang_cai_dan_xiang {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      width: 100%;
+      height: 44px;
+      padding-left: 12px;
+      padding-right: 12px;
+      border-radius: 10px;
+      background-color: transparent;
+      transition-property: background-color, transform, opacity;
+      transition-duration: 140ms;
+      box-sizing: border-box;
+    }
+
+    .you_shang_cai_dan_xiang_an_xia {
+      background-color: #E8F3E8;
+      transform: scale(0.96);
+      opacity: 0.86;
+    }
+
+    .you_shang_cai_dan_fen_ge {
+      display: flex;
+      flex-direction: column;
+      height: 1px;
+      margin-left: 10px;
+      margin-right: 10px;
+      margin-top: 2px;
+      margin-bottom: 2px;
+      background-color: #ECEEEC;
     }
 
     .lian_xi_ren_hang {
@@ -681,7 +778,38 @@
     .yan_se_ruo_wen { color: #5C665A; }
     .yan_se_zhu_se { color: #1F6C2C; }
     .yan_se_shen_cheng { color: #8A5300; }
+    .yan_se_wei_xian { color: #BA1A1A; }
     .yan_se_bai { color: #FFFFFF; }
+    .fa_song_shi_bai_biao_zhi {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-right: 5px;
+      animation: shi_bai_ti_shi_tan_ru 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition-property: transform, opacity;
+      transition-duration: 140ms;
+    }
+    .fa_song_shi_bai_biao_zhi_an_xia {
+      transform: scale(0.84);
+      opacity: 0.72;
+    }
+    .fa_song_zhong_biao_zhi {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-right: 5px;
+    }
+    .fa_song_zhong_tu_biao {
+      animation: fa_song_zhuan_quan 950ms linear infinite;
+    }
+    .wen_ben_fa_song_zhong {
+      color: #40493E;
+      animation: fa_song_zhong_wen_ben_hu_xi 1400ms ease-in-out infinite;
+    }
     .wen_ben_sheng_lve { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .tu_biao_zi_ti {
@@ -876,7 +1004,7 @@
           @mouseleave="松开元素"
           @touchend="松开元素"
           @touchcancel="松开元素"
-          @click="打开新建弹窗"
+          @click.stop="切换加号菜单"
         >
           <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22 yan_se_ci_wen" 名称="add"></zi-ti-tu-biao>
         </view>
@@ -952,12 +1080,31 @@
                 <text class="wen_ben_biao_qian_xiao yan_se_ci_wen bu_suo_fang jj_l_8">{{ 会话.时间 }}</text>
               </view>
               <view class="heng_pai dui_qi_zhong liang_duan_dui_qi jj_t_4">
-                <text
-                  class="wen_ben_zheng_wen_xiao wen_ben_sheng_lve zhan_man"
-                  :class="会话.归档阶段 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'"
-                >
-                  {{ 会话.归档阶段 ? '已完成 · 正在归档至「我的委托」...' : 会话.最新消息 }}
-                </text>
+                <view class="heng_pai dui_qi_zhong zhan_man">
+                  <view v-if="会话.发送状态 === '发送中' && !会话.归档阶段" class="fa_song_zhong_biao_zhi">
+                    <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se fa_song_zhong_tu_biao" 名称="loader_4"></zi-ti-tu-biao>
+                  </view>
+                  <view
+                    v-else-if="会话.发送状态 === '发送失败' && !会话.归档阶段"
+                    class="fa_song_shi_bai_biao_zhi"
+                    :class="按压元素 === '重发会话_' + 会话.id ? 'fa_song_shi_bai_biao_zhi_an_xia' : ''"
+                    @mousedown.stop="按下元素('重发会话_' + 会话.id)"
+                    @touchstart.stop="按下元素('重发会话_' + 会话.id)"
+                    @mouseup.stop="松开元素"
+                    @mouseleave="松开元素"
+                    @touchend.stop="松开元素"
+                    @touchcancel.stop="松开元素"
+                    @click.stop="重发会话消息(会话)"
+                  >
+                    <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_wei_xian" 名称="error_warning"></zi-ti-tu-biao>
+                  </view>
+                  <text
+                    class="wen_ben_zheng_wen_xiao wen_ben_sheng_lve zhan_man"
+                    :class="会话.归档阶段 ? 'yan_se_zhu_se' : (会话.发送状态 === '发送中' ? 'wen_ben_fa_song_zhong' : 'yan_se_ci_wen')"
+                  >
+                    {{ 会话.归档阶段 ? '已完成 · 正在归档至「我的委托」...' : 会话.最新消息 }}
+                  </text>
+                </view>
                 <view v-if="会话.未读数 > 0 && !会话.归档阶段" class="wei_du_jiao_biao jj_l_8">
                   <text class="wen_ben_ji_shu_xiao yan_se_bai">{{ 会话.未读数 }}</text>
                 </view>
@@ -975,15 +1122,8 @@
         </view>
       </view>
 
-      <!-- 空状态兜底 -->
-      <view v-else class="kong_zhuang_tai_ka">
-        <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_24 yan_se_zhu_se" 名称="check_circle"></zi-ti-tu-biao>
-        <text class="wen_ben_zheng_wen_da yan_se_zhu_wen jj_t_8">暂无未读消息</text>
-        <text class="wen_ben_biao_qian_xiao yan_se_ruo_wen jj_t_4">所有对话与委托动态均已阅读完毕</text>
-      </view>
-
       <!-- 底部操作提示 -->
-      <view class="hua_dong_ti_shi_qu">
+      <view v-if="过滤会话.length > 0" class="hua_dong_ti_shi_qu">
         <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_ci_wen" 名称="touch_app"></zi-ti-tu-biao>
         <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">长按消息行可置顶或标为未读 · 委托完成后自动归档</text>
       </view>
@@ -1048,6 +1188,72 @@
       </view>
     </view>
 
+    <!-- 右上角 + 小块弹出框列表 -->
+    <view v-if="加号菜单可见" class="you_shang_cai_dan_zhe_zhao" @click="点击加号遮罩"></view>
+    <view v-if="加号菜单可见" class="you_shang_cai_dan_ding_wei">
+      <view class="you_shang_cai_dan_ka" @click.stop>
+        <view
+          class="you_shang_cai_dan_xiang"
+          :class="按压元素 === '加号_扫一扫' ? 'you_shang_cai_dan_xiang_an_xia' : ''"
+          @mousedown="按下元素('加号_扫一扫')"
+          @touchstart="按下元素('加号_扫一扫')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="点击扫一扫"
+        >
+          <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18 yan_se_zhu_wen" 名称="qr_scan"></zi-ti-tu-biao>
+          <text class="wen_ben_biao_qian_da yan_se_zhu_wen jj_l_10">扫一扫</text>
+        </view>
+        <view class="you_shang_cai_dan_fen_ge"></view>
+        <view
+          class="you_shang_cai_dan_xiang"
+          :class="按压元素 === '加号_添加好友' ? 'you_shang_cai_dan_xiang_an_xia' : ''"
+          @mousedown="按下元素('加号_添加好友')"
+          @touchstart="按下元素('加号_添加好友')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="点击添加好友"
+        >
+          <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18 yan_se_zhu_wen" 名称="person_add"></zi-ti-tu-biao>
+          <text class="wen_ben_biao_qian_da yan_se_zhu_wen jj_l_10">添加好友</text>
+        </view>
+        <view class="you_shang_cai_dan_fen_ge"></view>
+        <view
+          class="you_shang_cai_dan_xiang"
+          :class="按压元素 === '加号_添加群聊' ? 'you_shang_cai_dan_xiang_an_xia' : ''"
+          @mousedown="按下元素('加号_添加群聊')"
+          @touchstart="按下元素('加号_添加群聊')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="点击添加群聊"
+        >
+          <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18 yan_se_zhu_wen" 名称="group_add"></zi-ti-tu-biao>
+          <text class="wen_ben_biao_qian_da yan_se_zhu_wen jj_l_10">添加群聊</text>
+        </view>
+        <view class="you_shang_cai_dan_fen_ge"></view>
+        <view
+          class="you_shang_cai_dan_xiang"
+          :class="按压元素 === '加号_发布委托' ? 'you_shang_cai_dan_xiang_an_xia' : ''"
+          @mousedown="按下元素('加号_发布委托')"
+          @touchstart="按下元素('加号_发布委托')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="点击发布委托"
+        >
+          <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18 yan_se_zhu_se" 名称="publish_bounty"></zi-ti-tu-biao>
+          <text class="wen_ben_biao_qian_da yan_se_zhu_se jj_l_10">发布委托</text>
+        </view>
+      </view>
+    </view>
+
     <!-- 长按消息行弹出框 -->
     <view v-if="长按弹窗可见 && 长按目标" class="tan_chuang_zhe_zhao" @click="点击长按遮罩">
       <view class="tan_chuang_ka" @click.stop>
@@ -1082,6 +1288,20 @@
         >
           <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22 yan_se_ci_wen" 名称="check_circle"></zi-ti-tu-biao>
           <text class="wen_ben_zheng_wen_da yan_se_ci_wen jj_l_8">{{ 长按目标.未读数 > 0 ? '标为已读' : '标为未读' }}</text>
+        </view>
+        <view
+          class="tan_chuang_cao_zuo_an_niu tan_chuang_cao_zuo_wei_xian"
+          :class="按压元素 === '弹窗删除' ? 'tan_chuang_cao_zuo_an_xia' : ''"
+          @mousedown="按下元素('弹窗删除')"
+          @touchstart="按下元素('弹窗删除')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="执行删除会话"
+        >
+          <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22 yan_se_wei_xian" 名称="delete_bin"></zi-ti-tu-biao>
+          <text class="wen_ben_zheng_wen_da yan_se_wei_xian jj_l_8">删除会话</text>
         </view>
       </view>
     </view>
@@ -1126,7 +1346,11 @@
     <kai-fa-tiao-shi
       v-model:当前筛选="当前筛选"
       :有可归档群="有可归档群"
+      @注入测试数据="注入测试数据"
+      @清空测试数据="清空测试数据"
       @演示归档="演示归档动画"
+      @演示发送中="演示发送中动画"
+      @演示失败="演示失败动画"
     ></kai-fa-tiao-shi>
     <!-- ==================== [开发调试组件标签 · 结束] ==================== -->
 
@@ -1154,7 +1378,14 @@
       public: '\ue1f3',
       person: '\uf256',
       info: '\uee59',
-      close: '\ueb99'
+      close: '\ueb99',
+      error_warning: '\ueca0',
+      loader_4: '\ueec6',
+      qr_scan: '\uf03f',
+      person_add: '\uf25e',
+      group_add: '\uede1',
+      publish_bounty: '\uecd7',
+      delete_bin: '\uec2a'
     };
 
     const 图标组件 = defineComponent({
@@ -1179,14 +1410,124 @@
       },
       emits: [
         'update:当前筛选',
-        '演示归档'
+        '注入测试数据',
+        '清空测试数据',
+        '演示归档',
+        '演示发送中',
+        '演示失败'
       ],
       setup(属性, { emit }) {
+        const 运行环境 = ref('开发');
         const 筛选选项 = [
           { 值: '全部', 标签: '全部消息' },
           { 值: '未读', 标签: '仅看未读' },
           { 值: '委托', 标签: '委托相关' }
         ];
+
+        function 构建测试数据() {
+          return {
+            会话列表: [
+              {
+                id: 0,
+                头像字: '委',
+                橙色头像: true,
+                名称: '帮学弟调试 Python 爬虫代码',
+                时间: '剩余 2 小时',
+                最新消息: '进行中委托 · 点击进入沟通与交付',
+                未读数: 0,
+                已置顶: true,
+                委托相关: true,
+                是委托群: true,
+                归档阶段: ''
+              },
+              {
+                id: 1,
+                头像字: '长',
+                橙色头像: false,
+                名称: '长清',
+                时间: '02:40',
+                最新消息: '好的，原型图我这边已经确认好了，明天准时交付',
+                发送状态: '发送中',
+                未读数: 0,
+                已置顶: false,
+                委托相关: false,
+                是委托群: false,
+                归档阶段: ''
+              },
+              {
+                id: 6,
+                头像字: '昵',
+                橙色头像: false,
+                名称: '昵称-微信',
+                时间: '15:10',
+                最新消息: '下午三点的项目评审会别忘了，资料已同步过来',
+                未读数: 1,
+                已置顶: false,
+                委托相关: false,
+                是委托群: false,
+                归档阶段: ''
+              },
+              {
+                id: 2,
+                头像字: '委',
+                橙色头像: false,
+                名称: '赛博像素猫咪表情包',
+                时间: '14:22',
+                最新消息: '林栖 · Maya：终稿已验收通过，积分已结算',
+                未读数: 2,
+                已置顶: false,
+                委托相关: true,
+                是委托群: true,
+                归档阶段: ''
+              },
+              {
+                id: 3,
+                头像字: '群',
+                橙色头像: false,
+                名称: '前端技术互助 & 委托讨论',
+                时间: '12:05',
+                最新消息: '李浩: 刚才广场发了个 Next.js 踩坑委托，求大佬看看',
+                未读数: 0,
+                已置顶: false,
+                委托相关: true,
+                是委托群: false,
+                归档阶段: ''
+              },
+              {
+                id: 4,
+                头像字: '助',
+                橙色头像: true,
+                名称: '委托助手（官方）',
+                时间: '昨天',
+                最新消息: '[系统通知] 您发布的【寻找同城自习室搭子】已圆满完成并结算积分',
+                未读数: 0,
+                已置顶: false,
+                委托相关: true,
+                是委托群: false,
+                归档阶段: ''
+              },
+              {
+                id: 5,
+                头像字: 'A',
+                橙色头像: false,
+                名称: 'Alex Chen',
+                时间: '前天',
+                最新消息: '晚上要不要去打羽毛球？场地已经订好了！',
+                发送状态: '发送失败',
+                未读数: 0,
+                已置顶: false,
+                委托相关: false,
+                是委托群: false,
+                归档阶段: ''
+              }
+            ],
+            推荐好友: [
+              { 头像字: '林', 名称: '林栖 · Maya', 专长: '资深视觉设计 · 信用 99.8' },
+              { 头像字: '阿', 名称: '阿瑟 · Arthur', 专长: '全栈开发 · 信用 98.4' },
+              { 头像字: '苏', 名称: '苏然 · Kiko', 专长: '同城互助达人 · 距你 400m' }
+            ]
+          };
+        }
 
         const 弹窗打开 = ref(false);
         const 按压元素 = ref('');
@@ -1287,9 +1628,39 @@
           打开弹窗();
         }
 
+        function 切换运行环境(环境) {
+          if (运行环境.value === 环境) return;
+          运行环境.value = 环境;
+          if (环境 === '生产') {
+            emit('清空测试数据');
+          } else {
+            emit('注入测试数据', 构建测试数据());
+          }
+        }
+
+        function 确保开发数据() {
+          if (运行环境.value !== '开发') {
+            运行环境.value = '开发';
+            emit('注入测试数据', 构建测试数据());
+          }
+        }
+
         function 触发归档演示() {
+          确保开发数据();
           弹窗打开.value = false;
           emit('演示归档');
+        }
+
+        function 触发发送中演示() {
+          确保开发数据();
+          弹窗打开.value = false;
+          emit('演示发送中');
+        }
+
+        function 触发失败演示() {
+          确保开发数据();
+          弹窗打开.value = false;
+          emit('演示失败');
         }
 
         function 校准浮球位置() {
@@ -1301,6 +1672,9 @@
         onMounted(() => {
           校准浮球位置();
           window.addEventListener('resize', 校准浮球位置);
+          if (运行环境.value === '开发') {
+            emit('注入测试数据', 构建测试数据());
+          }
         });
 
         onUnmounted(() => {
@@ -1309,8 +1683,9 @@
         });
 
         return {
-          筛选选项, 弹窗打开, 按压元素, 按下元素, 松开元素,
-          浮球位置, 浮球按下, 浮球点击, 点击遮罩, 触发归档演示
+          运行环境, 筛选选项, 弹窗打开, 按压元素, 按下元素, 松开元素,
+          浮球位置, 浮球按下, 浮球点击, 点击遮罩, 切换运行环境,
+          触发归档演示, 触发发送中演示, 触发失败演示
         };
       },
       template: `
@@ -1338,6 +1713,26 @@
 
               <view class="shu_pai jj_t_16">
                 <view class="heng_pai dui_qi_zhong">
+                  <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">运行环境</text>
+                  <view class="fen_duan_gui_dao jj_l_12">
+                    <view
+                      class="fen_duan_xuan_xiang"
+                      :class="运行环境 === '生产' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                      @click="切换运行环境('生产')"
+                    >
+                      <text class="wen_ben_biao_qian_xiao" :class="运行环境 === '生产' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">生产</text>
+                    </view>
+                    <view
+                      class="fen_duan_xuan_xiang"
+                      :class="运行环境 === '开发' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                      @click="切换运行环境('开发')"
+                    >
+                      <text class="wen_ben_biao_qian_xiao" :class="运行环境 === '开发' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">开发</text>
+                    </view>
+                  </view>
+                </view>
+
+                <view class="heng_pai dui_qi_zhong jj_t_12">
                   <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">消息筛选</text>
                   <view class="fen_duan_gui_dao jj_l_12">
                     <view
@@ -1357,6 +1752,18 @@
                   <view class="tiao_shi_cao_zuo_an_niu jj_l_12" @click="触发归档演示">
                     <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se" 名称="inventory_2"></zi-ti-tu-biao>
                     <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_6">{{ 有可归档群 ? '演示归档' : '重播归档' }}</text>
+                  </view>
+                </view>
+
+                <view class="heng_pai dui_qi_zhong jj_t_12">
+                  <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">发送状态</text>
+                  <view class="tiao_shi_cao_zuo_an_niu jj_l_12" @click="触发发送中演示">
+                    <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se" 名称="loader_4"></zi-ti-tu-biao>
+                    <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_6">演示发送中</text>
+                  </view>
+                  <view class="tiao_shi_cao_zuo_an_niu jj_l_8" style="background-color: #FFDAD6;" @click="触发失败演示">
+                    <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_wei_xian" 名称="error_warning"></zi-ti-tu-biao>
+                    <text class="wen_ben_biao_qian_xiao yan_se_wei_xian jj_l_6">模拟失败</text>
                   </view>
                 </view>
               </view>
@@ -1383,99 +1790,7 @@
         function 按下元素(标识) { 按压元素.value = 标识; }
         function 松开元素() { 按压元素.value = ''; }
 
-        const 会话数据 = ref([
-          {
-            id: 0,
-            头像字: '委',
-            橙色头像: true,
-            名称: '帮学弟调试 Python 爬虫代码',
-            时间: '剩余 2 小时',
-            最新消息: '进行中委托 · 点击进入沟通与交付',
-            未读数: 0,
-            已置顶: true,
-            委托相关: true,
-            是委托群: true,
-            归档阶段: ''
-          },
-          {
-            id: 1,
-            头像字: '长',
-            橙色头像: false,
-            名称: '长清',
-            时间: '02:40',
-            最新消息: '好的，原型图我这边已经确认好了，明天准时交付',
-            未读数: 0,
-            已置顶: false,
-            委托相关: false,
-            是委托群: false,
-            归档阶段: ''
-          },
-          {
-            id: 6,
-            头像字: '昵',
-            橙色头像: false,
-            名称: '昵称-微信',
-            时间: '15:10',
-            最新消息: '下午三点的项目评审会别忘了，资料已同步过来',
-            未读数: 1,
-            已置顶: false,
-            委托相关: false,
-            是委托群: false,
-            归档阶段: ''
-          },
-          {
-            id: 2,
-            头像字: '委',
-            橙色头像: false,
-            名称: '赛博像素猫咪表情包',
-            时间: '14:22',
-            最新消息: '林栖 · Maya：终稿已验收通过，积分已结算',
-            未读数: 2,
-            已置顶: false,
-            委托相关: true,
-            是委托群: true,
-            归档阶段: ''
-          },
-          {
-            id: 3,
-            头像字: '群',
-            橙色头像: false,
-            名称: '前端技术互助 & 委托讨论',
-            时间: '12:05',
-            最新消息: '李浩: 刚才广场发了个 Next.js 踩坑委托，求大佬看看',
-            未读数: 0,
-            已置顶: false,
-            委托相关: true,
-            是委托群: false,
-            归档阶段: ''
-          },
-          {
-            id: 4,
-            头像字: '助',
-            橙色头像: true,
-            名称: '委托助手（官方）',
-            时间: '昨天',
-            最新消息: '[系统通知] 您发布的【寻找同城自习室搭子】已圆满完成并结算积分',
-            未读数: 0,
-            已置顶: false,
-            委托相关: true,
-            是委托群: false,
-            归档阶段: ''
-          },
-          {
-            id: 5,
-            头像字: 'A',
-            橙色头像: false,
-            名称: 'Alex Chen',
-            时间: '前天',
-            最新消息: '晚上要不要去打羽毛球？场地已经订好了！',
-            未读数: 0,
-            已置顶: false,
-            委托相关: false,
-            是委托群: false,
-            归档阶段: ''
-          }
-        ]);
+        const 会话数据 = ref([]);
 
         const 过滤会话 = computed(() => {
           const 列表 = 会话数据.value.filter((项) => {
@@ -1567,6 +1882,60 @@
           }, 1500);
         }
 
+        const 发送定时器映射 = new Map();
+
+        function 清理发送定时器(会话编号) {
+          if (会话编号 !== undefined) {
+            const 定时器 = 发送定时器映射.get(会话编号);
+            if (定时器) {
+              clearTimeout(定时器);
+              发送定时器映射.delete(会话编号);
+            }
+            return;
+          }
+          发送定时器映射.forEach((定时器) => clearTimeout(定时器));
+          发送定时器映射.clear();
+        }
+
+        function 重发会话消息(会话) {
+          if (!会话 || 会话.发送状态 === '发送中') return;
+          清理发送定时器(会话.id);
+          会话.发送状态 = '发送中';
+          弹出提示('正在重新发送给「' + 会话.名称 + '」...');
+          const 定时器 = setTimeout(() => {
+            发送定时器映射.delete(会话.id);
+            会话.发送状态 = '正常';
+            会话.时间 = '刚刚';
+            弹出提示('「' + 会话.名称 + '」的消息已发送');
+          }, 4000);
+          发送定时器映射.set(会话.id, 定时器);
+        }
+
+        function 演示发送中动画() {
+          const 目标 = 会话数据.value.find((项) => 项.id === 1);
+          if (!目标) return;
+          清理发送定时器(目标.id);
+          目标.发送状态 = '发送中';
+          弹出提示('已将「' + 目标.名称 + '」设为发送中动画（4秒后完成）');
+          const 定时器 = setTimeout(() => {
+            发送定时器映射.delete(目标.id);
+            目标.发送状态 = '正常';
+            弹出提示('「' + 目标.名称 + '」的消息发送成功');
+          }, 4000);
+          发送定时器映射.set(目标.id, 定时器);
+        }
+
+        function 演示失败动画() {
+          const 目标 = 会话数据.value.find((项) => 项.id === 5);
+          if (!目标) return;
+          清理发送定时器(目标.id);
+          目标.发送状态 = '正常';
+          requestAnimationFrame(() => {
+            目标.发送状态 = '发送失败';
+            弹出提示('已模拟「' + 目标.名称 + '」发送失败，点击红色感叹号可重发');
+          });
+        }
+
         const 长按弹窗可见 = ref(false);
         const 长按目标 = ref(null);
         let 长按打开时间 = 0;
@@ -1641,6 +2010,15 @@
           弹出提示(目标.未读数 > 0 ? '已标为未读' : '已标为已读');
         }
 
+        function 执行删除会话() {
+          if (!长按目标.value) return;
+          const 目标 = 长按目标.value;
+          关闭长按弹窗();
+          清理发送定时器(目标.id);
+          会话数据.value = 会话数据.value.filter((项) => 项.id !== 目标.id);
+          弹出提示('已删除与「' + 目标.名称 + '」的会话');
+        }
+
         function 打开会话(会话) {
           if (刚刚长按) { 刚刚长按 = false; return; }
           if (会话.归档阶段) return;
@@ -1648,14 +2026,48 @@
           弹出提示('正在打开与「' + 会话.名称 + '」的聊天详情');
         }
 
+        /* --- 右上角 + 小块弹出框列表 --- */
+        const 加号菜单可见 = ref(false);
+        let 加号打开时间 = 0;
+
+        function 切换加号菜单() {
+          if (加号菜单可见.value) {
+            加号菜单可见.value = false;
+            return;
+          }
+          加号打开时间 = Date.now();
+          加号菜单可见.value = true;
+        }
+
+        function 点击加号遮罩() {
+          if (Date.now() - 加号打开时间 < 400) return;
+          加号菜单可见.value = false;
+        }
+
+        function 点击扫一扫() {
+          加号菜单可见.value = false;
+          弹出提示('正在打开扫一扫相机');
+        }
+
+        function 点击添加好友() {
+          加号菜单可见.value = false;
+          弹出提示('正在前往「添加好友」');
+        }
+
+        function 点击添加群聊() {
+          加号菜单可见.value = false;
+          弹出提示('正在前往「添加群聊」');
+        }
+
+        function 点击发布委托() {
+          加号菜单可见.value = false;
+          弹出提示('正在前往「发布委托」');
+        }
+
         /* --- 新建对话弹窗 --- */
         const 新建弹窗可见 = ref(false);
         let 新建打开时间 = 0;
-        const 推荐好友 = [
-          { 头像字: '林', 名称: '林栖 · Maya', 专长: '资深视觉设计 · 信用 99.8' },
-          { 头像字: '阿', 名称: '阿瑟 · Arthur', 专长: '全栈开发 · 信用 98.4' },
-          { 头像字: '苏', 名称: '苏然 · Kiko', 专长: '同城互助达人 · 距你 400m' }
-        ];
+        const 推荐好友 = ref([]);
 
         function 打开新建弹窗() {
           新建打开时间 = Date.now();
@@ -1688,19 +2100,47 @@
           弹出提示('已创建与「' + 好友.名称 + '」的对话');
         }
 
+        function 注入测试数据(载荷) {
+          if (!载荷) return;
+          清理归档计时器();
+          清理发送定时器();
+          if (Array.isArray(载荷.会话列表)) {
+            会话数据.value = 载荷.会话列表.map((项) => ({ ...项 }));
+          }
+          if (Array.isArray(载荷.推荐好友)) {
+            推荐好友.value = 载荷.推荐好友.map((项) => ({ ...项 }));
+          }
+        }
+
+        function 清空测试数据() {
+          清理归档计时器();
+          清理发送定时器();
+          长按弹窗可见.value = false;
+          长按目标.value = null;
+          新建弹窗可见.value = false;
+          加号菜单可见.value = false;
+          会话数据.value = [];
+          推荐好友.value = [];
+          当前筛选.value = '全部';
+        }
+
         onUnmounted(() => {
           清理长按计时器();
           清理提示计时器();
           清理归档计时器();
+          清理发送定时器();
         });
 
         return {
           当前筛选, 按压元素, 筛选选项, 按下元素, 松开元素,
           过滤会话, 总未读数, 有可归档群, 会话行类名,
           提示可见, 提示文案, 弹出提示, 演示归档动画,
+          重发会话消息, 演示发送中动画, 演示失败动画,
           长按弹窗可见, 长按目标, 开始长按, 移动长按, 结束长按,
-          关闭长按弹窗, 点击长按遮罩, 执行长按置顶, 切换未读状态, 打开会话,
-          新建弹窗可见, 推荐好友, 打开新建弹窗, 点击新建遮罩, 发起新对话
+          关闭长按弹窗, 点击长按遮罩, 执行长按置顶, 切换未读状态, 执行删除会话, 打开会话,
+          加号菜单可见, 切换加号菜单, 点击加号遮罩, 点击扫一扫, 点击添加好友, 点击添加群聊, 点击发布委托,
+          新建弹窗可见, 推荐好友, 打开新建弹窗, 点击新建遮罩, 发起新对话,
+          注入测试数据, 清空测试数据
         };
       }
     });
