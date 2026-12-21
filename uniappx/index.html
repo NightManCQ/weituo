@@ -47,6 +47,18 @@
 				height: 0;
 				display: none;
 			}
+			/*
+			 * 页面级滚动失真修正（仅 H5 外壳，不参与 ucss 编译，App 端无此标签故不受影响）：
+			 * uni-h5 把 uni-page-body 固定成 height: 100%，页面内容超出一屏时会被压缩回一屏，
+			 * 表现为「整页锁死不能滑动」；而 uni-app x 真机（App 蒸汽模式 / 小程序）页面本身是
+			 * 可滚动的。这里只对对话页放回 height: auto，让页面按内容自然增高、恢复页面级滚动，
+			 * 与设计稿（min-height: 100% 不封顶）和真机行为一致。
+			 * 用 data-page 精确限定到本页，避免影响其它依赖一屏高度的页面。
+			 */
+			uni-page[data-page="pages/yong_hu/dui_hua"] uni-page-body {
+				height: auto !important;
+				min-height: 100% !important;
+			}
 		</style>
 	</head>
 	<body>

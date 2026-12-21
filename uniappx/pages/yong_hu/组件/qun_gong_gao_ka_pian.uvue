@@ -1,0 +1,181 @@
+<script setup>
+
+
+defineOptions({ name: '群公告卡片' })
+
+const 属性 = defineProps({
+  发布者: { type: String, required: true },
+  时间: { type: String, required: true },
+  内容: { type: String, required: true }
+})
+
+
+</script>
+
+<template>
+<view class="qun_gong_gao_ka">
+  <view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
+    <view class="gong_gao_biao_qian">
+      <zi-ti-tu-biao class="tu_biao_14 yan_se_zhu_se" 名称="campaign"></zi-ti-tu-biao>
+      <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_4">群公告</text>
+    </view>
+    <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi">{{ 发布者 }} · {{ 时间 }}</text>
+  </view>
+  <text class="wen_ben_zheng_wen_xiao yan_se_zhu_wen wai_ju_ling jj_t_8">{{ 内容 }}</text>
+</view>
+</template>
+
+<style>
+@keyframes sheng_bo_mai_chong {
+  0% { transform: scale(1); opacity: 0.7; }
+  50% { transform: scale(1.22); opacity: 0.25; }
+  100% { transform: scale(1); opacity: 0.7; }
+}
+
+@keyframes sheng_bo_tiao_dong {
+  0% { transform: scaleY(0.38); }
+  35% { transform: scaleY(1.18); }
+  70% { transform: scaleY(0.55); }
+  100% { transform: scaleY(0.38); }
+}
+
+@keyframes xiao_xi_shang_hua {
+  0% { opacity: 0; transform: translateY(12px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes tan_chuang_zhe_zhao_dan_ru {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes tan_chuang_shang_hua {
+  0% { opacity: 0; transform: translateY(20px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cao_zuo_kuang_tan_chu {
+  0% { opacity: 0; transform: scale(0.9) translateY(4px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes ti_shi_dan_ru {
+  0% { opacity: 0; transform: translateY(10px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes wei_tuo_xiang_qing_dan_ru {
+  0% { opacity: 0; transform: translateY(-6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.heng_pai {
+  display: flex;
+  flex-direction: row;
+  box-sizing: border-box;
+}
+
+.dui_qi_zhong {
+  align-items: center;
+}
+
+.liang_duan_dui_qi {
+  justify-content: space-between;
+}
+
+.qun_gong_gao_ka {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background-color: #FFFFFF;
+  border-radius: 12px;
+  padding: 12px;
+  border-left-width: 3px;
+  border-left-style: solid;
+  border-left-color: #1F6C2C;
+  box-sizing: border-box;
+}
+
+.gong_gao_biao_qian {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-left: 6px;
+  padding-right: 6px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 6px;
+  background-color: #E8F3E8;
+}
+
+.wen_ben_biao_qian_xiao {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.wen_ben_zheng_wen_xiao {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+}
+
+.yan_se_zhu_wen { color: #191C1B; }
+.yan_se_zhu_wen_ban_cu { color: #191C1B; font-weight: 600; }
+.yan_se_ci_wen { color: #40493E; }
+.yan_se_zhu_se { color: #1F6C2C; }
+.yan_se_zhu_se_ban_cu { color: #1F6C2C; font-weight: 600; }
+.yan_se_zhu_rong_qi { color: #59A55D; }
+.yan_se_bai { color: #FFFFFF; }
+.yan_se_shen_lv { color: #00360D; }
+.yan_se_lan_zi { color: #3B5C81; }
+.yan_se_cheng { color: #ECA23F; }
+.yan_se_shen_cheng { color: #8A5300; }
+.yan_se_jin_shen { color: #FFFFFF; }
+.yan_se_jin_ci { color: #FFF2D6; }
+.yan_se_jin_wan_cheng { color: #6B4A12; }
+.yan_se_zhong_guo_hong { color: #B82118; }
+.yan_se_zhong_guo_jin { color: #FFE8B8; }
+.yan_se_zhong_guo_qian { color: #FFD7D1; }
+.yan_se_hong_wan_cheng { color: #6E3430; }
+.yan_se_hong_wan_cheng_ci { color: #91534E; }
+.yan_se_wei_xian { color: #BA1A1A; }
+.yan_se_ti_shi_wen { color: #EFF1EF; }
+.yan_se_ti_shi_tu_biao { color: #8AD98B; }
+.yan_se_jin_yong { color: #8A9488; }
+.zi_zhong_ban_cu { font-weight: 600; }
+.wen_ben_sheng_lve { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nei_ju_zuo_you_2 { padding-left: 2px; padding-right: 2px; }
+.wai_ju_ling { margin: 0; }
+
+.tu_biao_zi_ti {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  font-family: 'imZhuShouZiTi';
+  font-style: normal;
+  font-weight: normal;
+  text-align: center;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.tu_biao_14 {
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+  line-height: 14px;
+}
+
+.jj_l_4 {
+  margin-left: 4px;
+}
+
+.jj_t_8 {
+  margin-top: 8px;
+}
+</style>

@@ -11,13 +11,17 @@
  * 线程说明（参考 uni-app x 官方 UTSAndroid 文档）：
  *   耗时任务 UTSAndroid.getDispatcher("io").async(function(_){ ... }, null)
  *   界面修改 UTSAndroid.getDispatcher("main").async(function(_){ ... }, null)
+ *
+ * 导出面与 web/index.uts 逐一对齐：业务层同一份 import 在两端都能编译、行为一致，
+ * 平台差异（Web 要先加载 WASM、模块地址等）全部在本文件与 web/index.uts 内部消化，
+ * 业务层不需要写条件编译。
  */
 
 import { UTSAndroid } from 'io.dcloud.uts'
 
 import {
 	SQLite值,
-	SQLite数据行,
+	SQLite行对象,
 	SQL语句,
 	打开数据库参数,
 	打开数据库结果,
@@ -36,6 +40,7 @@ import {
 	执行结果,
 	批量执行结果,
 	查询结果,
+	查询结果对象,
 	操作结果,
 	SQLite失败,
 	打开数据库异步参数,
@@ -82,6 +87,62 @@ import {
 	重组,
 	写回日志
 } from './sqlite.uts'
+
+/* ============================================================
+ * 引擎初始化（与 web/index.uts 的导出面逐一对齐）
+ * ============================================================ */
+
+/**
+ * 准备 SQLite 引擎。
+ * Android 用的是系统自带的原生 SQLite，进程起来就能用，没有需要异步加载的模块，
+ * 所以这里什么都不做、直接返回 true。
+ * 保留这个导出是为了让业务层两端写同一份代码：启动时统一 await 准备SQLite()，
+ * 之后统一调用同步接口，不需要为 Web 单独写条件编译。
+ */
+export async function 准备SQLite(地址? : string) : Promise<boolean> {
+	return true
+}
+
+/** SQLite 引擎是否已就绪：Android 端永远就绪 */
+export function SQLite是否已就绪() : boolean {
+	return true
+}
+
+/** Web 端用来换成自托管的 WASM 地址；Android 端没有模块地址，这里不做任何事 */
+export function 设置SQLite模块地址(地址 : string) : void {
+}
+
+/** Android 端没有模块地址，返回空串 */
+export function 取得SQLite模块地址() : string {
+	return ''
+}
+
+/** Android 端没有候选地址，返回空数组 */
+export function 候选SQLite模块地址() : Array<string> {
+	return []
+}
+
+/** Web 端注入官方模块的逃生通道；Android 端不需要注入，这里不做任何事 */
+export function 注入SQLite模块(模块 : any) : void {
+}
+
+/** 取系统自带 SQLite 的版本号；需要至少打开过一个库才查得到，否则返回空串 */
+export function 取得SQLite版本号() : string {
+	const 已打开 = 已打开列表()
+	if (已打开.length == 0) {
+		return ''
+	}
+	const 版本号 = 查询单值({ 数据库名: 已打开[0], SQL: 'SELECT sqlite_version() AS 版本号' })
+	if (版本号 == null) {
+		return ''
+	}
+	return '' + 版本号
+}
+
+/** Web 端是 localStorage 的容量（kvvfs 约 5MB 上限）；Android 端没有这个限制，返回 0 */
+export function 取得Web存储占用() : number {
+	return 0
+}
 
 /* ============================================================
  * 统一错误处理
@@ -361,9 +422,27 @@ export function 批量执行SQL异步(参数 : 批量执行异步参数) : void 
 	})
 }
 
-/** 执行查询，返回列名与数据行 */
-export function 查询SQL(参数 : 查询SQL参数) : 查询结果 {
-	return 查询(参数)
+/**
+ * 把内部查询结果转成对外结果
+ * Android 原生层的 Map 跨语言桥到业务层之后本来就是普通对象（列名 -> 值），
+ * 所以这里只做类型对齐，不做额外转换；Web 端在同名的函数里把 Map 真正转成普通对象
+ */
+function 结果转对象(结果 : 查询结果) : 查询结果对象 {
+	const 行集合 : Array<SQLite行对象> = []
+	for (let 序号 = 0; 序号 < 结果.行集合.length; 序号++) {
+		行集合.push(结果.行集合[序号])
+	}
+	const 对外结果 : 查询结果对象 = {
+		列名: 结果.列名,
+		行集合: 行集合,
+		行数: 结果.行数
+	}
+	return 对外结果
+}
+
+/** 执行查询，返回列名与数据行（每行是「列名 -> 值」的普通对象） */
+export function 查询SQL(参数 : 查询SQL参数) : 查询结果对象 {
+	return 结果转对象(查询(参数))
 }
 
 /** 执行查询（异步） */
@@ -376,11 +455,11 @@ export function 查询SQL异步(参数 : 查询SQL异步参数) : void {
 	const 用户成功 = 参数.success ?? null
 	异步执行({
 		任务: function() : any {
-			return 查询(入参) as any
+			return 结果转对象(查询(入参)) as any
 		},
 		成功回调: function(任意结果 : any | null) : void {
 			if (用户成功 != null) {
-				用户成功!(任意结果! as 查询结果)
+				用户成功!(任意结果! as 查询结果对象)
 			}
 		},
 		失败回调: 参数.fail ?? null,
@@ -389,7 +468,7 @@ export function 查询SQL异步(参数 : 查询SQL异步参数) : void {
 }
 
 /** 执行查询，只取第一行；没有结果返回 null */
-export function 查询单行(参数 : 查询SQL参数) : SQLite数据行 | null {
+export function 查询单行(参数 : 查询SQL参数) : SQLite行对象 | null {
 	const 结果 = 查询(参数)
 	if (结果.行数 == 0) {
 		return null

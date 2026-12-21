@@ -1,0 +1,388 @@
+<script setup>
+import { ref, computed } from 'vue'
+
+defineOptions({ name: '图片集卡片' })
+
+const 属性 = defineProps({
+  图片列表: { type: Array, required: true },
+  圆角类: { type: String, default: '' }
+})
+
+const 触发 = defineEmits([
+  '预览'
+])
+
+const 按压索引 = ref(-1);
+const 主图 = computed(() => 属性.图片列表[0] || null);
+const 缩略图列表 = computed(() => 属性.图片列表.slice(1, 3));
+const 是否单媒体 = computed(() => 属性.图片列表.length === 1);
+const 是否单视频 = computed(() => 是否单媒体.value && 主图.value && 主图.value.媒体类型 === '视频');
+const 是否单图片 = computed(() => 是否单媒体.value && !是否单视频.value)
+
+// 预览事件带上图片列表与下标，页面不需要知道是哪个 v-for 循环变量
+// App 端模板里拿不到 v-for 变量，改用 data-key 传当前缩略图的描述
+function 预览缩略图事件(事件) {
+  if (事件 == null || 事件.currentTarget == null || 事件.currentTarget.dataset == null) return;
+  const 描述 = 事件.currentTarget.dataset.key;
+  const 列表 = 属性.图片列表;
+  for (let 索引 = 0; 索引 < 列表.length; 索引++) {
+    if (列表[索引].描述 === 描述) {
+      预览图片(索引);
+      return;
+    }
+  }
+  预览图片(0);
+}
+
+function 预览图片(索引) {
+  触发('预览', { 列表: 属性.图片列表, 索引 })
+};
+</script>
+
+<template>
+<view class="tu_pian_ji_ka_pian" :class="圆角类">
+  <view
+    v-if="是否单视频 && 主图"
+    class="shi_pin_dan_tu_he"
+    :class="按压索引 === 0 ? 'ka_pian_an_xia' : ''"
+    @mousedown="按压索引 = 0"
+    @mouseup="按压索引 = -1"
+    @mouseleave="按压索引 = -1"
+    @touchstart="按压索引 = 0"
+    @touchend="按压索引 = -1"
+    @touchcancel="按压索引 = -1"
+    @click="预览图片(0)"
+  >
+    <view class="tu_pian_pu_man" :class="主图.色块类 || 'se_kuai_lan'">
+      <view class="shi_pin_bo_fang_an_niu">
+        <zi-ti-tu-biao class="tu_biao_22 yan_se_bai" 名称="play_arrow"></zi-ti-tu-biao>
+      </view>
+    </view>
+    <view class="shi_pin_shi_chang_jiao_biao">
+      <text class="wen_ben_biao_qian_xiao yan_se_bai deng_kuan_shu_zi">{{ 主图.时长 || '00:15' }}</text>
+    </view>
+  </view>
+  <view
+    v-else-if="是否单图片 && 主图"
+    class="tu_pian_dan_tu_he"
+    :class="按压索引 === 0 ? 'ka_pian_an_xia' : ''"
+    @mousedown="按压索引 = 0"
+    @mouseup="按压索引 = -1"
+    @mouseleave="按压索引 = -1"
+    @touchstart="按压索引 = 0"
+    @touchend="按压索引 = -1"
+    @touchcancel="按压索引 = -1"
+    @click="预览图片(0)"
+  >
+    <view class="tu_pian_pu_man" :class="主图.色块类 || 'se_kuai_lv'">
+      <text class="wen_ben_biao_qian_zhong yan_se_zhu_se">{{ 主图.描述 }}</text>
+    </view>
+    <view v-if="主图.角标" class="tu_pian_jiao_biao_you_xia">
+      <text class="wen_ben_biao_qian_xiao yan_se_zhu_wen">{{ 主图.角标 }}</text>
+    </view>
+  </view>
+  <template v-else>
+    <view
+      v-if="主图"
+      class="tu_pian_zhu_tu_he"
+      :class="按压索引 === 0 ? 'ka_pian_an_xia' : ''"
+      @mousedown="按压索引 = 0"
+      @mouseup="按压索引 = -1"
+      @mouseleave="按压索引 = -1"
+      @touchstart="按压索引 = 0"
+      @touchend="按压索引 = -1"
+      @touchcancel="按压索引 = -1"
+      @click="预览图片(0)"
+    >
+      <view class="tu_pian_pu_man" :class="主图.色块类 || 'se_kuai_lv'">
+        <text class="wen_ben_biao_qian_zhong yan_se_zhu_se">{{ 主图.描述 }}</text>
+      </view>
+      <view v-if="主图.角标" class="tu_pian_jiao_biao_you_xia">
+        <text class="wen_ben_biao_qian_xiao yan_se_zhu_wen">{{ 主图.角标 }}</text>
+      </view>
+    </view>
+    <view v-if="缩略图列表.length" class="heng_pai jj_t_6">
+      <view
+        v-for="(图片, 索引) in 缩略图列表"
+        :key="图片.描述 + '-' + 索引"
+        class="tu_pian_suo_lve_he"
+        :class="[图片 !== 缩略图列表[0] ? 'jj_l_6' : '', 按压索引 === 索引 + 1 ? 'ka_pian_an_xia' : '']"
+        @mousedown="按压索引 = 索引 + 1"
+        @mouseup="按压索引 = -1"
+        @mouseleave="按压索引 = -1"
+        @touchstart="按压索引 = 索引 + 1"
+        @touchend="按压索引 = -1"
+        @touchcancel="按压索引 = -1"
+        :data-key="图片.描述"
+        @click="预览缩略图事件"
+      >
+        <view class="tu_pian_pu_man" :class="图片.色块类 || 'se_kuai_lan'"></view>
+        <view v-if="图片.角标" class="tu_pian_jiao_biao_zuo_xia">
+          <text class="wen_ben_biao_qian_xiao yan_se_zhu_wen">{{ 图片.角标 }}</text>
+        </view>
+      </view>
+    </view>
+  </template>
+</view>
+</template>
+
+<style>
+@keyframes sheng_bo_mai_chong {
+  0% { transform: scale(1); opacity: 0.7; }
+  50% { transform: scale(1.22); opacity: 0.25; }
+  100% { transform: scale(1); opacity: 0.7; }
+}
+
+@keyframes sheng_bo_tiao_dong {
+  0% { transform: scaleY(0.38); }
+  35% { transform: scaleY(1.18); }
+  70% { transform: scaleY(0.55); }
+  100% { transform: scaleY(0.38); }
+}
+
+@keyframes xiao_xi_shang_hua {
+  0% { opacity: 0; transform: translateY(12px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes tan_chuang_zhe_zhao_dan_ru {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes tan_chuang_shang_hua {
+  0% { opacity: 0; transform: translateY(20px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cao_zuo_kuang_tan_chu {
+  0% { opacity: 0; transform: scale(0.9) translateY(4px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes ti_shi_dan_ru {
+  0% { opacity: 0; transform: translateY(10px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes wei_tuo_xiang_qing_dan_ru {
+  0% { opacity: 0; transform: translateY(-6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.heng_pai {
+  display: flex;
+  flex-direction: row;
+  box-sizing: border-box;
+}
+
+.se_kuai_lv { background-color: #E8F3E8; }
+.se_kuai_lan { background-color: #E3ECF5; }
+.se_kuai_cheng { background-color: #FDF3E7; }
+.se_kuai_hui { background-color: #ECEEEC; }
+.se_kuai_shen_lv { background-color: #59A55D; }
+
+.ren_shu_biao_qian {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-left: 8px;
+  padding-right: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 9999px;
+  background-color: #E8F3E8;
+  flex-shrink: 0;
+}
+
+.tu_pian_ji_ka_pian {
+  display: flex;
+  flex-direction: column;
+  background-color: transparent;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.tu_pian_zhu_tu_he {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: 248px;
+  height: 148px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.tu_pian_suo_lve_he {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 84px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.tu_pian_pu_man {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.tu_pian_jiao_biao_you_xia {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  padding-left: 8px;
+  padding-right: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+.tu_pian_jiao_biao_zuo_xia {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding-left: 6px;
+  padding-right: 6px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+.tu_pian_dan_tu_he {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: 204px;
+  height: 152px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.shi_pin_dan_tu_he {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: 224px;
+  height: 132px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.shi_pin_bo_fang_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: rgba(25, 28, 27, 0.56);
+}
+
+.shi_pin_shi_chang_jiao_biao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  padding-left: 8px;
+  padding-right: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 9999px;
+  background-color: rgba(25, 28, 27, 0.62);
+}
+
+.ka_pian_an_xia {
+  transform: scale(0.985);
+  opacity: 0.92;
+}
+
+.wen_ben_biao_qian_zhong {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.wen_ben_biao_qian_xiao {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.yan_se_zhu_wen { color: #191C1B; }
+.yan_se_zhu_wen_ban_cu { color: #191C1B; font-weight: 600; }
+.yan_se_ci_wen { color: #40493E; }
+.yan_se_zhu_se { color: #1F6C2C; }
+.yan_se_zhu_se_ban_cu { color: #1F6C2C; font-weight: 600; }
+.yan_se_zhu_rong_qi { color: #59A55D; }
+.yan_se_bai { color: #FFFFFF; }
+.yan_se_shen_lv { color: #00360D; }
+.yan_se_lan_zi { color: #3B5C81; }
+.yan_se_cheng { color: #ECA23F; }
+.yan_se_shen_cheng { color: #8A5300; }
+.yan_se_jin_shen { color: #FFFFFF; }
+.yan_se_jin_ci { color: #FFF2D6; }
+.yan_se_jin_wan_cheng { color: #6B4A12; }
+.yan_se_zhong_guo_hong { color: #B82118; }
+.yan_se_zhong_guo_jin { color: #FFE8B8; }
+.yan_se_zhong_guo_qian { color: #FFD7D1; }
+.yan_se_hong_wan_cheng { color: #6E3430; }
+.yan_se_hong_wan_cheng_ci { color: #91534E; }
+.yan_se_wei_xian { color: #BA1A1A; }
+.yan_se_ti_shi_wen { color: #EFF1EF; }
+.yan_se_ti_shi_tu_biao { color: #8AD98B; }
+.yan_se_jin_yong { color: #8A9488; }
+.zi_zhong_ban_cu { font-weight: 600; }
+.wen_ben_sheng_lve { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nei_ju_zuo_you_2 { padding-left: 2px; padding-right: 2px; }
+.wai_ju_ling { margin: 0; }
+
+.tu_biao_zi_ti {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  font-family: 'imZhuShouZiTi';
+  font-style: normal;
+  font-weight: normal;
+  text-align: center;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.tu_biao_22 {
+  font-size: 22px;
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+}
+
+.jj_t_6 {
+  margin-top: 6px;
+}
+
+.jj_l_6 {
+  margin-left: 6px;
+}
+</style>

@@ -149,7 +149,7 @@ onUnmounted(() => {
     <view
       class="tiao_shi_xuan_fu_an_niu"
       :class="按压元素 === '浮球' ? 'tiao_shi_xuan_fu_an_xia' : ''"
-      :style="{ top: 浮球位置.顶部, left: 浮球位置.左侧 }"
+      :style="{ top: 浮球位置.顶部 + 'px', left: 浮球位置.左侧 + 'px' }"
       @mousedown="浮球按下($event)"
       @touchstart="浮球按下($event)"
       @mousemove="浮球移动($event)"

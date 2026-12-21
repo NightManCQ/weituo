@@ -15,7 +15,8 @@ import { 顶栏返回 } from '../../common/顶栏'
  * 标题行下方还有内容（切换条、状态条）时用「下方」插槽，并把这段内容的高度
  * 传给 下方高度，占位才会把它算进去。
  *
- * 插槽：默认插槽放右侧内容；「biao_ti_hou」放紧跟标题的小徽标；「xia_fang」放标题行下面的整行内容。
+ * 插槽：默认插槽放右侧内容；「biao_ti_qian」放返回按钮之后、标题之前的内容（如聊天头像）；
+ * 「biao_ti_hou」放紧跟标题的小徽标；「xia_fang」放标题行下面的整行内容。
  * 插槽名用拼音：uvue 模板里的具名插槽名走编译器属性解析，中文名没有先例，稳妥起见不用。
  */
 const 属性 = defineProps({
@@ -40,6 +41,8 @@ const 标题行高 = 60
 					<view v-if="属性.显示返回" class="zydl_fan" @click="顶栏返回">
 						<image class="zydl_fan_tu" src="/static/lv_icons/lianxiren/arrow_back.svg" mode="aspectFit"></image>
 					</view>
+					<!-- 标题前插槽：放返回按钮之后、标题之前的内容（如聊天页的头像） -->
+					<slot name="biao_ti_qian"></slot>
 					<text v-if="属性.标题 != ''" class="zydl_biao_ti">{{ 属性.标题 }}</text>
 					<!-- 标题后插槽：放紧跟标题的小徽标（如「智能草稿」） -->
 					<slot name="biao_ti_hou"></slot>

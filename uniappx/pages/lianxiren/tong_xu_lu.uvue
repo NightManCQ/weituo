@@ -15,7 +15,7 @@ import {
 /**
  * 设计图/联系人.html 的界面 + 旧版 pages/lianxiren/lianxiren.uvue 的接口逻辑。
  *
- * 数据全部来自 ./联系人列表（GET /my/contacts，App.ts 启动时已预拉一次）：
+ * 数据全部来自 ./联系人列表（GET /my/contacts，由本页自己拉，App.ts 启动时不再预拉）：
  * 好友联系人 / 群聊联系人 -> 设计稿的分组行结构，再由「首字母 + 最近联系」重新分组。
  * 旧版的搜索过滤、登录判断、点击进聊天在这里原样保留，目标页换成新版 dui_hua。
  *
@@ -27,9 +27,8 @@ import {
  * 下 sticky 不可靠，首屏视觉与设计稿一致）。
  * 图标/头像全部本地化到 /static/lianxiren/，字体为本地 ttf，App 端不依赖外链。
  *
- * 登录 / 退出 / 更换账号：App.ts 只在 onLaunch 拉一次联系人，之后靠这里的
- * 「用户编号变化即重新拉取」兜底 —— 未登录时 ./联系人列表 会把列表清空，
- * 换号后按新令牌重新请求，不会残留上一个账号的好友。
+ * 登录 / 退出 / 更换账号：联系人只由本页拉，靠这里的「用户编号变化即重新拉取」兜底 ——
+ * 未登录时 ./联系人列表 会把列表清空，换号后按新令牌重新请求，不会残留上一个账号的好友。
  */
 
 type 片段 = { 文: string; 样: string }
@@ -377,7 +376,7 @@ function 点联系人(事件参数: any) {
 			if ('群聊:' + 群.群组编号 == 键) {
 				// 点击群聊联系人：直接进群聊会话页；群聊的 会话编号 就是群组编号
 				uni.navigateTo({
-					url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(群.群组编号)}&ming_cheng=${encodeURIComponent(群.群组名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(群.群组编号)}`,
+					url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(群.群组编号)}&ming_cheng=${encodeURIComponent(群.群组名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(群.群组编号)}`,
 				})
 				return
 			}

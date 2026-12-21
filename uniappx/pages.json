@@ -118,14 +118,6 @@
       }
     },
     {
-      "path": "pages/yong_hu/liao_tian_xiao_xi",
-      "style": {
-        "backgroundColorContent": "#F8FAF8",
-        "navigationStyle": "custom",
-        "backgroundColor": "#F8FAF8"
-      }
-    },
-    {
       "path": "pages/yong_hu/hao_you",
       "style": {
         "backgroundColorContent": "#F8FAF8",

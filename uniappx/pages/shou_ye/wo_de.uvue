@@ -1,6 +1,6 @@
 <script setup lang="ts">
 	import { onShow } from '@dcloudio/uni-app'
-	import { computed, onMounted, ref } from 'vue'
+	import { computed, onMounted, ref, watch } from 'vue'
 	import type { 任务, 积分账户, 积分流水, 用户 } from '../../common/类型'
 	import { 发送请求, 读取当前用户 } from '../../common/网络'
 	import { 断开实时消息 } from '../../common/实时'
@@ -16,7 +16,8 @@
 	//   - 积分资产与流水：/my/points、/my/points/ledger
 	//   - 已接单完成 / 进行中 / 待验收 / 历史完成：/my/tasks
 	//   - 已发布委托：/my/published-tasks 的 总数
-	//   - 互助好友 / 已加入群聊：/my/contacts（联系人列表状态里的 联系人个数 / 群聊个数）
+	//   - 互助好友 / 已加入群聊：联系人列表状态里的 联系人个数 / 群聊个数；
+	//     /my/contacts 只由通讯录页拉，本页不拉，所以没进过通讯录前这两个数是 0
 	// 头像沿用 /static/hui_hua/profile.jpg，图标为本地 SVG，字体为本地 ttf。
 
 	type 权益项 = { 键 : string; 图标 : string; 名称 : string; 价格 : string }
@@ -270,18 +271,31 @@
 
 	// 旧版是页面 onShow；本页被首页当组件用 v-if 挂载，页面 onShow 不触发，
 	// 所以与消息页一致同时挂 onShow + onMounted，并用 400ms 去重避免双跑。
+	//
+	// 首页三个标签用 v-show 同时挂载，但只有当前标签可见：隐藏时不拉数据，
+	// 第一次切到「我的」再拉积分、委托和联系人统计，避免启动时白打四个接口。
+	const 属性 = defineProps({ 激活: { type: Boolean, default: true } })
+	let 已首次显示 = false
 	let 上次初始化 = 0
 	function 初始化页面() {
+		if (!属性.激活) return
 		const 现在 = Date.now()
 		if (现在 - 上次初始化 < 400) return
 		上次初始化 = 现在
 		当前用户.value = 读取当前用户()
 		void 刷新积分()
 		void 刷新我的委托()
-		void 刷新联系人列表().catch((原因) => { console.error('刷新联系人统计失败', 原因) })
 	}
+	function 首次显示时初始化() {
+		if (已首次显示 || !属性.激活) return
+		已首次显示 = true
+		初始化页面()
+	}
+	watch(() => 属性.激活, (值) => {
+		if (值) 首次显示时初始化()
+	})
 	onShow(初始化页面)
-	onMounted(初始化页面)
+	onMounted(首次显示时初始化)
 </script>
 
 <template>

@@ -5,8 +5,9 @@
  * `import { 打开数据库, 执行SQL, ... } from '@/uni_modules/cq-mqtt'`
  * 在 Android 与 H5 上都能编译通过、行为一致。
  *
- * 与 Android 端唯一的差别：Web 端底层是 SQLite 官方 WASM，
- * 模块本身必须异步加载，因此多了一个 `准备SQLite()`。
+ * 与 Android 端的差别只有实现方式，导出项完全一样：Web 端底层是 SQLite 官方 WASM，
+ * 模块本身必须异步加载，所以 准备SQLite() 在这里真的要加载引擎，
+ * 在 app-android/index.uts 里只是直接返回 true。业务层两端写同一份代码。
  * 规则很简单：
  *   1. 任意同步 API 之前，先 `await 准备SQLite()` 一次（幂等，可重复调用）；
  *   2. 没 await 就调同步 API，会抛 [9010014]，提示很明确；
@@ -18,6 +19,7 @@
 import {
 	SQLite值,
 	SQLite数据行,
+	SQLite行对象,
 	SQL语句,
 	打开数据库参数,
 	打开数据库结果,
@@ -36,6 +38,7 @@ import {
 	执行结果,
 	批量执行结果,
 	查询结果,
+	查询结果对象,
 	操作结果,
 	SQLite失败,
 	打开数据库异步参数,
@@ -419,9 +422,35 @@ export function 批量执行SQL异步(参数 : 批量执行异步参数) : void 
 	})
 }
 
-/** 执行查询，返回列名与数据行 */
-export function 查询SQL(参数 : 查询SQL参数) : 查询结果 {
-	return 查询(参数)
+/**
+ * 把内部的一行 Map 转成对外的普通对象（列名 -> 值）
+ * Android 端跨语言桥后本来就是普通对象，Web 端在这里对齐，业务层两端用同一套取值写法
+ */
+function 行转对象(行 : SQLite数据行) : SQLite行对象 {
+	const 对象 : SQLite行对象 = {}
+	行.forEach((值 : SQLite值, 键 : string) => {
+		对象[键] = 值
+	})
+	return 对象
+}
+
+/** 把内部查询结果转成对外结果：行集合逐行转成普通对象 */
+function 结果转对象(结果 : 查询结果) : 查询结果对象 {
+	const 行集合 : Array<SQLite行对象> = []
+	for (let 序号 = 0; 序号 < 结果.行集合.length; 序号++) {
+		行集合.push(行转对象(结果.行集合[序号]))
+	}
+	const 对外结果 : 查询结果对象 = {
+		列名: 结果.列名,
+		行集合: 行集合,
+		行数: 结果.行数
+	}
+	return 对外结果
+}
+
+/** 执行查询，返回列名与数据行（每行是「列名 -> 值」的普通对象） */
+export function 查询SQL(参数 : 查询SQL参数) : 查询结果对象 {
+	return 结果转对象(查询(参数))
 }
 
 /** 执行查询（异步） */
@@ -434,11 +463,11 @@ export function 查询SQL异步(参数 : 查询SQL异步参数) : void {
 	const 用户成功 = 参数.success ?? null
 	异步执行({
 		任务: function() : any {
-			return 查询(入参) as any
+			return 结果转对象(查询(入参)) as any
 		},
 		成功回调: function(任意结果 : any | null) : void {
 			if (用户成功 != null) {
-				用户成功!(任意结果! as 查询结果)
+				用户成功!(任意结果! as 查询结果对象)
 			}
 		},
 		失败回调: 参数.fail ?? null,
@@ -447,12 +476,12 @@ export function 查询SQL异步(参数 : 查询SQL异步参数) : void {
 }
 
 /** 只取第一行，没有结果返回 null */
-export function 查询单行(参数 : 查询SQL参数) : SQLite数据行 | null {
+export function 查询单行(参数 : 查询SQL参数) : SQLite行对象 | null {
 	const 结果 = 查询(参数)
 	if (结果.行集合.length == 0) {
 		return null
 	}
-	return 结果.行集合[0]
+	return 行转对象(结果.行集合[0])
 }
 
 /** 只取第一行第一列 */

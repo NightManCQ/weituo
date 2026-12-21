@@ -701,6 +701,12 @@
     }
   </style>
   <!-- ==================== [开发调试组件专用样式 · 结束] ==================== -->
+  <!-- Web 端浏览器默认聚焦外轮廓重置（uni-app x ucss 禁用 outline，迁移 App 时可整块移除） -->
+  <style>
+    input:focus, textarea:focus {
+      outline: none;
+    }
+  </style>
 </head>
 <body class="ying_yong_gen">
   <view id="ying_yong" class="ye_mian_wai_ke">

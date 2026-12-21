@@ -19,6 +19,7 @@
 		转换好友验证为好友会话,
 		全部清零会话新消息条数,
 		刷新会话列表,
+		会话列表刚刚刷新过,
 		监听会话列表变化,
 		演示未读数,
 	} from '../../状态/会话列表'
@@ -219,17 +220,33 @@
 	// 旧版 onShow 只读取当前用户；顺手触发一次刷新（模块内已有并发去重与未登录短路）。
 	// 首页 v-show 切换标签时组件不重新挂载，onShow 由首页页面触发，所以补一个 onMounted。
 	// 每次进消息页都拉一次：MQTT 断线期间的增量更新收不到，只靠本地列表会永远显示旧消息。
+	//
+	// 首页三个标签用 v-show 同时挂载，但只有当前标签可见：隐藏时不拉数据，
+	// 第一次切到本标签再补拉一次，避免启动时为看不见的标签白打接口。
+	const 属性 = defineProps({ 激活: { type: Boolean, default: true } })
+	let 已首次显示 = false
 	let 上次初始化 = 0
 	function 初始化页面() {
+		if (!属性.激活) return
 		const 现在 = Date.now()
 		if (现在 - 上次初始化 < 400) return
 		上次初始化 = 现在
 		当前用户.value = 读取当前用户()
 		重建会话项列表()
+		// 启动时登录初始化刚拉过一次会话列表，紧接着再拉就是重复请求
+		if (会话列表刚刚刷新过()) return
 		刷新会话列表().catch((原因) => {
 			console.error('刷新会话列表失败', 原因)
 		})
 	}
+	function 首次显示时初始化() {
+		if (已首次显示 || !属性.激活) return
+		已首次显示 = true
+		初始化页面()
+	}
+	watch(() => 属性.激活, (值) => {
+		if (值) 首次显示时初始化()
+	})
 	onShow(初始化页面)
 	onMounted(() => {
 		if (取消会话列表监听 == null) {
@@ -237,7 +254,7 @@
 				重建会话项列表()
 			})
 		}
-		初始化页面()
+		首次显示时初始化()
 	})
 	onUnmounted(() => {
 		取消会话列表监听?.()
@@ -263,14 +280,14 @@
 
 		if (类型 == '好友') {
 			uni.navigateTo({
-				url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(关联编号)}`,
+				url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(关联编号)}`,
 			})
 			return
 		}
 
 		if (类型 == '群聊') {
 			uni.navigateTo({
-				url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话编号)}`,
+				url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话编号)}`,
 			})
 			return
 		}
@@ -282,7 +299,7 @@
 				return
 			}
 			uni.navigateTo({
-				url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=委托&bian_hao=${encodeURIComponent(任务编号)}`,
+				url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=委托&bian_hao=${encodeURIComponent(任务编号)}`,
 			})
 		}
 	}
@@ -336,7 +353,7 @@
 					await 刷新消息访问权限()
 					// 同意接口只返回 会话编号/好友编号，不返回名称；标题直接用验证卡片上的对方昵称
 					uni.navigateTo({
-						url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(结果.会话编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(结果.好友编号)}`,
+						url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(结果.会话编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=好友&bian_hao=${encodeURIComponent(结果.好友编号)}`,
 					})
 				} else {
 					await 发送请求(`/my/friend-requests/${encodeURIComponent(会话.会话编号)}/reject`, {
@@ -352,7 +369,7 @@
 					// 入群后要订阅 q/群组编号，同样需要重新签发令牌
 					await 刷新消息访问权限()
 					uni.navigateTo({
-						url: `/pages/yong_hu/liao_tian_xiao_xi?hui_hua=${encodeURIComponent(会话.关联编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话.关联编号)}`,
+						url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话.关联编号)}&ming_cheng=${encodeURIComponent(会话.会话名称)}&lei_xing=群聊&bian_hao=${encodeURIComponent(会话.关联编号)}`,
 					})
 				} else {
 					移除会话(会话.会话编号, '群邀请')

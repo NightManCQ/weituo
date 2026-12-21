@@ -178,7 +178,7 @@
 				return
 			}
 			uni.navigateTo({
-				url: `/pages/yong_hu/liao_tian_xiao_xi?lei_xing=好友&hui_hua=${encodeURIComponent(会话编号)}&bian_hao=${encodeURIComponent(目标用户编号.value)}&ming_cheng=${encodeURIComponent(昵称.value)}`,
+				url: `/pages/yong_hu/dui_hua?lei_xing=好友&hui_hua=${encodeURIComponent(会话编号)}&bian_hao=${encodeURIComponent(目标用户编号.value)}&ming_cheng=${encodeURIComponent(昵称.value)}`,
 			})
 		} catch (原因) {
 			显示提示(原因 instanceof Error ? 原因.message : '无法进入会话')

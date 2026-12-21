@@ -1,0 +1,324 @@
+<script setup>
+import { ref, computed, onUnmounted } from 'vue'
+
+defineOptions({ name: '语音消息气泡' })
+
+const 属性 = defineProps({
+  是否我: { type: Boolean, required: true },
+  时长: { type: Number, required: true },
+  未读: { type: Boolean, default: false },
+  发送中: { type: Boolean, default: false },
+  圆角类: { type: String, default: '' }
+})
+
+const 触发 = defineEmits([
+  '已播放'
+])
+
+const 按压 = ref(false);
+const 正在播放 = ref(false);
+const 播放进度 = ref(0);
+let 进度定时器 = null;
+
+const 气泡宽度样式 = computed(() => {
+  const 限制宽度 = Math.min(244, Math.max(96, 84 + 属性.时长 * 6));
+  return { width: 限制宽度 + 'px' };
+});
+
+const 声波柱列表 = computed(() => {
+  const 数量 = Math.min(16, Math.max(6, Math.round(5 + 属性.时长 * 0.55)));
+  const 高度样式表 = ['yu_yin_gao_1', 'yu_yin_gao_3', 'yu_yin_gao_5', 'yu_yin_gao_2', 'yu_yin_gao_4', 'yu_yin_gao_3', 'yu_yin_gao_5', 'yu_yin_gao_2'];
+  const 时长样式表 = ['bo_shi_1', 'bo_shi_2', 'bo_shi_3'];
+  const 列表 = [];
+  for (let 索引 = 0; 索引 < 数量; 索引++) {
+    列表.push({
+      高度类: 高度样式表[索引 % 高度样式表.length],
+      延迟类: 'bo_yan_' + (索引 % 8),
+      时长类: 时长样式表[索引 % 时长样式表.length],
+      阈值: (索引 + 1) / 数量
+    });
+  }
+  return 列表;
+});
+
+const 显示时长 = computed(() => {
+  if (属性.发送中) return '发送中';
+  if (正在播放.value) {
+    const 剩余 = Math.max(1, Math.ceil(属性.时长 * (1 - 播放进度.value)));
+    return 剩余 + '"';
+  }
+  return 属性.时长 + '"';
+});
+
+function 停止播放() {
+  正在播放.value = false;
+  播放进度.value = 0;
+  if (进度定时器) {
+    clearInterval(进度定时器);
+    进度定时器 = null;
+  }
+}
+
+function 切换播放() {
+  if (属性.发送中) return;
+  if (正在播放.value) {
+    停止播放();
+    return;
+  }
+  正在播放.value = true;
+  播放进度.value = 0.05;
+  触发('已播放');
+  const 总毫秒 = Math.min(Math.max(属性.时长 * 350, 1600), 4200);
+  const 步进毫秒 = 60;
+  进度定时器 = setInterval(() => {
+    播放进度.value += 步进毫秒 / 总毫秒;
+    if (播放进度.value >= 1) {
+      停止播放();
+    }
+  }, 步进毫秒);
+}
+
+onUnmounted(停止播放);
+</script>
+
+<template>
+<view class="heng_pai dui_qi_zhong">
+  <view
+    class="yu_yin_qi_pao"
+    :class="[是否我 ? 'yu_yin_qi_pao_wo' : 'yu_yin_qi_pao_dui_fang', 圆角类, 按压 ? 'ka_pian_an_xia' : '']"
+    :style="气泡宽度样式"
+    @mousedown="按压 = true"
+    @mouseup="按压 = false"
+    @mouseleave="按压 = false"
+    @touchstart="按压 = true"
+    @touchend="按压 = false"
+    @touchcancel="按压 = false"
+    @click="切换播放"
+  >
+    <view class="yu_yin_bo_lang_hang">
+      <view
+        v-for="(柱子, 索引) in 声波柱列表"
+        :key="索引"
+        class="yu_yin_bo_tiao"
+        :class="[
+          柱子 !== 声波柱列表[0] ? 'jj_l_3' : '',
+          是否我 ? 'yu_yin_bo_tiao_wo' : 'yu_yin_bo_tiao_dui_fang',
+          柱子.高度类,
+          正在播放 ? 'yu_yin_bo_fang_zhong' : '',
+          正在播放 ? 柱子.时长类 : '',
+          正在播放 ? 柱子.延迟类 : '',
+          正在播放 && 播放进度 < 柱子.阈值 ? 'yu_yin_bo_tiao_an_dan' : ''
+        ]"
+      ></view>
+    </view>
+
+    <text class="wen_ben_biao_qian_zhong deng_kuan_shu_zi bu_suo_fang jj_l_10" :class="是否我 ? 'yan_se_shen_lv' : 'yan_se_zhu_wen'">
+      {{ 显示时长 }}
+    </text>
+  </view>
+  <view v-if="!是否我 && 未读" class="yu_yin_wei_du_dian jj_l_6"></view>
+</view>
+</template>
+
+<style>
+@keyframes sheng_bo_mai_chong {
+  0% { transform: scale(1); opacity: 0.7; }
+  50% { transform: scale(1.22); opacity: 0.25; }
+  100% { transform: scale(1); opacity: 0.7; }
+}
+
+@keyframes sheng_bo_tiao_dong {
+  0% { transform: scaleY(0.38); }
+  35% { transform: scaleY(1.18); }
+  70% { transform: scaleY(0.55); }
+  100% { transform: scaleY(0.38); }
+}
+
+@keyframes xiao_xi_shang_hua {
+  0% { opacity: 0; transform: translateY(12px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes tan_chuang_zhe_zhao_dan_ru {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes tan_chuang_shang_hua {
+  0% { opacity: 0; transform: translateY(20px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cao_zuo_kuang_tan_chu {
+  0% { opacity: 0; transform: scale(0.9) translateY(4px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes ti_shi_dan_ru {
+  0% { opacity: 0; transform: translateY(10px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes wei_tuo_xiang_qing_dan_ru {
+  0% { opacity: 0; transform: translateY(-6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.heng_pai {
+  display: flex;
+  flex-direction: row;
+  box-sizing: border-box;
+}
+
+.bu_suo_fang {
+  flex-shrink: 0;
+}
+
+.dui_qi_zhong {
+  align-items: center;
+}
+
+.yu_yin_qi_pao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 96px;
+  max-width: 244px;
+  padding-left: 14px;
+  padding-right: 14px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  border-radius: 16px;
+  box-sizing: border-box;
+  transition-property: width;
+  transition-duration: 200ms;
+}
+
+.yu_yin_qi_pao_dui_fang { background-color: #FFFFFF; }
+.yu_yin_qi_pao_wo { background-color: #59A55D; }
+
+.yu_yin_bo_lang_hang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 22px;
+  flex: 1;
+  min-width: 0;
+}
+
+.yu_yin_bo_tiao {
+  display: flex;
+  flex-direction: column;
+  width: 3px;
+  border-radius: 9999px;
+  transform-origin: center;
+  transition-property: opacity, background-color;
+  transition-duration: 180ms;
+}
+
+.yu_yin_bo_tiao_dui_fang { background-color: #1F6C2C; }
+.yu_yin_bo_tiao_wo { background-color: #00360D; }
+.yu_yin_bo_tiao_an_dan { opacity: 0.38; }
+
+.yu_yin_gao_1 { height: 6px; }
+.yu_yin_gao_2 { height: 11px; }
+.yu_yin_gao_3 { height: 16px; }
+.yu_yin_gao_4 { height: 9px; }
+.yu_yin_gao_5 { height: 18px; }
+
+.yu_yin_bo_fang_zhong {
+  animation-name: sheng_bo_tiao_dong;
+  animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  animation-iteration-count: infinite;
+}
+
+.bo_shi_1 { animation-duration: 680ms; }
+.bo_shi_2 { animation-duration: 820ms; }
+.bo_shi_3 { animation-duration: 940ms; }
+
+.bo_yan_0 { animation-delay: 0ms; }
+.bo_yan_1 { animation-delay: 90ms; }
+.bo_yan_2 { animation-delay: 180ms; }
+.bo_yan_3 { animation-delay: 270ms; }
+.bo_yan_4 { animation-delay: 360ms; }
+.bo_yan_5 { animation-delay: 140ms; }
+.bo_yan_6 { animation-delay: 230ms; }
+.bo_yan_7 { animation-delay: 320ms; }
+
+.yu_yin_wei_du_dian {
+  display: flex;
+  flex-direction: column;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: #BA1A1A;
+  flex-shrink: 0;
+}
+
+.ka_pian_an_xia {
+  transform: scale(0.985);
+  opacity: 0.92;
+}
+
+.wen_ben_biao_qian_zhong {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.yan_se_zhu_wen { color: #191C1B; }
+.yan_se_zhu_wen_ban_cu { color: #191C1B; font-weight: 600; }
+.yan_se_ci_wen { color: #40493E; }
+.yan_se_zhu_se { color: #1F6C2C; }
+.yan_se_zhu_se_ban_cu { color: #1F6C2C; font-weight: 600; }
+.yan_se_zhu_rong_qi { color: #59A55D; }
+.yan_se_bai { color: #FFFFFF; }
+.yan_se_shen_lv { color: #00360D; }
+.yan_se_lan_zi { color: #3B5C81; }
+.yan_se_cheng { color: #ECA23F; }
+.yan_se_shen_cheng { color: #8A5300; }
+.yan_se_jin_shen { color: #FFFFFF; }
+.yan_se_jin_ci { color: #FFF2D6; }
+.yan_se_jin_wan_cheng { color: #6B4A12; }
+.yan_se_zhong_guo_hong { color: #B82118; }
+.yan_se_zhong_guo_jin { color: #FFE8B8; }
+.yan_se_zhong_guo_qian { color: #FFD7D1; }
+.yan_se_hong_wan_cheng { color: #6E3430; }
+.yan_se_hong_wan_cheng_ci { color: #91534E; }
+.yan_se_wei_xian { color: #BA1A1A; }
+.yan_se_ti_shi_wen { color: #EFF1EF; }
+.yan_se_ti_shi_tu_biao { color: #8AD98B; }
+.yan_se_jin_yong { color: #8A9488; }
+.zi_zhong_ban_cu { font-weight: 600; }
+.wen_ben_sheng_lve { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nei_ju_zuo_you_2 { padding-left: 2px; padding-right: 2px; }
+.wai_ju_ling { margin: 0; }
+
+.tu_biao_zi_ti {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  font-family: 'imZhuShouZiTi';
+  font-style: normal;
+  font-weight: normal;
+  text-align: center;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.jj_l_10 {
+  margin-left: 10px;
+}
+
+.jj_l_6 {
+  margin-left: 6px;
+}
+
+.jj_l_3 {
+  margin-left: 3px;
+}
+</style>

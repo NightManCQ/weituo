@@ -14,11 +14,45 @@
     }
   </style>
   <style>
+    /* ============================================================================
+     * 设计稿端「uni-app x 运行环境」样式重置（模拟层，不是业务样式）
+     * ----------------------------------------------------------------------------
+     * 用途：设计稿 HTML 在浏览器里跑布局时先套这一层，让布局语义贴近 uniappx 真机
+     *      运行时，把"文本不收缩被裁 / 数字不等宽 / view 不伸不缩 / 超框被切"这类
+     *      差异提前暴露在设计稿阶段，而不是等编译到 App 才发现。
+     * ========================================================================== */
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+    }
+    view {
+      box-sizing: border-box;
+      overflow: hidden;
+      flex: 0 0 auto;
+    }
+    text {
+      flex-shrink: 0;
+      overflow: hidden;
+      white-space: pre-line;
+      font-size: 16px;
+      text-align: left;
+      letter-spacing: 0px;
+    }
+    view,
+    text {
+      font-variant-numeric: normal !important;
+    }
+    textarea {
+      resize: none;
+    }
+  </style>
+  <style>
     /* uni-app x (App 蒸汽模式 / HBuilderX 5.39) ucss 与模板限制：
      * 1. 仅单 class 选择器（[A-Za-z0-9_-]），禁 tag/#id/[attr]/伪类/伪元素/后代/>/+/~，规则勿漏点号 .。
-     * 2. 仅 Flex 布局与定位：uni-app x 编译到 Web 和小程序时默认布局已重置为 flex 且默认方向为竖向（flex-direction: column），编写 flex 容器时须默认显式声明 flex-direction: column（横向才写 row）；display 仅支持 flex | none（禁 block/inline-block 等）；禁止 gap / row-gap，改用 jj_t_* / jj_l_* 外边距。
-     * 3. 样式不继承与单位限制：文本字号/颜色/字重/行高直接写在文本元素自身 class；letter-spacing 仅支持 number | pixel（禁 em/rem）；动态 :class 仅返回单类名，禁用 v-for 数字索引判首尾。
-     * 4. 禁用的 Web 属性与 overflow 默认值：禁用 scrollbar-width、-ms-overflow-style、touch-action、outline、cursor、user-select CSS 属性，以及模板中的 aria-label 属性；overflow 默认值为 hidden 且仅支持 visible | hidden（若子元素存在阴影、聚焦上浮或放大等超出容器边界的动效，须显式声明 overflow: visible 防止被裁切；滚动改用 scroll-view 并给固定 height 或 flex:1）。
+     * 2. 仅 Flex 布局与定位：uni-app x 编译到 Web 和小程序时默认布局已重置为 flex 且默认方向为竖向（flex-direction: column），编写 flex 容器时须默认显式声明 flex-direction: column（横向才写 row）；display 仅支持 flex | none（禁 block/inline-block 等）；禁止 gap / row-gap，改用 jj_t_* / jj_l_* 外边距；position 仅支持 relative | absolute | fixed，严禁使用 position: sticky（吸顶改 fixed + 等高空占位）。
+     * 3. 样式不继承、文本换行与单位限制：文本字号/颜色/字重/行高直接写在文本元素自身 class；框架 text 默认 flex-shrink: 0 且不加 display: block，确实需要换行或省略号截断的长文本须显式写 flex-shrink: 1; min-width: 0;；uvue-css 不支持 font-variant-numeric（编译报 WARNING），严禁书写 tabular-nums，不可依赖等宽数字对齐；letter-spacing 仅支持 number | pixel（禁 em/rem）；动态 :class 仅返回单类名，v-for 数字索引在真机不可信，循环项事件改用 :data-key + 无参 handler 或稳定数据键。
+     * 4. 禁用的 Web 属性与 overflow 默认值：禁用 scrollbar-width、-ms-overflow-style、touch-action、outline、cursor、user-select、font-variant-numeric CSS 属性，以及模板中的 aria-label 属性；overflow 默认值为 hidden 且仅支持 visible | hidden（若子元素存在阴影、聚焦上浮或放大等超出容器边界的动效，须显式声明 overflow: visible 防止被裁切；局部滚动改用 scroll-view 并给固定 height 或 flex:1，整页滚动保持 min-height: 100% 不封顶）。
      * 5. max/min-width/height 仅像素或数值，不支持百分比；禁止使用 vh / dvh / vw 等视口单位（避免画布预览器改写并注入 data-stitch-css-vh 属性及移动端地址栏抖动），满屏高度统一使用固定像素或 100%。
      * 6. 标签规范：禁用 div / header / main / footer / button / span 等 HTML 标签；布局容器与按钮统一使用 <view>，包裹文字必须使用 <text> 标签代替 <view>（并在 Vue 中将 view 与 text 注册为自定义元素）。
      * 7. 图标与字体规范：允许引入外部在线 .ttf 字体图标库外链（便于下载或转 base64），外链引入的文件（如外部脚本与 .ttf 字体文件）须在 <head> 顶部先行引入与声明，严禁等到业务 CSS 用到时才在样式表中间引入；@font-face 仅支持 font-family 与 src 属性，禁用 font-weight、font-style 等其他属性；禁用内联 <svg> 图标；图标字体统一为 .ttf 格式（字体名称建议特殊命名如 imZhuShouZiTi），通过 @font-face 引入后只能使用 <text> 标签配合 Unicode 字符直显，禁止使用伪元素（::before / ::after）+ content。正文文字使用系统默认无衬线字体。
@@ -188,13 +222,25 @@
     .ding_bu_dao_hang {
       display: flex;
       flex-direction: column;
-      position: sticky;
+      position: fixed;
       top: 0;
       left: 0;
       right: 0;
+      margin-left: auto;
+      margin-right: auto;
       width: 100%;
+      max-width: 440px;
       z-index: 20;
       background-color: rgba(255, 255, 255, 0.96);
+      flex-shrink: 0;
+      box-sizing: border-box;
+    }
+
+    .ding_bu_zhan_wei {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 60px;
       flex-shrink: 0;
       box-sizing: border-box;
     }
@@ -1478,6 +1524,7 @@
       z-index: 30;
       background-color: #FFFFFF;
       flex-shrink: 0;
+      overflow: visible;
       box-sizing: border-box;
     }
 
@@ -1932,7 +1979,6 @@
       max-height: 248px;
       background-color: transparent;
       border-width: 0;
-      resize: none;
       padding-top: 4px;
       padding-bottom: 4px;
       font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -2439,8 +2485,8 @@
     .yan_se_ti_shi_tu_biao { color: #8AD98B; }
     .yan_se_jin_yong { color: #8A9488; }
     .zi_zhong_ban_cu { font-weight: 600; }
-    .wen_ben_sheng_lve { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .deng_kuan_shu_zi { font-variant-numeric: tabular-nums; }
+    .wen_ben_sheng_lve { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wen_ben_huan_hang { flex-shrink: 1; min-width: 0; }
     .nei_ju_zuo_you_2 { padding-left: 2px; padding-right: 2px; }
     .wai_ju_ling { margin: 0; }
 
@@ -2596,13 +2642,19 @@
     }
   </style>
   <!-- ==================== [开发调试组件专用样式 · 结束] ==================== -->
+  <!-- Web 端浏览器默认聚焦外轮廓重置（uni-app x ucss 禁用 outline，迁移 App 时可整块移除） -->
+  <style>
+    input:focus, textarea:focus {
+      outline: none;
+    }
+  </style>
 </head>
 <body class="ying_yong_gen">
   <view id="app" class="ying_yong_gen" :style="视口容器样式" @click="关闭消息操作框">
 
     <view class="ye_mian_wai_ke" @click="处理页面上方点击($event)">
 
-    <view class="ding_bu_dao_hang">
+    <view ref="顶部导航栏" class="ding_bu_dao_hang">
       <view class="dao_hang_nei_rong">
         <view class="heng_pai zhan_man dui_qi_zhong">
           <view
@@ -2645,7 +2697,7 @@
           <view class="heng_pai zhan_man dui_qi_zhong jj_l_10">
             <text class="wen_ben_biao_ti_xiao yan_se_zhu_wen wen_ben_sheng_lve">{{ 当前标题 }}</text>
             <view v-if="是否群聊" class="ren_shu_biao_qian jj_l_8">
-              <text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi">{{ 全部群成员.length }} 人</text>
+              <text class="wen_ben_biao_qian_xiao yan_se_zhu_se">{{ 全部群成员.length }} 人</text>
             </view>
           </view>
         </view>
@@ -2695,6 +2747,8 @@
       </view>
     </view>
 
+    <view class="ding_bu_zhan_wei" :style="{ height: 顶部栏高度 + 'px' }"></view>
+
     <view ref="消息流容器" class="xiao_xi_liu_zhu_ti" @scroll="关闭消息操作框">
       <view v-if="当前消息流.length === 0" class="kong_xiao_xi_zhan_wei">
         <view class="kong_xiao_xi_tu_biao_he">
@@ -2723,11 +2777,11 @@
         <view v-if="条目.类型 === '系统'" class="heng_pai ju_zhong" :class="条目 !== 当前消息流[0] ? 'jj_t_22' : ''">
           <view class="xi_tong_jiao_nang">
             <zi-ti-tu-biao class="tu_biao_16 yan_se_zhu_rong_qi" :名称="条目.图标 || 'verified_user'"></zi-ti-tu-biao>
-            <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen wai_ju_ling jj_l_6">
+            <text class="wen_ben_zheng_wen_xiao wen_ben_huan_hang yan_se_ci_wen wai_ju_ling jj_l_6">
               <text
                 v-for="(片段, 索引) in 条目.文本段"
                 :key="索引"
-                class="wen_ben_zheng_wen_xiao deng_kuan_shu_zi"
+                class="wen_ben_zheng_wen_xiao"
                 :class="片段.色调 === '主色' ? 'yan_se_zhu_se_ban_cu' : (片段.色调 === '加粗' ? 'yan_se_zhu_wen_ban_cu' : 'yan_se_ci_wen')"
               >{{ 片段.文本 }}</text>
             </text>
@@ -2744,7 +2798,7 @@
 
         <view v-else-if="条目.类型 === '时间'" class="heng_pai ju_zhong" :class="条目 !== 当前消息流[0] ? 'jj_t_22' : ''">
           <view class="shi_jian_jiao_nang">
-            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi">{{ 条目.文本 }}</text>
+            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen">{{ 条目.文本 }}</text>
           </view>
         </view>
 
@@ -2765,12 +2819,12 @@
               <zi-ti-tu-biao class="tu_biao_14 yan_se_zhu_se" 名称="assignment_turned_in"></zi-ti-tu-biao>
               <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_4">{{ 条目.来源标签 || '群主派发委托' }}</text>
             </view>
-            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi jj_l_8">{{ 条目.赏金 || '500 PTS' }}</text>
+            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_8">{{ 条目.赏金 || '500 PTS' }}</text>
           </view>
           <text class="wen_ben_biao_qian_da yan_se_zhu_wen jj_t_8">{{ 条目.标题 }}</text>
           <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen jj_t_8">{{ 条目.摘要 }}</text>
           <view class="heng_pai dui_qi_zhong liang_duan_dui_qi jj_t_8">
-            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi">{{ 条目.编号展示 || '#QK-8821' }} · {{ 条目.接单模式 || '直接承接' }}</text>
+            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen">{{ 条目.编号展示 || '#QK-8821' }} · {{ 条目.接单模式 || '直接承接' }}</text>
             <view class="heng_pai dui_qi_zhong">
               <text class="wen_ben_biao_qian_xiao yan_se_zhu_se">查看委托详情</text>
               <zi-ti-tu-biao class="tu_biao_15 yan_se_zhu_se jj_l_2" 名称="chevron_right"></zi-ti-tu-biao>
@@ -2911,7 +2965,7 @@
               ></tu-pian-ji-ka-pian>
             </template>
 
-            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi nei_ju_zuo_you_2 jj_t_8">{{ 条目.时间 }}</text>
+            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen nei_ju_zuo_you_2 jj_t_8">{{ 条目.时间 }}</text>
           </view>
         </view>
 
@@ -3019,7 +3073,7 @@
                 @预览="打开大图预览(消息块.图片列表, $event)"
               ></tu-pian-ji-ka-pian>
             </template>
-            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi nei_ju_zuo_you_2 jj_t_8">{{ 条目.时间 }}</text>
+            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen nei_ju_zuo_you_2 jj_t_8">{{ 条目.时间 }}</text>
           </view>
           <view class="wo_de_tou_xiang_yuan jj_l_10">
             <zi-ti-tu-biao class="tu_biao_20 yan_se_zhu_se" 名称="person"></zi-ti-tu-biao>
@@ -3130,7 +3184,7 @@
             <view v-else class="an_zhu_lu_yin_tu_biao_he">
               <zi-ti-tu-biao class="tu_biao_16 yan_se_zhu_se" 名称="graphic_eq"></zi-ti-tu-biao>
             </view>
-            <text class="wen_ben_biao_qian_zhong deng_kuan_shu_zi wen_ben_sheng_lve jj_l_8" :class="是否取消录音 ? 'yan_se_wei_xian' : (是否正在录音 ? 'yan_se_zhu_se' : 'yan_se_zhu_wen')">
+            <text class="wen_ben_biao_qian_zhong wen_ben_sheng_lve jj_l_8" :class="是否取消录音 ? 'yan_se_wei_xian' : (是否正在录音 ? 'yan_se_zhu_se' : 'yan_se_zhu_wen')">
               {{ 语音提示文案 }}
             </text>
           </view>
@@ -3325,7 +3379,7 @@
         </view>
         <view class="tong_hua_ding_bu_jiao_nang">
           <zi-ti-tu-biao class="tu_biao_14 yan_se_ti_shi_tu_biao" 名称="lock"></zi-ti-tu-biao>
-          <text class="wen_ben_biao_qian_xiao yan_se_ti_shi_wen deng_kuan_shu_zi jj_l_6">
+          <text class="wen_ben_biao_qian_xiao yan_se_ti_shi_wen jj_l_6">
             {{ 通话状态.模式 === 'video' ? '加密视频通话' : '加密语音通话' }} · {{ 通话时长文本 }}
           </text>
         </view>
@@ -3343,7 +3397,7 @@
           </view>
         </view>
         <text class="wen_ben_biao_ti_xiao yan_se_bai jj_t_12">林栖 · Maya</text>
-        <text class="wen_ben_zheng_wen_xiao yan_se_ti_shi_wen deng_kuan_shu_zi jj_t_4">视频通话中 · {{ 通话时长文本 }}</text>
+        <text class="wen_ben_zheng_wen_xiao yan_se_ti_shi_wen jj_t_4">视频通话中 · {{ 通话时长文本 }}</text>
       </view>
 
       <view v-else class="shu_pai zhan_man dui_qi_zhong ju_zhong">
@@ -3354,7 +3408,7 @@
         </view>
         <view class="shu_pai dui_qi_zhong jj_t_16">
           <text class="wen_ben_biao_ti_xiao yan_se_bai">林栖 · Maya</text>
-          <text class="wen_ben_zheng_wen_xiao yan_se_ti_shi_wen deng_kuan_shu_zi jj_t_4">语音通话中 · {{ 通话时长文本 }}</text>
+          <text class="wen_ben_zheng_wen_xiao yan_se_ti_shi_wen jj_t_4">语音通话中 · {{ 通话时长文本 }}</text>
         </view>
       </view>
 
@@ -3437,7 +3491,7 @@
         <view v-if="是否群聊" class="zhuan_zhang_ka_pian">
           <view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
             <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">选择收款群成员</text>
-            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi">共 {{ 全部群成员.length }} 人</text>
+            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se">共 {{ 全部群成员.length }} 人</text>
           </view>
 
           <view class="cheng_yuan_yi_xuan_tiao jj_t_12">
@@ -3469,7 +3523,7 @@
           </view>
 
           <view class="heng_pai dui_qi_zhong liang_duan_dui_qi jj_t_12">
-            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi">
+            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen">
               {{ 成员搜索词 ? '匹配 ' + 筛选群成员.length + ' 位成员' : '全部成员 · 滑动或搜索快速定位' }}
             </text>
           </view>
@@ -3520,7 +3574,7 @@
         <view class="zhuan_zhang_ka_pian jj_t_14">
           <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">转账积分数量</text>
           <view class="heng_pai dui_qi_zhong jj_t_12">
-            <text class="wen_ben_zhan_shi_da yan_se_zhu_se deng_kuan_shu_zi">{{ 转账状态.金额 }} PTS</text>
+            <text class="wen_ben_zhan_shi_da yan_se_zhu_se">{{ 转账状态.金额 }} PTS</text>
           </view>
           <view class="heng_pai jj_t_12">
             <view
@@ -3536,7 +3590,7 @@
               @touchcancel="松开元素"
               @click="转账状态.金额 = 额度"
             >
-              <text class="wen_ben_biao_qian_zhong deng_kuan_shu_zi" :class="转账状态.金额 === 额度 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">
+              <text class="wen_ben_biao_qian_zhong" :class="转账状态.金额 === 额度 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">
                 {{ 额度 }} PTS
               </text>
             </view>
@@ -3569,7 +3623,7 @@
           @touchcancel="松开元素"
           @click="确认发起转账"
         >
-          <text class="wen_ben_biao_qian_da yan_se_bai deng_kuan_shu_zi">
+          <text class="wen_ben_biao_qian_da yan_se_bai">
             {{ 是否群聊 ? '向 ' + 转账状态.收款人 + ' 转账 ' + 转账状态.金额 + ' PTS' : '确认转账 ' + 转账状态.金额 + ' PTS' }}
           </text>
         </view>
@@ -3649,7 +3703,7 @@
               @touchcancel="松开元素"
               @click="红包状态.个数 = 个数"
             >
-              <text class="wen_ben_biao_qian_zhong deng_kuan_shu_zi" :class="红包状态.个数 === 个数 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">
+              <text class="wen_ben_biao_qian_zhong" :class="红包状态.个数 === 个数 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">
                 {{ 个数 }} 个
               </text>
             </view>
@@ -3659,7 +3713,7 @@
         <view class="zhuan_zhang_ka_pian jj_t_14">
           <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">{{ 是否群聊 ? '红包总积分额度' : '红包积分额度' }}</text>
           <view class="heng_pai dui_qi_zhong jj_t_12">
-            <text class="wen_ben_zhan_shi_da yan_se_wei_xian deng_kuan_shu_zi">{{ 红包状态.金额 }} PTS</text>
+            <text class="wen_ben_zhan_shi_da yan_se_wei_xian">{{ 红包状态.金额 }} PTS</text>
           </view>
           <view class="heng_pai jj_t_12">
             <view
@@ -3675,7 +3729,7 @@
               @touchcancel="松开元素"
               @click="红包状态.金额 = 额度"
             >
-              <text class="wen_ben_biao_qian_zhong deng_kuan_shu_zi" :class="红包状态.金额 === 额度 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">
+              <text class="wen_ben_biao_qian_zhong" :class="红包状态.金额 === 额度 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">
                 {{ 额度 }} PTS
               </text>
             </view>
@@ -3708,7 +3762,7 @@
           @touchcancel="松开元素"
           @click="确认发送红包"
         >
-          <text class="wen_ben_biao_qian_da yan_se_bai deng_kuan_shu_zi">
+          <text class="wen_ben_biao_qian_da yan_se_bai">
             {{ 是否群聊 ? '塞进群积分红包（' + 红包状态.个数 + ' 个）' : '塞进积分红包' }}
           </text>
         </view>
@@ -3751,12 +3805,12 @@
             <zi-ti-tu-biao class="tu_biao_22 yan_se_bai" 名称="play_arrow"></zi-ti-tu-biao>
           </view>
           <text class="wen_ben_biao_ti_xiao yan_se_zhu_wen">{{ 当前预览图.描述 || (当前预览图.媒体类型 === '视频' ? '视频占位' : '图片占位') }}</text>
-          <text v-if="当前预览图.媒体类型 === '视频' && 当前预览图.时长" class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi jj_t_6">
+          <text v-if="当前预览图.媒体类型 === '视频' && 当前预览图.时长" class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_t_6">
             时长 {{ 当前预览图.时长 }}
           </text>
         </view>
         <view v-if="大图预览.图片列表.length > 1" class="heng_pai dui_qi_zhong ju_zhong jj_t_12">
-          <text class="wen_ben_biao_qian_zhong yan_se_bai deng_kuan_shu_zi">
+          <text class="wen_ben_biao_qian_zhong yan_se_bai">
             {{ 大图预览.索引 + 1 }} / {{ 大图预览.图片列表.length }}
           </text>
         </view>
@@ -3834,7 +3888,7 @@
         <view class="shu_pai jj_t_14">
           <view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
             <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">问题截图 / 视频</text>
-            <text class="wen_ben_biao_qian_xiao yan_se_shen_cheng deng_kuan_shu_zi">{{ 修改意见弹窗.附件列表.length }}/3</text>
+            <text class="wen_ben_biao_qian_xiao yan_se_shen_cheng">{{ 修改意见弹窗.附件列表.length }}/3</text>
           </view>
 
           <input
@@ -3969,7 +4023,7 @@
             @click="群投票(投票项)"
           >
             <text class="wen_ben_biao_qian_zhong yan_se_zhu_wen">{{ 投票项.标签 }}</text>
-            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi">{{ 投票项.票数 }} 票</text>
+            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se">{{ 投票项.票数 }} 票</text>
           </view>
         </view>
       </view>
@@ -4025,7 +4079,7 @@
                 </view>
                 <view class="heng_pai dui_qi_zhong bu_suo_fang jj_l_8">
                   <view class="tuo_guan_jiao_nang" :class="状态 === '已结算' ? 'tuo_guan_jiao_nang_lv' : ''">
-                    <text class="wen_ben_biao_qian_xiao deng_kuan_shu_zi" :class="状态 === '已结算' ? 'yan_se_zhu_se' : 'yan_se_shen_cheng'">
+                    <text class="wen_ben_biao_qian_xiao" :class="状态 === '已结算' ? 'yan_se_zhu_se' : 'yan_se_shen_cheng'">
                       {{ 状态 === '已结算' ? '500 PTS 已结算' : '500 PTS 托管' }}
                     </text>
                   </view>
@@ -4039,7 +4093,7 @@
                     <zi-ti-tu-biao class="tu_biao_15" :class="状态 === '已结算' ? 'yan_se_zhu_se' : 'yan_se_cheng'" :名称="状态 === '已结算' ? 'verified' : (是否群聊 ? 'groups' : 'sync')"></zi-ti-tu-biao>
                     <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen jj_l_4">{{ 状态摘要 }}</text>
                   </view>
-                  <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi">编号 #QK-8821</text>
+                  <text class="wen_ben_biao_qian_xiao yan_se_ci_wen">编号 #QK-8821</text>
                 </view>
               </view>
             </view>
@@ -4062,7 +4116,7 @@
               <zi-ti-tu-biao class="tu_biao_14 yan_se_zhu_se" 名称="campaign"></zi-ti-tu-biao>
               <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_4">群公告</text>
             </view>
-            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi">{{ 发布者 }} · {{ 时间 }}</text>
+            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen">{{ 发布者 }} · {{ 时间 }}</text>
           </view>
           <text class="wen_ben_zheng_wen_xiao yan_se_zhu_wen wai_ju_ling jj_t_8">{{ 内容 }}</text>
         </view>
@@ -4247,7 +4301,7 @@
               ></view>
             </view>
 
-            <text class="wen_ben_biao_qian_zhong deng_kuan_shu_zi bu_suo_fang jj_l_10" :class="是否我 ? 'yan_se_shen_lv' : 'yan_se_zhu_wen'">
+            <text class="wen_ben_biao_qian_zhong bu_suo_fang jj_l_10" :class="是否我 ? 'yan_se_shen_lv' : 'yan_se_zhu_wen'">
               {{ 显示时长 }}
             </text>
           </view>
@@ -4318,7 +4372,7 @@
             </view>
             <view class="shu_pai zhan_man jj_l_12">
               <text class="wen_ben_biao_qian_da yan_se_zhu_wen wen_ben_sheng_lve">{{ 文件名 }}</text>
-              <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen deng_kuan_shu_zi jj_t_2">
+              <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen jj_t_2">
                 {{ 文件大小 }} · {{ 下载状态 === '已完成' ? '已缓存' : (下载状态 === '下载中' ? '下载中 ' + 下载进度 + '%' : '点击下载') }}
               </text>
             </view>
@@ -4366,7 +4420,7 @@
               </view>
             </view>
             <view class="shi_pin_shi_chang_jiao_biao">
-              <text class="wen_ben_biao_qian_xiao yan_se_bai deng_kuan_shu_zi">{{ 主图.时长 || '00:15' }}</text>
+              <text class="wen_ben_biao_qian_xiao yan_se_bai">{{ 主图.时长 || '00:15' }}</text>
             </view>
           </view>
           <view
@@ -4514,11 +4568,11 @@
           <view class="jie_suan_zhai_yao_he jj_t_12">
             <view v-for="项 in 分成" :key="项.名称" class="heng_pai dui_qi_zhong liang_duan_dui_qi" :class="项 !== 分成[0] ? 'jj_t_8' : ''">
               <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen">{{ 项.名称 }}</text>
-              <text class="wen_ben_zheng_wen_xiao yan_se_zhu_wen zi_zhong_ban_cu deng_kuan_shu_zi">{{ 项.金额 }}</text>
+              <text class="wen_ben_zheng_wen_xiao yan_se_zhu_wen zi_zhong_ban_cu">{{ 项.金额 }}</text>
             </view>
             <view :class="[分成.length ? 'jie_suan_fen_ge_xian' : 'heng_pai dui_qi_zhong liang_duan_dui_qi', 分成.length ? 'jj_t_8' : '']">
               <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen">{{ 是否群模式 ? '合计释放托管赏金' : '本次结算赏金' }}</text>
-              <text class="wen_ben_biao_ti_xiao yan_se_zhu_se deng_kuan_shu_zi">500 PTS</text>
+              <text class="wen_ben_biao_ti_xiao yan_se_zhu_se">500 PTS</text>
             </view>
           </view>
 
@@ -4660,7 +4714,7 @@
         >
           <view class="heng_pai dui_qi_zhong">
             <zi-ti-tu-biao class="tu_biao_18" :class="图标颜色类" :名称="图标名"></zi-ti-tu-biao>
-            <text class="wen_ben_zheng_wen_zhong deng_kuan_shu_zi jj_l_8" :class="文字颜色类">{{ 文案 }}</text>
+            <text class="wen_ben_zheng_wen_zhong jj_l_8" :class="文字颜色类">{{ 文案 }}</text>
           </view>
         </view>
       `
@@ -4707,7 +4761,7 @@
         >
           <view :class="是否已收 ? 'zhuan_zhang_tou_jin_yi_shou' : 'zhuan_zhang_tou_jin'">
             <view class="shu_pai zhan_man">
-              <text class="wen_ben_biao_ti_xiao deng_kuan_shu_zi" :class="是否已收 ? 'yan_se_jin_wan_cheng' : 'yan_se_jin_shen'">
+              <text class="wen_ben_biao_ti_xiao" :class="是否已收 ? 'yan_se_jin_wan_cheng' : 'yan_se_jin_shen'">
                 {{ 金额 }} PTS
               </text>
               <text class="wen_ben_zheng_wen_xiao wen_ben_sheng_lve jj_t_2" :class="是否已收 ? 'yan_se_jin_wan_cheng' : 'yan_se_jin_ci'">
@@ -5656,6 +5710,9 @@
         }
 
         const 视口高度 = ref(null);
+        const 顶部导航栏 = ref(null);
+        const 顶部栏高度 = ref(60);
+        let 顶部栏尺寸监听 = null;
         const 底部输入栏 = ref(null);
         const 底部栏高度 = ref(67);
         let 底部栏尺寸监听 = null;
@@ -5728,6 +5785,15 @@
         watch(输入草稿, () => {
           nextTick(调整输入框高度);
         });
+
+        function 同步顶部栏高度() {
+          if (顶部导航栏.value) {
+            const 新高度 = Math.ceil(顶部导航栏.value.getBoundingClientRect().height);
+            if (新高度 > 0 && 新高度 !== 顶部栏高度.value) {
+              顶部栏高度.value = 新高度;
+            }
+          }
+        }
 
         function 同步底部栏高度() {
           if (底部输入栏.value) {
@@ -6594,7 +6660,14 @@
 
         onMounted(() => {
           调整输入框高度();
+          同步顶部栏高度();
           同步底部栏高度();
+          if (typeof ResizeObserver === 'function' && 顶部导航栏.value) {
+            顶部栏尺寸监听 = new ResizeObserver(() => {
+              同步顶部栏高度();
+            });
+            顶部栏尺寸监听.observe(顶部导航栏.value);
+          }
           if (typeof ResizeObserver === 'function' && 底部输入栏.value) {
             底部栏尺寸监听 = new ResizeObserver(() => {
               同步底部栏高度();
@@ -6621,6 +6694,10 @@
           if (测量镜像输入框 && 测量镜像输入框.parentNode) {
             测量镜像输入框.parentNode.removeChild(测量镜像输入框);
             测量镜像输入框 = null;
+          }
+          if (顶部栏尺寸监听) {
+            顶部栏尺寸监听.disconnect();
+            顶部栏尺寸监听 = null;
           }
           if (底部栏尺寸监听) {
             底部栏尺寸监听.disconnect();
@@ -6649,6 +6726,8 @@
 
         return {
           视口容器样式,
+          顶部导航栏,
+          顶部栏高度,
           底部输入栏,
           底部栏高度,
           群聊归档状态,

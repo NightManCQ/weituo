@@ -26,8 +26,25 @@
  */
 export type SQLite值 = any | null
 
-/** 一行数据：列名 -> 值 */
+/** 一行数据（插件内部使用）：列名 -> 值 */
 export type SQLite数据行 = Map<string, SQLite值>
+
+/**
+ * 一行数据（对外）：列名 -> 值 的普通对象
+ *
+ * 为什么两端都要统一成普通对象：
+ * Android 端原生层返回的是 Map，跨语言桥到业务层之后就是普通对象，没有 get 方法；
+ * Web 端如果直接把 Map 抛给业务层，同一份业务代码在 App 上会报「行.get is not a function」。
+ * 所以对外一律是普通对象，业务层用 行['列名'] 取值，平台差异留在插件内部消化。
+ */
+export type SQLite行对象 = any
+
+/** 查询结果（对外）：行集合里是普通对象 */
+export type 查询结果对象 = {
+	列名 : Array<string>
+	行集合 : Array<SQLite行对象>
+	行数 : number
+}
 
 /** 一条 SQL 语句，使用 ? 占位符绑定参数，避免手工拼串 */
 export type SQL语句 = {
@@ -244,7 +261,7 @@ export type 查询SQL异步参数 = {
 	数据库名 : string
 	SQL : string
 	参数? : any
-	success? : (结果 : 查询结果) => void
+	success? : (结果 : 查询结果对象) => void
 	fail? : (错误 : SQLite失败) => void
 	complete? : (任意 : any | null) => void
 }

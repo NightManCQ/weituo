@@ -1,0 +1,255 @@
+<script setup>
+import { ref, computed } from 'vue'
+
+defineOptions({ name: '红包消息卡片' })
+
+const 属性 = defineProps({
+  是否我: { type: Boolean, required: true },
+  发送者: { type: String, default: '' },
+  红包类型: { type: String, default: '单人' },
+  个数: { type: Number, default: 1 },
+  备注: { type: String, default: '' },
+  状态: { type: String, default: '待领取' },
+  圆角类: { type: String, default: '' }
+})
+
+const 触发 = defineEmits([
+  '拆开'
+])
+
+const 按压 = ref(false);
+const 是否已领 = computed(() => 属性.状态 === '已领取');
+const 发包人标签 = computed(() =>
+  属性.是否我 ? '我发出的红包' : (属性.发送者 || '对方') + ' 的红包'
+);
+const 类型副标题 = computed(() => {
+  if (是否已领.value) return 属性.个数 > 1 ? '群红包已领取' : '红包已领取';
+  if (属性.个数 > 1) {
+    return (属性.红包类型 === '拼手气' ? '拼手气红包' : '普通红包') + ' · 共 ' + 属性.个数 + ' 个';
+  }
+  return '积分红包 · 拆开揭晓';
+});
+const 祝福文案 = computed(() => 属性.备注 || '恭喜发财，大吉大利');
+const 状态文案 = computed(() => (是否已领.value ? '已领取' : '拆红包'));
+</script>
+
+<template>
+<view
+  class="hong_bao_xiao_xi_ka"
+  :class="[圆角类, 按压 && !是否已领 ? 'ka_pian_an_xia' : '']"
+  @mousedown="按压 = true"
+  @mouseup="按压 = false"
+  @mouseleave="按压 = false"
+  @touchstart="按压 = true"
+  @touchend="按压 = false"
+  @touchcancel="按压 = false"
+  @click="!是否已领 && 触发('拆开')"
+>
+  <view :class="是否已领 ? 'hong_bao_tou_hong_yi_ling' : 'hong_bao_tou_hong'">
+    <view class="shu_pai zhan_man">
+      <text class="wen_ben_biao_qian_da wen_ben_sheng_lve" :class="是否已领 ? 'yan_se_hong_wan_cheng' : 'yan_se_bai'">
+        {{ 祝福文案 }}
+      </text>
+      <text class="wen_ben_zheng_wen_xiao jj_t_2" :class="是否已领 ? 'yan_se_hong_wan_cheng_ci' : 'yan_se_zhong_guo_jin'">
+        {{ 类型副标题 }}
+      </text>
+    </view>
+  </view>
+  <view :class="是否已领 ? 'hong_bao_wei_hong_yi_ling' : 'hong_bao_wei_hong'">
+    <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="是否已领 ? 'yan_se_hong_wan_cheng_ci' : 'yan_se_zhong_guo_qian'">
+      {{ 发包人标签 }}
+    </text>
+    <text class="wen_ben_biao_qian_xiao bu_suo_fang jj_l_8" :class="是否已领 ? 'yan_se_hong_wan_cheng_ci' : 'yan_se_zhong_guo_jin'">
+      {{ 状态文案 }}
+    </text>
+  </view>
+</view>
+</template>
+
+<style>
+@keyframes sheng_bo_mai_chong {
+  0% { transform: scale(1); opacity: 0.7; }
+  50% { transform: scale(1.22); opacity: 0.25; }
+  100% { transform: scale(1); opacity: 0.7; }
+}
+
+@keyframes sheng_bo_tiao_dong {
+  0% { transform: scaleY(0.38); }
+  35% { transform: scaleY(1.18); }
+  70% { transform: scaleY(0.55); }
+  100% { transform: scaleY(0.38); }
+}
+
+@keyframes xiao_xi_shang_hua {
+  0% { opacity: 0; transform: translateY(12px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes tan_chuang_zhe_zhao_dan_ru {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes tan_chuang_shang_hua {
+  0% { opacity: 0; transform: translateY(20px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cao_zuo_kuang_tan_chu {
+  0% { opacity: 0; transform: scale(0.9) translateY(4px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes ti_shi_dan_ru {
+  0% { opacity: 0; transform: translateY(10px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes wei_tuo_xiang_qing_dan_ru {
+  0% { opacity: 0; transform: translateY(-6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.shu_pai {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.zhan_man {
+  flex: 1;
+  min-width: 0;
+}
+
+.bu_suo_fang {
+  flex-shrink: 0;
+}
+
+.jj_t_2 { margin-top: 2px; }
+.jj_t_3 { margin-top: 3px; }
+.jj_t_4 { margin-top: 4px; }
+.jj_t_6 { margin-top: 6px; }
+.jj_t_8 { margin-top: 8px; }
+.jj_t_10 { margin-top: 10px; }
+.jj_t_12 { margin-top: 12px; }
+.jj_t_14 { margin-top: 14px; }
+.jj_t_16 { margin-top: 16px; }
+.jj_t_22 { margin-top: 22px; }
+
+.jj_l_2 { margin-left: 2px; }
+.jj_l_3 { margin-left: 3px; }
+.jj_l_4 { margin-left: 4px; }
+.jj_l_6 { margin-left: 6px; }
+.jj_l_8 { margin-left: 8px; }
+.jj_l_10 { margin-left: 10px; }
+.jj_l_12 { margin-left: 12px; }
+.jj_l_16 { margin-left: 16px; }
+
+.jj_b_14 { margin-bottom: 14px; }
+.jj_b_6 { margin-bottom: 6px; }
+
+.hong_bao_xiao_xi_ka {
+  display: flex;
+  flex-direction: column;
+  width: 232px;
+  min-width: 0;
+  flex-shrink: 1;
+  border-radius: 16px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.hong_bao_tou_hong {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 12px 14px;
+  background-color: #D63227;
+  box-sizing: border-box;
+}
+
+.hong_bao_tou_hong_yi_ling {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 12px 14px;
+  background-color: #FBE6E4;
+  box-sizing: border-box;
+}
+
+.hong_bao_wei_hong {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 14px;
+  background-color: #BD261C;
+  box-sizing: border-box;
+}
+
+.hong_bao_wei_hong_yi_ling {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 14px;
+  background-color: #F5D8D5;
+  box-sizing: border-box;
+}
+
+.ka_pian_an_xia {
+  transform: scale(0.985);
+  opacity: 0.92;
+}
+
+.wen_ben_biao_qian_da {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.wen_ben_biao_qian_xiao {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.wen_ben_zheng_wen_xiao {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+}
+
+.wen_ben_sheng_lve {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yan_se_hong_wan_cheng {
+  color: #6E3430;
+}
+
+.yan_se_bai {
+  color: #FFFFFF;
+}
+
+.yan_se_hong_wan_cheng_ci {
+  color: #91534E;
+}
+
+.yan_se_zhong_guo_jin {
+  color: #FFE8B8;
+}
+
+.yan_se_zhong_guo_qian {
+  color: #FFD7D1;
+}
+</style>

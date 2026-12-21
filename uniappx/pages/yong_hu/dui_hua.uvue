@@ -1,0 +1,5399 @@
+<script setup>
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { 发送请求, 读取当前用户, 创建编号 } from '../../common/网络'
+import { 订阅实时事件 } from '../../common/实时'
+import { 设置当前打开会话, 清除当前打开会话, 清零会话新消息条数 } from '../../状态/会话列表'
+import ZhiDingWeiTuoLan from './组件/zhi_ding_wei_tuo_lan.uvue'
+import QunGongGaoKaPian from './组件/qun_gong_gao_ka_pian.uvue'
+import YuYinXiaoXiQiPao from './组件/yu_yin_xiao_xi_qi_pao.uvue'
+import TongHuaXiaoXiQiPao from './组件/tong_hua_xiao_xi_qi_pao.uvue'
+import ZhuanZhangXiaoXiKaPian from './组件/zhuan_zhang_xiao_xi_ka_pian.uvue'
+import HongBaoXiaoXiKaPian from './组件/hong_bao_xiao_xi_ka_pian.uvue'
+import WenJianFuJianKaPian from './组件/wen_jian_fu_jian_ka_pian.uvue'
+import TuPianJiKaPian from './组件/tu_pian_ji_ka_pian.uvue'
+import WeiTuoJieSuanKaPian from './组件/wei_tuo_jie_suan_ka_pian.uvue'
+
+// ==================== 真实会话（从会话列表、联系人、委托页带参数进入时启用） ====================
+// 没带参数直接打开本页时，下面这些都保持空，页面继续显示设计稿演示数据。
+// 后端只有文本消息，所以真实会话里只会出现「文本」消息块。
+const 真实模式 = ref(false);
+const 真实会话编号 = ref('');   // 好友会话编号；群聊与委托群聊时等于群组编号
+const 真实目标编号 = ref('');   // 好友的用户编号：发私聊消息必须用它，后端按好友关系查会话
+const 真实会话名称 = ref('');
+const 我的用户编号 = ref('');
+const 真实消息列表 = ref([]);   // 后端返回的消息原样存一份，消息流每次都从它重建
+const 消息加载错误 = ref('');
+const 发送中 = ref(false);
+let 取消实时订阅 = null;
+
+const 群聊归档状态 = ref('进行中');
+const 按压元素 = ref('');
+const 输入框聚焦 = ref(false);
+const 成员搜索聚焦 = ref(false);
+const 转账备注聚焦 = ref(false);
+const 红包备注聚焦 = ref(false);
+const 修改意见聚焦 = ref(false);
+
+function 按下元素(标识) {
+  按压元素.value = 标识;
+}
+
+function 松开元素() {
+  按压元素.value = '';
+}
+
+const 快捷表情 = ['😊', '👍', '🎉', '🐱', '✨', '💚', '🔥', '👌', '🤝', '💡', '🎨', '✅'];
+
+const 核心群成员 = [
+  { 名称: '林栖 · Maya', 分工: '主创', 色块类: 'se_kuai_lv' },
+  { 名称: '张晓宇', 分工: '动效', 色块类: 'se_kuai_lan' },
+  { 名称: '李明轩', 分工: '配色', 色块类: 'se_kuai_cheng' },
+  { 名称: '周屿', 分工: '监修', 色块类: 'se_kuai_hui' }
+];
+
+const 姓氏表 = ['陈', '林', '黄', '周', '吴', '徐', '孙', '胡', '朱', '高', '何', '郭', '马', '罗', '梁', '宋', '郑', '谢'];
+const 名字表 = ['知夏', '予安', '清禾', '星野', '若溪', '景行', '望舒', '云深', '青梧', '明远', '思齐', '嘉树', '安然', '南风'];
+const 分工表 = ['插画师', '动效师', 'UI 设计', '角色设定', '后期合成', '音效设计', '测试验收', '文案策划'];
+const 全部群成员 = [
+  ...核心群成员,
+  ...Array.from({ length: 124 }, (_, 索引) => {
+    const 姓 = 姓氏表[索引 % 姓氏表.length];
+    const 名 = 名字表[(索引 * 5 + Math.floor(索引 / 姓氏表.length)) % 名字表.length];
+    const 编号尾缀 = 索引 >= 56 ? ' · ' + String(索引 + 5).padStart(3, '0') : '';
+    return {
+      名称: 姓 + 名 + 编号尾缀,
+      分工: 分工表[索引 % 分工表.length],
+      头像: ''
+    };
+  })
+];
+const 成员搜索词 = ref('');
+
+const 私聊工具栏 = [
+  { 键: '相册', 标签: '相册图片', 图标: 'image', 颜色类: 'yan_se_zhu_se' },
+  { 键: '转账', 标签: '转账积分', 图标: 'paid', 颜色类: 'yan_se_shen_cheng' },
+  { 键: '红包', 标签: '红包', 图标: 'redeem', 颜色类: 'yan_se_wei_xian' },
+  { 键: '语音通话', 标签: '语音通话', 图标: 'call', 颜色类: 'yan_se_zhu_se' },
+  { 键: '视频通话', 标签: '视频通话', 图标: 'videocam', 颜色类: 'yan_se_zhu_se' }
+];
+
+const 群聊工具栏 = [
+  { 键: '相册', 标签: '相册图片', 图标: 'image', 颜色类: 'yan_se_zhu_se' },
+  { 键: '转账', 标签: '转账积分', 图标: 'paid', 颜色类: 'yan_se_shen_cheng' },
+  { 键: '红包', 标签: '红包', 图标: 'redeem', 颜色类: 'yan_se_wei_xian' },
+  { 键: '群投票', 标签: '群投票', 图标: 'how_to_vote', 颜色类: 'yan_se_zhu_se' }
+];
+
+const 当前聊天类型 = ref('私聊');
+const 当前用户类型 = ref('默认/普通');
+const 当前子页面 = ref('聊天');
+const 是否展开委托 = ref(false);
+const 是否打开抽屉 = ref(false);
+const 是否打开表情 = ref(false);
+const 是否模拟键盘 = ref(false);
+const 是否语音模式 = ref(false);
+const 是否来自语音转文字 = ref(false);
+const 是否正在录音 = ref(false);
+const 是否取消录音 = ref(false);
+const 语音手势动作 = ref('fa_song');
+const 录音秒数 = ref(0);
+let 录音定时器 = null;
+
+const 输入草稿 = ref('');
+const 聊天输入框 = ref(null);
+const 引用消息 = ref(null);
+
+const 私聊委托状态 = ref('待验收');
+const 群聊委托状态 = ref('待验收');
+const 私聊修改意见 = ref('');
+const 群聊修改意见 = ref('');
+
+const 私聊消息流 = ref([
+  {
+    编号: '私聊-系统-0',
+    类型: '系统',
+    文本段: [{ 文本: '已开启端到端加密聊天，' }, { 文本: '积分转账与通话', 色调: '主色' }, { 文本: '受平台安全保障。' }]
+  },
+  { 编号: '私聊-时间-0', 类型: '时间', 文本: '今天 10:15' },
+  {
+    编号: '私聊-对方-1',
+    类型: '对方消息组',
+    发送者: '林栖 · Maya',
+    头像色块: 'se_kuai_lv',
+    头像字色: 'yan_se_zhu_se',
+    时间: '10:18',
+    消息块: [
+      { 编号: '私对1', 类型: '文本', 文本段: [{ 文本: '你好呀！昨晚你发我的猫咪草图我看过啦。' }] },
+      { 编号: '私对2', 类型: '文本', 文本段: [{ 文本: '整体神态很可爱，我想先确认一下贴纸尺寸，按 512×512 输出可以吗？' }] },
+      { 编号: '私对3', 类型: '文本', 文本段: [{ 文本: '另外背景需要完全透明底，还是带一点微弱的描边？' }] },
+      { 编号: '私对语音1', 类型: '语音', 时长: 4, 未读: true }
+    ]
+  },
+  {
+    编号: '私聊-我-1',
+    类型: '我的消息组',
+    时间: '10:20',
+    消息块: [
+      {
+        编号: '私我1',
+        类型: '文本',
+        引用: { 发送者: '林栖 · Maya', 文本: '整体神态很可爱，我想先确认一下贴纸尺寸，按 512×512 输出可以吗？' },
+        文本段: [{ 文本: '可以的，就按 512×512 透明底输出！' }]
+      },
+      { 编号: '私我2', 类型: '文本', 文本段: [{ 文本: '记得保留英短戴小绿叶围巾的细节，配色尽量明快清爽一点。' }] },
+      { 编号: '私我3', 类型: '文本', 文本段: [{ 文本: '外圈加一圈 2px 白色描边会更百搭，深色背景也看得清。' }] },
+      { 编号: '私我语音1', 类型: '语音', 时长: 18, 未读: false }
+    ]
+  },
+  { 编号: '私聊-时间-1', 类型: '时间', 文本: '14:15' },
+  {
+    编号: '私聊-对方-2',
+    类型: '对方消息组',
+    宽版: true,
+    发送者: '林栖 · Maya',
+    头像色块: 'se_kuai_lv',
+    头像字色: 'yan_se_zhu_se',
+    时间: '14:15',
+    消息块: [
+      {
+        编号: '私对4',
+        类型: '文本',
+        引用: { 发送者: '我', 文本: '外圈加一圈 2px 白色描边会更百搭，深色背景也看得清。' },
+        文本段: [{ 文本: '初稿已经画好啦！白描边和透明底都处理好了。' }]
+      },
+      { 编号: '私对5', 类型: '文本', 文本段: [{ 文本: '打包了透明底 PNG 和矢量源文件，先发预览图给你看看效果~' }] },
+      { 编号: '私对文件1', 类型: '文件', 文件名: 'CyberCat_Stickers_v1.zip', 文件大小: '28.4 MB' },
+      {
+        编号: '私对图集1',
+        类型: '图集',
+        图片列表: [
+          { 色块类: 'se_kuai_lv', 描述: '猫咪表情包初稿全览', 角标: '初稿全览 512px' },
+          { 色块类: 'se_kuai_lan', 描述: '角色草图线稿', 角标: '角色设定' },
+          { 色块类: 'se_kuai_cheng', 描述: '立体质感渲染', 角标: '立体彩蛋' }
+        ]
+      },
+      {
+        编号: '私对单图1',
+        类型: '图集',
+        图片列表: [
+          { 色块类: 'se_kuai_cheng', 描述: '单张贴纸细节预览', 角标: '1:1 原图' }
+        ]
+      },
+      {
+        编号: '私对视频1',
+        类型: '图集',
+        图片列表: [
+          { 媒体类型: '视频', 色块类: 'se_kuai_lan', 描述: '猫咪眨眼动态预览', 时长: '00:12', 角标: '动态视频' }
+        ]
+      },
+      { 编号: '私对转账1', 类型: '转账', 金额: 88, 备注: '附赠两张表情草图授权', 状态: '待收款' },
+      { 编号: '私对红包1', 类型: '红包', 金额: 15, 备注: '合作愉快，发个小红包~', 状态: '待领取' },
+      { 编号: '私对通话1', 类型: '通话', 模式: 'voice', 状态: '已接通', 时长文本: '03:24' },
+      { 编号: '私对通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' }
+    ]
+  },
+  {
+    编号: '私聊-我-2',
+    类型: '我的消息组',
+    时间: '14:18',
+    消息块: [
+      { 编号: '私我4', 类型: '文本', 文本段: [{ 文本: '收到！这几只小猫的表情太灵了，围巾质感也很干净。' }] },
+      { 编号: '私我5', 类型: '文本', 文本段: [{ 文本: '我先下载压缩包放大检查一下边缘细节，稍后再细聊~' }] },
+      { 编号: '私我文件1', 类型: '文件', 文件名: 'Sticker_Feedback_v2.pdf', 文件大小: '4.2 MB' },
+      {
+        编号: '私我图集1',
+        类型: '图集',
+        图片列表: [
+          { 色块类: 'se_kuai_lv', 描述: '参考配色方案', 角标: '配色参考' },
+          { 色块类: 'se_kuai_lan', 描述: '圆角规范', 角标: '圆角规范' },
+          { 色块类: 'se_kuai_cheng', 描述: '阴影参数', 角标: '阴影参考' }
+        ]
+      },
+      {
+        编号: '私我单图1',
+        类型: '图集',
+        图片列表: [
+          { 色块类: 'se_kuai_lv', 描述: '修改后的围巾配色图', 角标: '1:1 原图' }
+        ]
+      },
+      {
+        编号: '私我视频1',
+        类型: '图集',
+        图片列表: [
+          { 媒体类型: '视频', 色块类: 'se_kuai_cheng', 描述: '动效节奏参考视频', 时长: '00:08', 角标: '参考视频' }
+        ]
+      },
+      { 编号: '私我转账1', 类型: '转账', 金额: 50, 备注: '动态眨眼帧额外奖励', 状态: '待收款' },
+      { 编号: '私我转账2', 类型: '转账', 金额: 100, 备注: '猫咪贴纸首期打赏', 状态: '已收款' },
+      { 编号: '私我红包1', 类型: '红包', 金额: 20, 备注: '辛苦啦，发个小红包庆功！', 状态: '待领取' },
+      { 编号: '私我通话1', 类型: '通话', 模式: 'voice', 状态: '无应答', 时长文本: '' },
+      { 编号: '私我通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' }
+    ]
+  }
+]);
+
+const 群聊消息流 = ref([
+  {
+    编号: '群聊-公告-0',
+    类型: '群公告',
+    发布者: '林栖 · Maya',
+    时间: '10:12',
+    内容: '欢迎来到猫咪表情包交流群！大家可以在群里分享日常草图、配色灵感与表情包素材包。'
+  },
+  {
+    编号: '群聊-系统-0',
+    类型: '系统',
+    文本段: [{ 文本: '周屿 分享了最新色卡素材，群内成员可' }, { 文本: '自由下载参考', 色调: '主色' }, { 文本: '。' }]
+  },
+  {
+    编号: '群聊-对方-1',
+    类型: '对方消息组',
+    发送者: '林栖 · Maya',
+    角色名称: '群主',
+    角色标签类: 'jiao_se_biao_qian_lv',
+    角色文字类: 'yan_se_zhu_se',
+    头像色块: 'se_kuai_lv',
+    头像字色: 'yan_se_zhu_se',
+    时间: '10:18',
+    消息块: [
+      { 编号: '群对1', 类型: '文本', 文本段: [{ 文本: '早安大家！今天画了几张英短戴绿叶围巾的新表情草图，发出来一起聊聊~' }] },
+      { 编号: '群对2', 类型: '文本', 文本段: [{ 文本: '感觉薄荷绿配浅米白底色特别清爽，你们觉得呢？' }] }
+    ]
+  },
+  {
+    编号: '群聊-对方-2',
+    类型: '对方消息组',
+    发送者: '张晓宇',
+    角色名称: '动效',
+    角色标签类: 'jiao_se_biao_qian_lan',
+    角色文字类: 'yan_se_lan_zi',
+    头像色块: 'se_kuai_lan',
+    头像字色: 'yan_se_lan_zi',
+    时间: '10:19',
+    消息块: [
+      { 编号: '群对3', 类型: '文本', 文本段: [{ 文本: '超赞！我顺手试了一版 24fps 眨眼动效，看着特别灵动。' }] },
+      { 编号: '群对语音1', 类型: '语音', 时长: 12, 未读: true }
+    ]
+  },
+  {
+    编号: '群聊-我-1',
+    类型: '我的消息组',
+    时间: '10:22',
+    消息块: [
+      {
+        编号: '群我1',
+        类型: '文本',
+        引用: { 发送者: '林栖 · Maya', 文本: '感觉薄荷绿配浅米白底色特别清爽，你们觉得呢？' },
+        文本段: [{ 文本: '这个配色很耐看！我也收藏一版做桌面壁纸参考。' }]
+      },
+      { 编号: '群我语音1', 类型: '语音', 时长: 9, 未读: false }
+    ]
+  },
+  { 编号: '群聊-时间-1', 类型: '时间', 文本: '14:15' },
+  {
+    编号: '群聊-对方-3',
+    类型: '对方消息组',
+    宽版: true,
+    发送者: '林栖 · Maya',
+    角色名称: '群主',
+    角色标签类: 'jiao_se_biao_qian_lv',
+    角色文字类: 'yan_se_zhu_se',
+    头像色块: 'se_kuai_lv',
+    头像字色: 'yan_se_zhu_se',
+    时间: '14:15',
+    消息块: [
+      { 编号: '群对文件1', 类型: '文件', 文件名: 'CyberCat_Daily_Pack.zip', 文件大小: '18.6 MB' },
+      {
+        编号: '群对图集1',
+        类型: '图集',
+        图片列表: [
+          { 色块类: 'se_kuai_lv', 描述: '猫咪表情包日常分享', 角标: '日常合集' },
+          { 色块类: 'se_kuai_lan', 描述: '角色草图线稿', 角标: '线稿参考' },
+          { 色块类: 'se_kuai_cheng', 描述: '立体质感渲染', 角标: '立体彩蛋' }
+        ]
+      }
+    ]
+  },
+  {
+    编号: '群聊-我-2',
+    类型: '我的消息组',
+    时间: '14:20',
+    消息块: [
+      { 编号: '群我转账1', 类型: '转账', 收款人: '张晓宇', 金额: 60, 备注: '日常动效分享小打赏', 状态: '待收款' },
+      { 编号: '群我转账2', 类型: '转账', 收款人: '林栖 · Maya', 金额: 30, 备注: '表情包素材茶水费', 状态: '已收款' },
+      { 编号: '群我红包1', 类型: '红包', 红包类型: '拼手气', 个数: 3, 金额: 50, 备注: '群友们下午茶愉快，拼手气领红包！', 状态: '待领取' },
+      { 编号: '群我通话1', 类型: '通话', 模式: 'voice', 状态: '无应答', 时长文本: '' },
+      { 编号: '群我通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' }
+    ]
+  }
+]);
+
+const 委托群聊消息流 = ref([
+  {
+    编号: '委托-公告-0',
+    类型: '群公告',
+    发布者: '林栖 · Maya',
+    时间: '10:12',
+    内容: '请各位协作伙伴统一按 512×512 透明底 PNG 规格输出，终稿汇总至群内后进入验收结算。'
+  },
+  {
+    编号: '委托-系统-0',
+    类型: '系统',
+    文本段: [{ 文本: '委托群聊已建立，' }, { 文本: '500 PTS 托管赏金', 色调: '主色' }, { 文本: '已锁定，验收后按分工释放。' }]
+  },
+  {
+    编号: '委托-派发-0',
+    类型: '派发卡片',
+    来源标签: '群主派发委托',
+    赏金: '500 PTS',
+    标题: '赛博像素猫咪表情包（12 枚动态贴纸）',
+    摘要: '512×512 透明底 PNG + 24fps 眨眼动效，汇总后群内直接验收结算。',
+    编号展示: '#QK-8821',
+    接单模式: '直接承接'
+  },
+  {
+    编号: '委托-对方-1',
+    类型: '对方消息组',
+    发送者: '林栖 · Maya',
+    角色名称: '主创',
+    角色标签类: 'jiao_se_biao_qian_lv',
+    角色文字类: 'yan_se_zhu_se',
+    头像色块: 'se_kuai_lv',
+    头像字色: 'yan_se_zhu_se',
+    时间: '10:18',
+    消息块: [
+      { 编号: '委对1', 类型: '文本', 文本段: [{ 文本: '我负责主形象与静态贴纸，第一版已经开始上色啦。' }] },
+      { 编号: '委对2', 类型: '文本', 文本段: [{ 文本: '色板已经同步到图层命名里，动效可以直接按分组取用。' }] }
+    ]
+  },
+  {
+    编号: '委托-对方-2',
+    类型: '对方消息组',
+    发送者: '张晓宇',
+    角色名称: '动效',
+    角色标签类: 'jiao_se_biao_qian_lan',
+    角色文字类: 'yan_se_lan_zi',
+    头像色块: 'se_kuai_lan',
+    头像字色: 'yan_se_lan_zi',
+    时间: '10:19',
+    消息块: [
+      { 编号: '委对3', 类型: '文本', 文本段: [{ 文本: '收到！眨眼和摇尾巴的帧率我统一设成 24fps，文件体积控制在 400KB 以内。' }] },
+      { 编号: '委对语音1', 类型: '语音', 时长: 15, 未读: true }
+    ]
+  },
+  {
+    编号: '委托-我-1',
+    类型: '我的消息组',
+    时间: '10:22',
+    消息块: [
+      {
+        编号: '委我1',
+        类型: '文本',
+        引用: { 发送者: '张晓宇', 文本: '收到！眨眼和摇尾巴的帧率我统一设成 24fps，文件体积控制在 400KB 以内。' },
+        文本段: [{ 文本: '辛苦两位！节奏很稳。' }]
+      },
+      { 编号: '委我2', 类型: '文本', 文本段: [{ 文本: '下午汇总后大家在群里直接确认验收，没问题就按分工自动释放托管赏金。' }] },
+      { 编号: '委我语音1', 类型: '语音', 时长: 11, 未读: false }
+    ]
+  },
+  { 编号: '委托-时间-1', 类型: '时间', 文本: '14:15' },
+  {
+    编号: '委托-对方-3',
+    类型: '对方消息组',
+    宽版: true,
+    发送者: '林栖 · Maya',
+    角色名称: '主创',
+    角色标签类: 'jiao_se_biao_qian_lv',
+    角色文字类: 'yan_se_zhu_se',
+    头像色块: 'se_kuai_lv',
+    头像字色: 'yan_se_zhu_se',
+    时间: '14:15',
+    消息块: [
+      { 编号: '委对文件1', 类型: '文件', 文件名: 'CyberCat_Group_Stickers_v1.zip', 文件大小: '34.2 MB' },
+      {
+        编号: '委对图集1',
+        类型: '图集',
+        图片列表: [
+          { 色块类: 'se_kuai_lv', 描述: '猫咪表情包初稿全览', 角标: '初稿全览 512px' },
+          { 色块类: 'se_kuai_lan', 描述: '角色草图线稿', 角标: '角色设定' },
+          { 色块类: 'se_kuai_cheng', 描述: '立体质感渲染', 角标: '动效彩蛋' }
+        ]
+      }
+    ]
+  },
+  {
+    编号: '委托-我-2',
+    类型: '我的消息组',
+    时间: '14:20',
+    消息块: [
+      { 编号: '委我转账1', 类型: '转账', 收款人: '张晓宇', 金额: 60, 备注: '动效帧率优化加餐激励', 状态: '待收款' },
+      { 编号: '委我转账2', 类型: '转账', 收款人: '林栖 · Maya', 金额: 120, 备注: '主形象草图阶段奖励', 状态: '已收款' },
+      { 编号: '委我红包1', 类型: '红包', 红包类型: '拼手气', 个数: 3, 金额: 50, 备注: '委托协作辛苦啦，拼手气领红包！', 状态: '待领取' },
+      { 编号: '委我通话1', 类型: '通话', 模式: 'voice', 状态: '无应答', 时长文本: '' },
+      { 编号: '委我通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' }
+    ]
+  },
+  {
+    编号: '委托-卡片-1',
+    类型: '委托卡片',
+    状态: '待验收',
+    反馈文本: '',
+    附件列表: [],
+    分成: [
+      { 名称: '林栖 · Maya（主创）', 金额: '320 PTS' },
+      { 名称: '张晓宇（动效）', 金额: '180 PTS' }
+    ]
+  }
+]);
+
+const 大图预览 = reactive({ 打开: false, 图片列表: [], 索引: 0 });
+const 消息操作框 = reactive({ 打开: false, 发送者: '', 块编号: '', 文本: '', 是否我: false, 顶部: 200, 左侧: 120 });
+let 消息长按定时器 = null;
+const 修改意见弹窗 = reactive({ 打开: false, 草稿: '', 附件列表: [], 来源分成: [] });
+const 转账状态 = reactive({ 收款人: '林栖 · Maya', 金额: 50, 备注: '' });
+const 红包状态 = reactive({ 红包类型: '拼手气', 个数: 3, 金额: 20, 备注: '' });
+const 群投票弹窗 = ref(false);
+const 通话状态 = reactive({ 模式: 'voice', 静音: false, 扬声器: true, 在后台: false, 秒数: 0 });
+let 通话定时器 = null;
+
+const 投票选项 = ref([
+  { 标签: '薄荷绿叶围巾（主推）', 票数: 4 },
+  { 标签: '琥珀星光围巾（备用）', 票数: 2 }
+]);
+
+const 轻提示 = reactive({ 可见: false, 消息: '' });
+let 提示定时器 = null;
+
+const 是否群聊 = computed(() => 当前聊天类型.value === '群聊' || 当前聊天类型.value === '委托群聊');
+const 是否委托群聊 = computed(() => 当前聊天类型.value === '委托群聊');
+const 是否已归档 = computed(() => 是否委托群聊.value && 群聊归档状态.value === '已归档');
+const 当前标题 = computed(() => {
+  if (真实模式.value && 真实会话名称.value) return 真实会话名称.value;
+  if (当前聊天类型.value === '委托群聊') return '猫咪表情包协作群';
+  if (当前聊天类型.value === '群聊') return '猫咪表情包交流群';
+  return '林栖 · Maya';
+});
+const 输入框提示语 = computed(() => {
+  if (当前聊天类型.value === '委托群聊') return '输入委托群消息...';
+  if (当前聊天类型.value === '群聊') return '输入群消息...';
+  return '输入消息...';
+});
+const 有输入内容 = computed(() => !是否语音模式.value && 输入草稿.value.trim().length > 0);
+const 当前工具栏 = computed(() => (是否群聊.value ? 群聊工具栏 : 私聊工具栏));
+const 当前消息流 = computed(() => {
+  if (当前聊天类型.value === '委托群聊') return 委托群聊消息流.value;
+  if (当前聊天类型.value === '群聊') return 群聊消息流.value;
+  return 私聊消息流.value;
+});
+const 当前委托状态 = computed(() =>
+  是否群聊.value ? 群聊委托状态.value : 私聊委托状态.value
+);
+const 当前修改意见 = computed(() =>
+  是否群聊.value ? 群聊修改意见.value : 私聊修改意见.value
+);
+const 群头像上排 = computed(() => 核心群成员.slice(0, 2));
+const 群头像下排 = computed(() => 核心群成员.slice(2, 4));
+const 筛选群成员 = computed(() => {
+  const 关键词 = 成员搜索词.value.trim().toLowerCase();
+  if (!关键词) return 全部群成员;
+  return 全部群成员.filter(
+    (成员) => 成员.名称.toLowerCase().includes(关键词) || 成员.分工.toLowerCase().includes(关键词)
+  );
+});
+const 当前收款成员对象 = computed(
+  () => 全部群成员.find((成员) => 成员.名称 === 转账状态.收款人) || 全部群成员[0]
+);
+const 当前预览图 = computed(() => 大图预览.图片列表[大图预览.索引] || {});
+const 录音计时文本 = computed(() => {
+  const 秒 = String(录音秒数.value).padStart(2, '0');
+  return '00:' + 秒;
+});
+const 通话时长文本 = computed(() => {
+  const 分 = String(Math.floor(通话状态.秒数 / 60)).padStart(2, '0');
+  const 秒 = String(通话状态.秒数 % 60).padStart(2, '0');
+  return 分 + ':' + 秒;
+});
+
+function 显示轻提示(内容) {
+  轻提示.消息 = 内容;
+  轻提示.可见 = true;
+  if (提示定时器) clearTimeout(提示定时器);
+  提示定时器 = setTimeout(() => {
+    轻提示.可见 = false;
+  }, 2200);
+}
+
+const 系统信息 = uni.getSystemInfoSync();
+// 顶栏标题行下方那段内容（置顶委托栏 + 归档横幅）的高度，量出来后传给 zi_ye_ding_lan 的「下方高度」，占位才等高
+const 顶栏下方高度 = ref(0);
+// 输入区高度（输入行 + 引用条 + 归档条），不含弹出层；弹出层高度每帧都在变，底部占位里单独算
+const 底部栏高度 = ref(67);
+// App 端真实键盘当前高度，只在键盘弹着的时候大于 0
+const 键盘高 = ref(0);
+// 记住这台机器最近一次的真实键盘高度：每台机器键盘高度都不一样，
+// 表情弹出层和 + 弹出层要撑到和它一样高，底栏位置才不会跳
+const 最近键盘高 = ref(0);
+// 从没弹过键盘时的兜底高度，第一次键盘弹出后就被真实值替换
+const 默认键盘高 = 300;
+// 键盘动画是否还在进行：键盘高度每变一次就置 true，停稳 300ms 后才置回 false。
+// 这段时间弹出层要关掉过渡，让底栏 bottom 和弹出层高度在同一帧到位，不各走各的。
+const 键盘过渡中 = ref(false);
+let 键盘过渡定时器 = null;
+// 底栏是否处于被顶高的状态。顶高后只有用户主动关闭才收回（点底栏以外、点「收起」、再点一次面板按钮）
+const 是否顶高 = ref(false);
+// 底栏升降动画用的向下位移（px）。动画只改 transform、不动布局：
+// 键盘弹起收起时 bottom 和弹出层高度必须逐帧对齐，任何影响布局的过渡都会慢半拍，
+// 底栏先沉下去再被顶回来，看起来就是又播了一遍升高动画。
+const 底栏下沉偏移 = ref(0);
+let 底栏动画定时器 = null;
+const 初始消息快照 = {
+  私聊: null,
+  群聊: null,
+  委托群聊: null
+};
+
+// Web 端靠 visualViewport 压缩可视区，底栏 bottom: 0 会跟着视口自然上移；
+// App 端窗口高度不随键盘变化，只能自己把固定底栏抬到键盘上方，所以 App 端不压缩容器高度。
+const 视口容器样式 = computed(() => {
+  // #ifdef APP-ANDROID || APP-IOS
+  return {};
+  // #endif
+  const 窗口高 = Number(系统信息.windowHeight) || 0;
+  if (!窗口高) return {};
+  const 可用高 = Math.max(320, 窗口高 - 键盘高.value);
+  return {
+    minHeight: 可用高 + 'px'
+  };
+});
+
+// App 端底栏是 fixed bottom: 0，键盘弹出后必须手动上移键盘高度，否则输入框被键盘盖住。
+// 键盘没弹出时 键盘高 为 0，bottom 仍是 0，与原来一致。
+const 底栏定位样式 = computed(() => {
+  // #ifdef APP-ANDROID || APP-IOS
+  return { bottom: 键盘高.value + 'px' };
+  // #endif
+  return {};
+});
+
+// 顶高量：底栏底边到屏幕底部的固定距离，真键盘和弹出层谁占都行，加起来恒等于它
+const 顶高量 = computed(() => (最近键盘高.value > 0 ? 最近键盘高.value : 默认键盘高));
+
+// 弹出层高度：顶高量扣掉已经被真键盘占掉的部分。
+// 键盘收起/弹出过程中键盘高一步步变化，弹出层反向补齐，两者相加恒等于顶高量，底栏位置才不会跳。
+// 这里不能看输入框焦点：切回键盘的那一瞬间焦点已经在了、键盘却还没弹起来，
+// 弹出层这时塌陷底栏就会先掉回底部再被顶起。
+const 弹出层高度 = computed(() => {
+  if (!是否顶高.value) return 0;
+  return Math.max(0, 顶高量.value - 键盘高.value);
+});
+
+// 底部占位 = 输入区高度 + 键盘高 + 弹出层高度，最后一条消息才能正好停在输入栏上方。
+// 底部栏高度 量的是不含弹出层的部分，弹出层只在这里加一次，加两次消息就会被多顶一截。
+const 底部占位高度 = computed(() => 底部栏高度.value + 键盘高.value + 弹出层高度.value);
+
+/** 顶栏「下方」插槽内容高度会随委托栏展开/归档状态变化，量一次同步给组件占位 */
+function 测量顶栏下方高度() {
+  uni.createSelectorQuery().select('.ding_bu_xia_fang').boundingClientRect((矩形) => {
+    if (矩形 == null || 矩形.height == null) return;
+    const 高度 = Math.ceil(矩形.height);
+    if (高度 !== 顶栏下方高度.value) {
+      顶栏下方高度.value = 高度;
+    }
+  }).exec();
+}
+
+/**
+ * 量输入区高度（输入行 + 引用条 + 归档条），不含弹出层。
+ * 弹出层高度每帧都在变，不能靠量出来的值，底部占位里单独用 弹出层高度 同步加。
+ * 所以这里同一次查询里把弹出层的高度减掉，两个矩形来自同一帧布局，减出来的值才准。
+ * 测量是异步的，需要等占位更新完再往下滚的场景传「完成后」回调。
+ */
+function 测量底部栏(完成后) {
+  const 收尾 = () => {
+    if (typeof 完成后 === 'function') 完成后();
+  };
+  uni.createSelectorQuery()
+    .select('.di_bu_shu_ru_lan').boundingClientRect()
+    .select('.kuo_zhan_chou_ti_wai_ke').boundingClientRect()
+    .exec((结果) => {
+      const 底栏 = 结果[0];
+      if (底栏 == null || 底栏.height == null) {
+        收尾();
+        return;
+      }
+      const 弹出层 = 结果[1];
+      const 弹出层高 = 弹出层 != null && 弹出层.height != null ? 弹出层.height : 0;
+      const 高度 = Math.ceil(底栏.height - 弹出层高);
+      if (高度 > 0 && 高度 !== 底部栏高度.value) {
+        底部栏高度.value = 高度;
+      }
+      收尾();
+    });
+}
+
+// 消息贴底：恢复设计稿的做法，整页滚到最底部（页面上方是消息流，下方只有固定输入栏的占位）。
+// 设计稿用 window.scrollTo 的 behavior: 'smooth'，时长由浏览器自适应且带缓动；
+// pageScrollTo 只能线性，这里取 320ms 让滚动和新消息 240ms 的入场动画节奏接近，不至于一闪而过。
+function 滚动到底部(平滑 = true) {
+  nextTick(() => {
+    uni.pageScrollTo({
+      scrollTop: 100000,
+      duration: 平滑 ? 320 : 0
+    });
+  });
+}
+
+/**
+ * App 端：textarea 的 keyboardheightchange 事件。
+ * 这里只反映真实键盘的高度，不替用户决定底栏顶不顶高：
+ * 是否顶高 一律由用户动作决定（点输入框、点表情、点 +、点语音、语音转文字）。
+ * 之前在这里置 是否顶高，用户点完「收起」后键盘事件又把底栏顶回去，
+ * 表现就是「收回又打开」；最近键盘高 也只记更大的值，收起过程那一串递减的中间值不能覆盖它，
+ * 否则 顶高量 越缩越小、弹出层高度反复跳，过渡会一遍遍重播。
+ */
+function 键盘高度变化(事件) {
+  if (事件 == null || 事件.detail == null) return;
+  const 高度 = 事件.detail.height;
+  if (typeof 高度 !== 'number') return;
+  if (高度 > 0) {
+    键盘高.value = 高度;
+    if (高度 > 最近键盘高.value) {
+      最近键盘高.value = 高度;
+    }
+    // 真键盘已经顶起来了，模拟键盘让位；弹出层高度会自动扣掉这部分
+    是否模拟键盘.value = false;
+  } else {
+    // 键盘收起只更新真实键盘高度，收不收底栏由 是否顶高 决定，
+    // 弹出层会补上这段差额，底栏位置保持不动
+    键盘高.value = 0;
+  }
+  // 标记键盘动画进行中：整个过程连同最后一帧之后的一小段时间都关掉弹出层过渡，
+  // 等键盘彻底停稳再恢复，这样 bottom 和弹出层高度始终同一帧到位
+  键盘过渡中.value = true;
+  if (键盘过渡定时器 != null) clearTimeout(键盘过渡定时器);
+  键盘过渡定时器 = setTimeout(() => {
+    键盘过渡定时器 = null;
+    键盘过渡中.value = false;
+  }, 300);
+  // 输入区高度不随键盘变化，键盘动画期间不必重新测量，只让消息重新贴到输入栏上方
+  nextTick(() => {
+    滚动到底部(false);
+  });
+}
+
+let 键盘确认定时器 = null;
+
+/**
+ * 真实键盘是否已经把视口顶起来。
+ * Web 端键盘弹出后窗口高度会变矮，用它和初始窗口高度比；App 端窗口高度不随键盘变化，
+ * 这里恒为 false，App 端改由 keyboardheightchange 事件确认。
+ */
+function 真实键盘已弹出() {
+  const 当前窗口高 = Number(uni.getSystemInfoSync().windowHeight) || 0;
+  const 初始窗口高 = Number(系统信息.windowHeight) || 0;
+  if (!当前窗口高 || !初始窗口高) return false;
+  return 初始窗口高 - 当前窗口高 > 100;
+}
+
+/** 键盘弹出有延迟，聚焦后等一会儿再确认真实键盘有没有顶起，确认真顶起后才收模拟键盘 */
+function 调度确认真实键盘(延迟毫秒 = 140) {
+  if (键盘确认定时器 != null) clearTimeout(键盘确认定时器);
+  键盘确认定时器 = setTimeout(() => {
+    键盘确认定时器 = null;
+    if (真实键盘已弹出()) {
+      是否模拟键盘.value = false;
+    }
+  }, 延迟毫秒);
+}
+
+function 处理输入框聚焦() {
+  输入框聚焦.value = true;
+  是否打开表情.value = false;
+  是否打开抽屉.value = false;
+  // 点击输入框就是主动顶高，底栏从这一刻起保持顶高，直到用户主动关闭
+  是否顶高.value = true;
+  // #ifdef APP-ANDROID || APP-IOS
+  // App 端一定会弹真键盘，不用模拟键盘
+  是否模拟键盘.value = false;
+  // #endif
+  // #ifdef WEB
+  // Web 端视口还没被压矮时先用模拟键盘把底栏顶起来，真键盘顶起后再让位
+  是否模拟键盘.value = !真实键盘已弹出();
+  // #endif
+  nextTick(() => {
+    测量底部栏();
+    滚动到底部(false);
+  });
+  调度确认真实键盘();
+}
+
+function 处理输入框失焦() {
+  输入框聚焦.value = false;
+  // 失焦不等于收回：表情/抽屉/语音模式/模拟键盘还开着时底栏必须保持顶高。
+  // 用户点底栏以外的位置才会主动收回（见 收起底部弹出层）。
+  if (是否打开表情.value || 是否打开抽屉.value || 是否模拟键盘.value || 是否语音模式.value) {
+    return;
+  }
+  是否顶高.value = false;
+  nextTick(() => {
+    测量底部栏();
+  });
+}
+
+function 收起模拟键盘() {
+  是否模拟键盘.value = false;
+  是否顶高.value = false;
+  if (聊天输入框.value) {
+    聊天输入框.value.blur();
+  }
+}
+
+function 收起底部弹出层() {
+  if (!是否顶高.value) {
+    return;
+  }
+  // 用户点了底栏以外的位置，这是唯一的主动收回入口
+  是否打开表情.value = false;
+  是否打开抽屉.value = false;
+  是否模拟键盘.value = false;
+  是否顶高.value = false;
+  if (聊天输入框.value) {
+    聊天输入框.value.blur();
+  }
+}
+
+let 忽略语音后点击收起 = false;
+
+function 处理页面上方点击(事件) {
+  if (忽略语音后点击收起 || 是否正在录音.value) {
+    return;
+  }
+  // 底栏内部的点击已在 .di_bu_shu_ru_lan 上阻断冒泡，这里不必再判断命中区域。
+  // 原来用 事件.target.closest() 判断，App 端事件对象不是 DOM、没有 closest，判断会静默失效，
+  // 表现为「点表情/加号时弹层刚开就被自己收起」。
+  收起底部弹出层();
+}
+
+function 阻止输入区冒泡(事件) {
+  // 底栏内的点击不该被当成「点空白处收起弹出层」
+  if (事件 && typeof 事件.stopPropagation === 'function') {
+    事件.stopPropagation();
+  }
+}
+
+function 清空消息() {
+  const 类型 = 当前聊天类型.value;
+  const 目标Ref = 类型 === '委托群聊'
+    ? 委托群聊消息流
+    : (类型 === '群聊' ? 群聊消息流 : 私聊消息流);
+  if (!初始消息快照[类型] && 目标Ref.value.length > 0) {
+    初始消息快照[类型] = JSON.parse(JSON.stringify(目标Ref.value));
+  }
+  目标Ref.value = [];
+  引用消息.value = null;
+  消息操作框.打开 = false;
+  显示轻提示('已清空当前页面消息');
+}
+
+function 恢复示例消息() {
+  const 类型 = 当前聊天类型.value;
+  const 快照 = 初始消息快照[类型];
+  if (!快照) return;
+  const 恢复数据 = JSON.parse(JSON.stringify(快照));
+  if (类型 === '委托群聊') {
+    委托群聊消息流.value = 恢复数据;
+  } else if (类型 === '群聊') {
+    群聊消息流.value = 恢复数据;
+  } else {
+    私聊消息流.value = 恢复数据;
+  }
+  滚动到底部(false);
+  显示轻提示('已恢复示例消息');
+}
+
+// 循环项内的按下态与选中态：App 端模板里拿不到 v-for 变量，统一用 data-key 回传
+function 按下额度选项事件(事件) {
+  if (事件 == null || 事件.currentTarget == null || 事件.currentTarget.dataset == null) return;
+  const 数据 = 事件.currentTarget.dataset;
+  按压元素.value = 数据.group + '-' + 数据.key;
+}
+
+function 选择额度选项事件(事件) {
+  if (事件 == null || 事件.currentTarget == null || 事件.currentTarget.dataset == null) return;
+  const 数据 = 事件.currentTarget.dataset;
+  const 数值 = Number(数据.key);
+  if (数据.group === '转账额度') {
+    转账状态.金额 = 数值;
+  } else if (数据.group === '红包个数') {
+    红包状态.个数 = 数值;
+  } else if (数据.group === '红包额度') {
+    红包状态.金额 = 数值;
+  }
+}
+
+// ==================== [开发调试逻辑 · 可整块直接删除] ====================
+// 每种聊天类型允许的用户类型，切换聊天类型时若当前角色不被允许，自动回落到该类型的第一个角色
+const 页面角色映射 = {
+  私聊: ['默认/普通'],
+  群聊: ['默认/普通', '管理员', '群主'],
+  委托群聊: ['默认/普通', '接单人', '委托人']
+};
+
+function 是否可用角色(角色) {
+  const 可用列表 = 页面角色映射[当前聊天类型.value] || 页面角色映射.私聊;
+  return 可用列表.indexOf(角色) !== -1;
+}
+
+function 调试点击聊天类型(类型) {
+  当前聊天类型.value = 类型;
+  if (是否可用角色(当前用户类型.value)) {
+    return;
+  }
+  const 可用列表 = 页面角色映射[类型] || 页面角色映射.私聊;
+  当前用户类型.value = 可用列表[0];
+}
+
+function 调试点击用户类型(角色) {
+  if (!是否可用角色(角色)) {
+    return;
+  }
+  当前用户类型.value = 角色;
+  显示轻提示('已切换用户类型：' + 角色);
+}
+
+function 调试点击归档状态(状态) {
+  if (!是否委托群聊.value) {
+    return;
+  }
+  群聊归档状态.value = 状态;
+  显示轻提示(状态 === '已归档' ? '已切换至已归档只读记录' : '已切换至进行中群聊');
+}
+// ==================== [开发调试逻辑 · 结束] ====================
+
+function 返回上一页() {
+  const 页面栈 = getCurrentPages();
+  if (页面栈.length > 1) {
+    uni.navigateBack();
+  } else {
+    显示轻提示('返回消息列表');
+  }
+}
+
+function 打开聊天设置() {
+  if (是否群聊.value) {
+    显示轻提示('已打开群聊详情与设置');
+  } else {
+    显示轻提示('已打开私聊详情与设置');
+  }
+}
+
+watch(当前聊天类型, () => {
+  引用消息.value = null;
+  滚动到底部(false);
+  // 换聊天类型会换掉顶栏下方的委托栏/归档横幅，占位高度要重算
+  nextTick(() => {
+    测量顶栏下方高度();
+  });
+});
+
+watch(群聊归档状态, (状态) => {
+  if (是否委托群聊.value && 状态 === '已归档') {
+    引用消息.value = null;
+    是否打开抽屉.value = false;
+    是否打开表情.value = false;
+    是否模拟键盘.value = false;
+    群聊委托状态.value = '已结算';
+    const 委托卡片 = 委托群聊消息流.value.find((项) => 项.类型 === '委托卡片');
+    if (委托卡片) 委托卡片.状态 = '已结算';
+  }
+  // 归档横幅出现或消失都会改变顶栏下方高度，占位要跟着重算
+  nextTick(() => {
+    测量顶栏下方高度();
+  });
+});
+
+function 打开委托详情() {
+  显示轻提示('已打开委托详情');
+}
+
+function 切换委托详情() {
+  是否展开委托.value = !是否展开委托.value;
+  // 委托栏展开后会多出一段详情，顶栏下方高度变了，占位要跟着重算
+  nextTick(() => {
+    测量顶栏下方高度();
+  });
+}
+
+function 切换扩展抽屉() {
+  是否打开抽屉.value = !是否打开抽屉.value;
+  if (是否打开抽屉.value) {
+    是否打开表情.value = false;
+    是否模拟键盘.value = false;
+    // 主动打开 + 弹出层就是主动顶高，弹出层高度由 弹出层高度 自动撑到键盘高度
+    是否顶高.value = true;
+    if (聊天输入框.value) 聊天输入框.value.blur();
+    滚动到底部(false);
+    setTimeout(() => 滚动到底部(false), 250);
+  } else {
+    // 再点一次就是主动关闭，底栏收回
+    是否顶高.value = false;
+  }
+}
+
+function 处理主操作点击() {
+  if (有输入内容.value) {
+    发送消息();
+  } else {
+    切换扩展抽屉();
+  }
+}
+
+function 切换表情面板() {
+  是否打开表情.value = !是否打开表情.value;
+  if (是否打开表情.value) {
+    是否打开抽屉.value = false;
+    是否模拟键盘.value = false;
+    // 主动打开表情弹出层就是主动顶高，弹出层高度由 弹出层高度 自动撑到键盘高度
+    是否顶高.value = true;
+    if (聊天输入框.value) 聊天输入框.value.blur();
+    滚动到底部(false);
+    setTimeout(() => 滚动到底部(false), 250);
+  } else {
+    // 再点一次就是主动关闭，底栏收回
+    是否顶高.value = false;
+  }
+}
+
+function 切换语音模式() {
+  是否来自语音转文字.value = false;
+  是否语音模式.value = !是否语音模式.value;
+  if (是否语音模式.value) {
+    是否打开表情.value = false;
+    是否打开抽屉.value = false;
+    是否模拟键盘.value = false;
+    // 点击语音输入就是主动顶高；已经顶高时状态不变，底栏全程不收回。
+    // 键盘收起后弹出层会按 弹出层高度 补上差额，底栏位置保持不变。
+    是否顶高.value = true;
+    if (聊天输入框.value) {
+      聊天输入框.value.blur();
+    }
+  } else {
+    聚焦输入框();
+  }
+}
+
+function 聚焦输入框() {
+  nextTick(() => {
+    if (聊天输入框.value) {
+      聊天输入框.value.focus();
+    }
+    处理输入框聚焦();
+  });
+}
+
+function 追加表情(表情) {
+  输入草稿.value += 表情;
+  聚焦输入框();
+}
+
+function 获取当前时间() {
+  const 现在 = new Date();
+  return String(现在.getHours()).padStart(2, '0') + ':' + String(现在.getMinutes()).padStart(2, '0');
+}
+
+function 获取队列圆角类(块列表, 当前块, 是否我) {
+  const 长度 = 块列表 ? 块列表.length : 1;
+  const 索引 = 块列表 ? 块列表.indexOf(当前块) : 0;
+  if (长度 <= 1) {
+    return 是否我 ? 'yuan_jiao_you_dan' : 'yuan_jiao_zuo_dan';
+  }
+  if (索引 === 0) {
+    return 是否我 ? 'yuan_jiao_you_shou' : 'yuan_jiao_zuo_shou';
+  }
+  if (索引 === 长度 - 1) {
+    return 是否我 ? 'yuan_jiao_you_wei' : 'yuan_jiao_zuo_wei';
+  }
+  return 是否我 ? 'yuan_jiao_you_zhong' : 'yuan_jiao_zuo_zhong';
+}
+
+function 追加我的消息块(消息块) {
+  const 目标流 = 当前聊天类型.value === '委托群聊'
+    ? 委托群聊消息流.value
+    : (当前聊天类型.value === '群聊' ? 群聊消息流.value : 私聊消息流.value);
+  const 最后一条 = 目标流[目标流.length - 1];
+  const 时间文本 = 获取当前时间();
+  if (最后一条 && 最后一条.类型 === '我的消息组') {
+    最后一条.消息块.push(消息块);
+    最后一条.时间 = 时间文本;
+  } else {
+    目标流.push({
+      编号: '我-' + Date.now(),
+      类型: '我的消息组',
+      // 入场动画的起始态：先带这个标记渲染成透明、下移，下一帧再摘掉，由 transition 淡入
+      入场动画: true,
+      时间: 时间文本,
+      消息块: [消息块]
+    });
+    const 新条目序号 = 目标流.length - 1;
+    // 必须隔一帧再摘起始态：同一帧内改 class，App 端会直接渲染成最终状态，动画就没了
+    setTimeout(() => {
+      const 新条目 = 目标流[新条目序号];
+      if (新条目 != null) 新条目.入场动画 = false;
+    }, 30);
+  }
+  // 发送后输入框可能从多行塌回单行，底栏高度变了；占位要先更新再滚，
+  // 否则新消息刚入场就跟着底栏一起跳一下，观感就是闪。
+  测量底部栏(() => {
+    滚动到底部();
+  });
+  return 消息块;
+}
+
+function 发送消息() {
+  const 文本 = 输入草稿.value.trim();
+  if (!文本) return;
+
+  // 真实会话：交给后端，成功后由接口回显的消息上屏
+  if (真实模式.value) {
+    发送真实消息(文本);
+    return;
+  }
+
+  追加我的消息块({
+    编号: '块-' + Date.now(),
+    类型: '文本',
+    引用: 引用消息.value ? { ...引用消息.value } : null,
+    文本段: [{ 文本 }]
+  });
+
+  输入草稿.value = '';
+  引用消息.value = null;
+
+  if (是否来自语音转文字.value) {
+    是否来自语音转文字.value = false;
+    是否语音模式.value = true;
+    是否打开表情.value = false;
+    是否打开抽屉.value = false;
+    if (聊天输入框.value) {
+      聊天输入框.value.blur();
+    }
+  }
+}
+
+// ==================== 真实会话：拉历史、发消息、收实时 ====================
+
+// 相邻两条消息间隔超过 5 分钟就插入时间条，并拆成新的消息组
+const 分组间隔毫秒 = 5 * 60 * 1000;
+
+function 补零(数值) {
+  return String(数值).padStart(2, '0');
+}
+
+function 时分文本(时间戳) {
+  const 日期 = new Date(时间戳);
+  return 补零(日期.getHours()) + ':' + 补零(日期.getMinutes());
+}
+
+function 时间条文本(时间戳) {
+  const 日期 = new Date(时间戳);
+  const 现在 = new Date();
+  const 时分 = 时分文本(时间戳);
+  const 是今天 = 日期.getFullYear() === 现在.getFullYear()
+    && 日期.getMonth() === 现在.getMonth()
+    && 日期.getDate() === 现在.getDate();
+  if (是今天) return '今天 ' + 时分;
+  return 补零(日期.getMonth() + 1) + '-' + 补零(日期.getDate()) + ' ' + 时分;
+}
+
+// 同一个发送者固定拿同一个色块：按编号求和取模，不引入随机数
+function 头像色块类(发送者编号) {
+  const 色块列表 = ['se_kuai_lv', 'se_kuai_lan', 'se_kuai_cheng', 'se_kuai_hui'];
+  const 文本 = String(发送者编号 == null ? '' : 发送者编号);
+  let 累计 = 0;
+  for (let 索引 = 0; 索引 < 文本.length; 索引++) {
+    累计 += 文本.charCodeAt(索引);
+  }
+  return 色块列表[累计 % 色块列表.length];
+}
+
+function 解析时间戳(时间文本) {
+  const 值 = new Date(时间文本).getTime();
+  if (Number.isNaN(值)) return Date.now();
+  return 值;
+}
+
+// 把后端消息列表转成模板用的消息流：时间条 + 对方消息组 / 我的消息组
+function 构建消息流(消息列表) {
+  const 条目列表 = [];
+  let 上一条时间 = 0;
+  let 上一位发送者 = '';
+  let 当前组 = null;
+
+  for (const 消息 of 消息列表) {
+    const 时间戳 = 解析时间戳(消息.创建时间);
+    const 是我 = 消息.发送者编号 === 我的用户编号.value;
+
+    if (当前组 == null || 时间戳 - 上一条时间 >= 分组间隔毫秒) {
+      条目列表.push({
+        编号: '时间-' + 消息.消息编号,
+        类型: '时间',
+        文本: 时间条文本(时间戳)
+      });
+      当前组 = null;
+    }
+
+    if (当前组 == null || 上一位发送者 !== 消息.发送者编号) {
+      当前组 = {
+        编号: '组-' + 消息.消息编号,
+        类型: 是我 ? '我的消息组' : '对方消息组',
+        发送者: 消息.发送者昵称,
+        头像色块: 头像色块类(消息.发送者编号),
+        头像字色: 'yan_se_zhu_se',
+        时间: 时分文本(时间戳),
+        消息块: []
+      };
+      条目列表.push(当前组);
+    }
+
+    当前组.消息块.push({
+      编号: 消息.消息编号,
+      类型: '文本',
+      文本段: [{ 文本: 消息.消息正文 }],
+      客户端消息编号: 消息.客户端消息编号
+    });
+    // 组的 key 带块数量：往已有组里追加消息时 key 会变，
+    // 否则 H5 端父节点 key 不变时，新增的子气泡不会刷新出来
+    当前组.编号 = '组-' + 当前组.消息块[0].编号 + '-' + 当前组.消息块.length;
+    当前组.时间 = 时分文本(时间戳);
+    上一条时间 = 时间戳;
+    上一位发送者 = 消息.发送者编号;
+  }
+
+  return 条目列表;
+}
+
+// 整表替换当前会话的消息流：App 端对数组元素内部字段赋值不一定刷新视图，换引用最稳
+function 同步当前消息流() {
+  const 条目列表 = 构建消息流(真实消息列表.value);
+  if (当前聊天类型.value === '委托群聊') {
+    委托群聊消息流.value = 条目列表;
+  } else if (当前聊天类型.value === '群聊') {
+    群聊消息流.value = 条目列表;
+  } else {
+    私聊消息流.value = 条目列表;
+  }
+}
+
+// 实时事件和发送成功的回显都走这里：按消息编号与客户端消息编号去重后再上屏
+function 追加聊天消息(消息) {
+  const 已有列表 = 真实消息列表.value;
+  for (const 项 of 已有列表) {
+    if (项.消息编号 === 消息.消息编号) return;
+    if (消息.客户端消息编号 != null && 项.客户端消息编号 === 消息.客户端消息编号) return;
+  }
+  const 新列表 = 已有列表.slice();
+  新列表.push(消息);
+  真实消息列表.value = 新列表;
+  同步当前消息流();
+  测量底部栏(() => {
+    滚动到底部();
+  });
+}
+
+async function 加载历史消息() {
+  消息加载错误.value = '';
+  try {
+    let 列表;
+    if (当前聊天类型.value === '私聊') {
+      列表 = await 发送请求('/my/friends/' + 真实目标编号.value + '/messages?limit=50');
+    } else {
+      列表 = await 发送请求('/groups/' + 真实会话编号.value + '/messages?limit=50');
+    }
+    真实消息列表.value = Array.isArray(列表) ? 列表 : [];
+    同步当前消息流();
+    滚动到底部(false);
+  } catch (原因) {
+    消息加载错误.value = 原因 != null && 原因.message != null ? 原因.message : '消息加载失败';
+    显示轻提示('消息加载失败');
+  }
+}
+
+async function 发送真实消息(文本) {
+  if (发送中.value) return;
+  发送中.value = true;
+
+  const 客户端消息编号 = 创建编号();
+  const 路径 = 当前聊天类型.value === '私聊'
+    ? '/my/friends/' + 真实目标编号.value + '/messages'
+    : '/groups/' + 真实会话编号.value + '/messages';
+
+  // 先清空草稿，失败再把原文退回输入框，避免用户重打一遍
+  输入草稿.value = '';
+  引用消息.value = null;
+
+  try {
+    const 消息 = await 发送请求(路径, {
+      method: 'POST',
+      data: { 客户端消息编号, 消息正文: 文本 }
+    });
+    追加聊天消息(消息);
+  } catch (原因) {
+    输入草稿.value = 文本;
+    显示轻提示(原因 != null && 原因.message != null ? 原因.message : '发送失败');
+  } finally {
+    发送中.value = false;
+  }
+}
+
+function 处理实时事件(事件) {
+  if (!真实模式.value) return;
+  const 数据 = 事件.数据;
+  if (数据 == null) return;
+
+  if (事件.事件类型 === '私聊消息已创建') {
+    if (数据.会话编号 !== 真实会话编号.value) return;
+  } else if (事件.事件类型 === '群聊消息已创建') {
+    if (数据.群组编号 !== 真实会话编号.value) return;
+  } else {
+    return;
+  }
+
+  追加聊天消息(数据);
+  清零会话新消息条数(真实会话编号.value);
+}
+
+const 语音提示文案 = computed(() => {
+  if (是否正在录音.value) {
+    if (语音手势动作.value === 'zhuan_wen_zi') return '松开 转文字';
+    if (语音手势动作.value === 'li_ji_fa_song') return '松开 立即发送';
+    if (是否取消录音.value) return '松开手指，取消发送';
+    return 录音计时文本.value + ' · 右滑转文字 · 右上立即发送';
+  }
+  return '按住 说话';
+});
+
+function 获取指针坐标(事件) {
+  if (事件 == null) return { x: 0, y: 0 };
+  if (typeof 事件.x === 'number' && typeof 事件.y === 'number') {
+    return { x: 事件.x, y: 事件.y };
+  }
+  if (事件.touches && 事件.touches.length) {
+    return { x: 事件.touches[0].clientX, y: 事件.touches[0].clientY };
+  }
+  if (事件.changedTouches && 事件.changedTouches.length) {
+    return { x: 事件.changedTouches[0].clientX, y: 事件.changedTouches[0].clientY };
+  }
+  return { x: 事件.clientX || 0, y: 事件.clientY || 0 };
+}
+
+function 检测矩形命中(横坐标, 纵坐标, 矩形, 容差 = 10) {
+  if (!矩形) return false;
+  return (
+    横坐标 >= 矩形.left - 容差 &&
+    横坐标 <= 矩形.right + 容差 &&
+    纵坐标 >= 矩形.top - 容差 &&
+    纵坐标 <= 矩形.bottom + 容差
+  );
+}
+
+let 语音提示测量定时器 = null;
+let 语音起始纵坐标 = 0;
+let 缓存立即发送矩形 = null;
+let 缓存转文字矩形 = null;
+
+/** 录音期间两个提示块位置固定，按下时量一次并缓存，滑动时只做数值比较 */
+function 测量语音提示块() {
+  缓存立即发送矩形 = null;
+  缓存转文字矩形 = null;
+  uni.createSelectorQuery()
+    .select('.yu_yin_ti_shi_li_ji_fa_song').boundingClientRect()
+    .select('.yu_yin_ti_shi_zhuan_wen_zi').boundingClientRect()
+    .exec((结果) => {
+      缓存立即发送矩形 = 结果[0];
+      缓存转文字矩形 = 结果[1];
+    });
+}
+
+function 判定语音动作(横坐标, 纵坐标) {
+  if (检测矩形命中(横坐标, 纵坐标, 缓存立即发送矩形, 10)) {
+    语音手势动作.value = 'li_ji_fa_song';
+    是否取消录音.value = false;
+  } else if (检测矩形命中(横坐标, 纵坐标, 缓存转文字矩形, 10)) {
+    语音手势动作.value = 'zhuan_wen_zi';
+    是否取消录音.value = false;
+  } else if (语音起始纵坐标 - 纵坐标 > 60) {
+    语音手势动作.value = 'qu_xiao';
+    是否取消录音.value = true;
+  } else {
+    语音手势动作.value = 'fa_song';
+    是否取消录音.value = false;
+  }
+}
+
+function 语音按下开始(事件) {
+  if (是否正在录音.value) return;
+  是否取消录音.value = false;
+  语音手势动作.value = 'fa_song';
+  缓存立即发送矩形 = null;
+  缓存转文字矩形 = null;
+  const 坐标 = 获取指针坐标(事件);
+  语音起始纵坐标 = 坐标.y;
+  开始录音();
+  // 提示块在录音开始后才渲染出来，等这一帧再量一次，动画结束后再补量一次
+  nextTick(() => {
+    测量语音提示块();
+  });
+  if (语音提示测量定时器 != null) clearTimeout(语音提示测量定时器);
+  语音提示测量定时器 = setTimeout(() => {
+    语音提示测量定时器 = null;
+    测量语音提示块();
+  }, 260);
+}
+
+function 语音滑动移动(事件) {
+  if (!是否正在录音.value) return;
+  const 坐标 = 获取指针坐标(事件);
+  判定语音动作(坐标.x, 坐标.y);
+}
+
+function 语音松开结束() {
+  if (语音提示测量定时器 != null) {
+    clearTimeout(语音提示测量定时器);
+    语音提示测量定时器 = null;
+  }
+  缓存立即发送矩形 = null;
+  缓存转文字矩形 = null;
+  忽略语音后点击收起 = true;
+  setTimeout(() => {
+    忽略语音后点击收起 = false;
+  }, 120);
+  if (是否正在录音.value) {
+    const 当前动作 = 语音手势动作.value;
+    if (当前动作 === 'zhuan_wen_zi') {
+      停止录音(false);
+      是否来自语音转文字.value = true;
+      是否语音模式.value = false;
+      输入草稿.value = '语音转文字成功';
+      聚焦输入框();
+      显示轻提示('语音转文字成功');
+    } else if (当前动作 === 'li_ji_fa_song') {
+      停止录音(true);
+      显示轻提示('已立即发送语音');
+    } else if (当前动作 === 'qu_xiao' || 是否取消录音.value) {
+      停止录音(false);
+      显示轻提示('已取消发送语音');
+    } else {
+      停止录音(true);
+    }
+  }
+  是否取消录音.value = false;
+  语音手势动作.value = 'fa_song';
+}
+
+function 开始录音() {
+  if (是否正在录音.value) return;
+  是否正在录音.value = true;
+  录音秒数.value = 1;
+  录音定时器 = setInterval(() => {
+    录音秒数.value += 1;
+  }, 1000);
+}
+
+function 停止录音(是否发送) {
+  if (!是否正在录音.value) return;
+  是否正在录音.value = false;
+  if (录音定时器) {
+    clearInterval(录音定时器);
+    录音定时器 = null;
+  }
+  if (!是否发送) return;
+
+  const 时长 = Math.max(2, 录音秒数.value);
+  const 语音块 = reactive({ 编号: '语音-' + Date.now(), 类型: '语音', 时长, 发送中: true });
+  追加我的消息块(语音块);
+
+  setTimeout(() => {
+    语音块.发送中 = false;
+  }, 650);
+}
+
+function 点击工具项(工具) {
+  if (工具.键 === '相册') {
+    追加我的消息块({
+      编号: '图集-' + Date.now(),
+      类型: '图集',
+      图片列表: [
+        { 色块类: 'se_kuai_lv', 描述: '参考图', 角标: '参考图' }
+      ]
+    });
+    是否打开抽屉.value = false;
+    显示轻提示('已发送相册图片');
+  } else if (工具.键 === '转账') {
+    是否打开抽屉.value = false;
+    成员搜索词.value = '';
+    当前子页面.value = '转账';
+  } else if (工具.键 === '红包') {
+    是否打开抽屉.value = false;
+    当前子页面.value = '红包';
+  } else if (工具.键 === '语音通话' || 工具.键 === '视频通话') {
+    是否打开抽屉.value = false;
+    发起通话会话(工具.键 === '视频通话' ? 'video' : 'voice');
+  } else if (工具.键 === '群投票') {
+    群投票弹窗.value = true;
+  }
+}
+
+function 打开大图预览(图片列表, 索引) {
+  大图预览.图片列表 = 图片列表;
+  大图预览.索引 = 索引;
+  大图预览.打开 = true;
+}
+
+function 切换大图(偏移量) {
+  const 总数 = 大图预览.图片列表.length;
+  if (!总数) return;
+  大图预览.索引 = (大图预览.索引 + 偏移量 + 总数) % 总数;
+}
+
+/* ================= 事件取值：v-for 内联传参不可靠，统一走 data-key ================= */
+
+function 取数据键(事件) {
+  if (事件 == null || 事件.currentTarget == null || 事件.currentTarget.dataset == null) return '';
+  const 值 = 事件.currentTarget.dataset.key;
+  return typeof 值 === 'string' ? 值 : '';
+}
+
+function 查找消息块(编号) {
+  const 列表 = 当前消息流.value;
+  for (let 外层 = 0; 外层 < 列表.length; 外层++) {
+    const 块列表 = 列表[外层].消息块;
+    if (块列表 == null) continue;
+    for (let 内层 = 0; 内层 < 块列表.length; 内层++) {
+      if (块列表[内层].编号 === 编号) return 块列表[内层];
+    }
+  }
+  return null;
+}
+
+function 查找消息条目(编号) {
+  const 列表 = 当前消息流.value;
+  for (let 索引 = 0; 索引 < 列表.length; 索引++) {
+    if (列表[索引].编号 === 编号) return 列表[索引];
+  }
+  return null;
+}
+
+function 消息长按开始事件(事件) {
+  const 编号 = 取数据键(事件);
+  if (编号 === '') return;
+  const 发送者值 = 事件.currentTarget.dataset.sender;
+  const 我的值 = 事件.currentTarget.dataset.mine;
+  const 发送者 = typeof 发送者值 === 'string' ? 发送者值 : '';
+  const 是否我 = String(我的值) === '1';
+  const 块 = 查找消息块(编号);
+  if (块 == null) return;
+  消息长按开始(事件, 发送者, 块, 是否我);
+}
+
+function 追加表情项(事件) {
+  const 值 = 取数据键(事件);
+  if (值 === '') return;
+  追加表情(值);
+}
+
+function 点击工具项项(事件) {
+  const 键 = 取数据键(事件);
+  if (键 === '') return;
+  const 列表 = 当前工具栏.value;
+  for (let 索引 = 0; 索引 < 列表.length; 索引++) {
+    if (列表[索引].键 === 键) {
+      点击工具项(列表[索引]);
+      return;
+    }
+  }
+}
+
+function 群投票项(事件) {
+  const 标签 = 取数据键(事件);
+  if (标签 === '') return;
+  const 列表 = 投票选项.value;
+  for (let 索引 = 0; 索引 < 列表.length; 索引++) {
+    if (列表[索引].标签 === 标签) {
+      群投票(列表[索引]);
+      return;
+    }
+  }
+}
+
+function 移除反馈媒体项(事件) {
+  const 编号 = 取数据键(事件);
+  if (编号 === '') return;
+  const 列表 = 修改意见弹窗.附件列表;
+  for (let 索引 = 0; 索引 < 列表.length; 索引++) {
+    if (列表[索引].编号 === 编号) {
+      移除反馈媒体(索引);
+      return;
+    }
+  }
+}
+
+function 选择收款成员(事件) {
+  const 名称 = 取数据键(事件);
+  if (名称 === '') return;
+  转账状态.收款人 = 名称;
+}
+
+function 预览图片载荷(载荷) {
+  if (载荷 == null) return;
+  打开大图预览(载荷.列表 || [], 载荷.索引 || 0);
+}
+
+function 确认验收结算事件(编号) {
+  const 条目 = 查找消息条目(编号);
+  if (条目 == null) return;
+  确认验收结算(条目);
+}
+
+function 打开修改意见弹窗事件(编号) {
+  const 条目 = 查找消息条目(编号);
+  if (条目 == null) return;
+  打开修改意见弹窗(条目);
+}
+
+function 重新提交验收事件(编号) {
+  const 条目 = 查找消息条目(编号);
+  if (条目 == null) return;
+  重新提交验收(条目);
+}
+
+function 消息长按开始(事件, 发送者, 消息块, 是否我) {
+  消息长按取消();
+  const 目标元素 = 事件.currentTarget;
+  消息长按定时器 = setTimeout(() => {
+    消息长按定时器 = null;
+    打开消息操作框({ currentTarget: 目标元素 }, 发送者, 消息块, 是否我);
+  }, 450);
+}
+
+function 消息长按取消() {
+  if (消息长按定时器) {
+    clearTimeout(消息长按定时器);
+    消息长按定时器 = null;
+  }
+}
+
+function 打开消息操作框(事件, 发送者, 消息块, 是否我) {
+  const 文本 = (消息块.文本段 || []).map((片段) => 片段.文本).join('');
+  // App 端拿不到元素矩形，统一按手指坐标定位，并夹在窗口范围内
+  const 坐标 = 获取指针坐标(事件);
+  const 屏幕 = uni.getSystemInfoSync();
+  消息操作框.顶部 = Math.max(68, Math.min(屏幕.windowHeight - 120, 坐标.y - 48));
+  消息操作框.左侧 = Math.max(16, Math.min(屏幕.windowWidth - 178, 是否我 ? 坐标.x - 152 : 坐标.x));
+  消息操作框.发送者 = 发送者;
+  消息操作框.块编号 = 消息块.编号;
+  消息操作框.文本 = 文本;
+  消息操作框.是否我 = 是否我;
+  消息操作框.打开 = true;
+}
+
+function 关闭消息操作框() {
+  if (消息操作框.打开) 消息操作框.打开 = false;
+}
+
+function 复制选中消息() {
+  if (消息操作框.文本 === '') {
+    消息操作框.打开 = false;
+    return;
+  }
+  uni.setClipboardData({
+    data: 消息操作框.文本,
+    success: () => {
+      消息操作框.打开 = false;
+      显示轻提示('已复制消息内容');
+    },
+    fail: () => {
+      消息操作框.打开 = false;
+      显示轻提示('复制消息失败');
+    }
+  });
+}
+
+function 引用选中消息() {
+  引用消息.value = {
+    发送者: 消息操作框.发送者,
+    文本: 消息操作框.文本
+  };
+  消息操作框.打开 = false;
+  if (是否语音模式.value) 是否语音模式.value = false;
+  聚焦输入框();
+}
+
+let 待修改委托卡片 = null;
+
+function 更新并置底委托卡片(目标卡片, 新状态, 反馈文本 = '', 附件列表 = []) {
+  const 流 = 委托群聊消息流.value;
+  const 索引 = 流.findIndex((项) => (目标卡片 ? 项.编号 === 目标卡片.编号 : 项.类型 === '委托卡片'));
+  const 卡片 = 索引 >= 0 ? 流[索引] : 目标卡片;
+  if (!卡片) return;
+
+  卡片.状态 = 新状态;
+  卡片.反馈文本 = 反馈文本;
+  卡片.附件列表 = 附件列表;
+
+  if (索引 >= 0) {
+    流.splice(索引, 1);
+  }
+  if (流.length && 流[流.length - 1].类型 === '时间') {
+    流.pop();
+  }
+  流.push({
+    编号: '委托-时间-' + Date.now(),
+    类型: '时间',
+    文本: 获取当前时间()
+  });
+  流.push(卡片);
+  滚动到底部();
+}
+
+function 确认验收结算(来源卡片) {
+  if (是否群聊.value) {
+    群聊委托状态.value = '已结算';
+  } else {
+    私聊委托状态.value = '已结算';
+  }
+  更新并置底委托卡片(来源卡片, '已结算', '', []);
+  显示轻提示('委托已验收结算，释放 500 PTS');
+}
+
+function 重新提交验收(来源卡片) {
+  if (是否群聊.value) {
+    群聊委托状态.value = '待验收';
+  } else {
+    私聊委托状态.value = '待验收';
+  }
+  更新并置底委托卡片(来源卡片, '待验收', '', []);
+  显示轻提示('已重新提交修改后成果，等待委托人验收');
+}
+
+function 打开修改意见弹窗(来源卡片) {
+  待修改委托卡片 = 来源卡片 || null;
+  修改意见弹窗.草稿 = 是否群聊.value
+    ? '绿叶围巾边缘可以再提亮一点，辛苦大家微调~'
+    : '绿叶围巾的渐变可以再柔和一点，辛苦微调一下~';
+  修改意见弹窗.附件列表 = [];
+  修改意见弹窗.打开 = true;
+}
+
+function 追加反馈附件(媒体类型, 描述, 索引) {
+  const 色块列表 = ['se_kuai_cheng', 'se_kuai_lan', 'se_kuai_lv'];
+  修改意见弹窗.附件列表.push({
+    编号: '媒体-' + Date.now() + '-' + 索引,
+    媒体类型,
+    色块类: 色块列表[索引 % 色块列表.length],
+    描述,
+    角标: 媒体类型 === '视频' ? '问题视频' : '问题截图'
+  });
+}
+
+// App 端没有 input type=file，改用系统媒体选择器；Web 端走 chooseImage
+function 触发选择反馈媒体() {
+  const 剩余数量 = 3 - 修改意见弹窗.附件列表.length;
+  if (剩余数量 <= 0) {
+    显示轻提示('最多上传 3 个图片或视频');
+    return;
+  }
+  // #ifdef APP-ANDROID || APP-IOS
+  uni.chooseMedia({
+    count: 剩余数量,
+    mediaType: ['image', 'video'],
+    success: (结果) => {
+      (结果.tempFiles || []).forEach((文件, 索引) => {
+        追加反馈附件(文件.fileType === 'video' ? '视频' : '图片', 文件.tempFilePath, 索引);
+      });
+    }
+  });
+  return;
+  // #endif
+  uni.chooseImage({
+    count: 剩余数量,
+    success: (结果) => {
+      (结果.tempFilePaths || []).forEach((路径, 索引) => {
+        追加反馈附件('图片', 路径, 索引);
+      });
+    }
+  });
+}
+
+function 添加示例反馈媒体(类型) {
+  if (修改意见弹窗.附件列表.length >= 3) {
+    显示轻提示('最多上传 3 个图片或视频');
+    return;
+  }
+  const 示例色块库 = ['se_kuai_cheng', 'se_kuai_lan', 'se_kuai_lv'];
+  const 索引 = 修改意见弹窗.附件列表.length % 示例色块库.length;
+  修改意见弹窗.附件列表.push({
+    编号: '示例-' + Date.now() + '-' + 索引,
+    媒体类型: 类型,
+    色块类: 示例色块库[索引],
+    描述: 类型 === '视频' ? '问题反馈视频片段' : '问题反馈截图',
+    角标: 类型 === '视频' ? '问题视频' : '问题截图'
+  });
+}
+
+function 移除反馈媒体(索引) {
+  修改意见弹窗.附件列表.splice(索引, 1);
+}
+
+function 提交修改意见() {
+  const 意见 = 修改意见弹窗.草稿.trim();
+  const 附件列表 = 修改意见弹窗.附件列表.map((项) => ({ ...项 }));
+  if (!意见 && 附件列表.length === 0) return;
+  if (是否群聊.value) {
+    群聊委托状态.value = '待修改';
+    群聊修改意见.value = 意见;
+  } else {
+    私聊委托状态.value = '待修改';
+    私聊修改意见.value = 意见;
+  }
+  修改意见弹窗.打开 = false;
+  更新并置底委托卡片(待修改委托卡片, '待修改', 意见, 附件列表);
+  待修改委托卡片 = null;
+  显示轻提示('已反馈问题，委托状态已更新为「待修改」');
+}
+
+function 确认发起转账() {
+  const 额度 = 转账状态.金额;
+  const 备注 = 转账状态.备注.trim();
+  const 收款人 = 是否群聊.value ? 转账状态.收款人 : '林栖 · Maya';
+  当前子页面.value = '聊天';
+  追加我的消息块({
+    编号: '转账-' + Date.now(),
+    类型: '转账',
+    收款人,
+    金额: 额度,
+    备注: 备注 || '积分即时转账',
+    状态: '待收款'
+  });
+  转账状态.备注 = '';
+  显示轻提示(是否群聊.value ? '已向 ' + 收款人 + ' 转账 ' + 额度 + ' PTS' : '已发起转账 ' + 额度 + ' PTS');
+}
+
+function 确认发送红包() {
+  const 额度 = 红包状态.金额;
+  const 备注 = 红包状态.备注.trim();
+  const 红包类型 = 是否群聊.value ? 红包状态.红包类型 : '单人';
+  const 个数 = 是否群聊.value ? 红包状态.个数 : 1;
+  当前子页面.value = '聊天';
+  追加我的消息块({
+    编号: '红包-' + Date.now(),
+    类型: '红包',
+    红包类型,
+    个数,
+    金额: 额度,
+    备注: 备注 || '恭喜发财，大吉大利',
+    状态: '待领取'
+  });
+  红包状态.备注 = '';
+  显示轻提示(是否群聊.value ? '已发出群积分红包（' + 个数 + ' 个）' : '已发出积分红包');
+}
+
+function 接收转账(消息块) {
+  if (!消息块 || 消息块.状态 === '已收款') return;
+  消息块.状态 = '已收款';
+  显示轻提示('转账已接收 · ' + 消息块.金额 + ' PTS');
+}
+
+function 拆开红包(消息块) {
+  if (!消息块 || 消息块.状态 === '已领取') return;
+  消息块.状态 = '已领取';
+  const 获得额度 = 消息块.个数 > 1 ? Math.max(1, Math.round((消息块.金额 || 30) / 消息块.个数)) : (消息块.金额 || 20);
+  显示轻提示((消息块.个数 > 1 ? '已拆开群红包 · 获得 ' : '已领取红包 · 获得 ') + 获得额度 + ' PTS');
+}
+
+function 群投票(投票项) {
+  投票项.票数 += 1;
+  群投票弹窗.value = false;
+  显示轻提示('已投票：' + 投票项.标签);
+}
+
+const 通话浮窗位置 = reactive({ 顶部: 210, 左侧: 320 });
+let 浮窗拖拽中 = false;
+let 浮窗已移动 = false;
+let 浮窗起始左 = 320;
+let 浮窗起始顶 = 210;
+let 浮窗偏移X = 0;
+let 浮窗偏移Y = 0;
+
+function 通话浮窗按下(事件) {
+  const 坐标 = 获取指针坐标(事件);
+  浮窗拖拽中 = true;
+  浮窗已移动 = false;
+  浮窗起始左 = 通话浮窗位置.左侧;
+  浮窗起始顶 = 通话浮窗位置.顶部;
+  浮窗偏移X = 坐标.x - 通话浮窗位置.左侧;
+  浮窗偏移Y = 坐标.y - 通话浮窗位置.顶部;
+}
+
+function 通话浮窗移动(事件) {
+  if (!浮窗拖拽中) return;
+  const 坐标 = 获取指针坐标(事件);
+  const 新左侧 = 坐标.x - 浮窗偏移X;
+  const 新顶部 = 坐标.y - 浮窗偏移Y;
+  if (Math.abs(新左侧 - 浮窗起始左) > 6 || Math.abs(新顶部 - 浮窗起始顶) > 6) {
+    浮窗已移动 = true;
+  }
+  if (!浮窗已移动) return;
+  const 浮窗宽 = 通话状态.模式 === 'video' ? 108 : 84;
+  const 浮窗高 = 通话状态.模式 === 'video' ? 156 : 84;
+  const 屏幕 = uni.getSystemInfoSync();
+  const 最大左 = Math.max(12, 屏幕.windowWidth - 浮窗宽 - 12);
+  const 最大顶 = Math.max(72, 屏幕.windowHeight - 浮窗高 - 76);
+  通话浮窗位置.左侧 = Math.max(12, Math.min(最大左, 新左侧));
+  通话浮窗位置.顶部 = Math.max(72, Math.min(最大顶, 新顶部));
+}
+
+function 通话浮窗松开() {
+  浮窗拖拽中 = false;
+}
+
+function 通话浮窗点击() {
+  if (浮窗已移动) {
+    浮窗已移动 = false;
+    return;
+  }
+  从后台恢复通话();
+}
+
+let 当前通话消息块 = null;
+
+function 发起通话会话(模式) {
+  通话状态.模式 = 模式;
+  通话状态.静音 = false;
+  通话状态.扬声器 = true;
+  通话状态.在后台 = false;
+  通话状态.秒数 = 0;
+  const 通话块 = reactive({
+    编号: '通话-' + Date.now(),
+    类型: '通话',
+    模式,
+    状态: '通话中',
+    时长文本: '00:00'
+  });
+  当前通话消息块 = 通话块;
+  追加我的消息块(通话块);
+  if (通话定时器) clearInterval(通话定时器);
+  通话定时器 = setInterval(() => {
+    通话状态.秒数 += 1;
+  }, 1000);
+  当前子页面.value = '通话';
+}
+
+function 从消息发起通话(模式) {
+  发起通话会话(模式);
+}
+
+function 最小化通话到后台() {
+  const 浮窗宽 = 通话状态.模式 === 'video' ? 108 : 84;
+  const 窗口宽 = uni.getSystemInfoSync().windowWidth || 440;
+  const 视口宽 = Math.min(440, 窗口宽);
+  通话浮窗位置.顶部 = 210;
+  通话浮窗位置.左侧 = Math.max(12, 视口宽 - 浮窗宽 - 16);
+  通话状态.在后台 = true;
+  当前子页面.value = '聊天';
+  显示轻提示('通话已转入后台');
+}
+
+function 从后台恢复通话() {
+  通话状态.在后台 = false;
+  当前子页面.value = '通话';
+}
+
+function 挂断通话() {
+  if (通话定时器) {
+    clearInterval(通话定时器);
+    通话定时器 = null;
+  }
+  if (当前通话消息块) {
+    当前通话消息块.状态 = '已结束';
+    当前通话消息块.时长文本 = 通话时长文本.value;
+    当前通话消息块 = null;
+  }
+  通话状态.在后台 = false;
+  通话状态.秒数 = 0;
+  当前子页面.value = '聊天';
+  显示轻提示('已结束通话');
+}
+
+// 页面参数由各个入口约定：lei_xing 决定会话类型，hui_hua 是会话编号（群聊与委托群聊即群组编号），
+// bian_hao 是好友编号或任务编号，ming_cheng 是标题。参数不全时保持演示数据，不去请求后端。
+onLoad((参数) => {
+  const 用户 = 读取当前用户();
+  if (用户 == null) return;
+
+  const 类型 = 参数 == null || typeof 参数['lei_xing'] !== 'string' ? '' : 参数['lei_xing'];
+  const 会话编号 = 参数 == null || typeof 参数['hui_hua'] !== 'string' ? '' : 参数['hui_hua'];
+  const 目标编号 = 参数 == null || typeof 参数['bian_hao'] !== 'string' ? '' : 参数['bian_hao'];
+  const 名称 = 参数 == null || typeof 参数['ming_cheng'] !== 'string' ? '' : 参数['ming_cheng'];
+
+  if (类型 !== '好友' && 类型 !== '群聊' && 类型 !== '委托') return;
+  // 私聊两个编号都要：拉历史认会话编号，发消息认好友编号
+  if (类型 === '好友' && (会话编号 === '' || 目标编号 === '')) return;
+  // 群聊和委托群聊都只认会话编号（就是群组编号），入口必须带上
+  if (类型 !== '好友' && 会话编号 === '') return;
+
+  我的用户编号.value = 用户.用户编号;
+  真实模式.value = true;
+  真实会话名称.value = 名称;
+  真实会话编号.value = 会话编号;
+  真实目标编号.value = 目标编号;
+  当前聊天类型.value = 类型 === '好友' ? '私聊' : (类型 === '群聊' ? '群聊' : '委托群聊');
+
+  取消实时订阅 = 订阅实时事件(处理实时事件);
+
+  设置当前打开会话(真实会话编号.value);
+  清零会话新消息条数(真实会话编号.value);
+  加载历史消息();
+});
+
+onMounted(() => {
+  nextTick(() => {
+    测量顶栏下方高度();
+    测量底部栏();
+    滚动到底部(false);
+  });
+  setTimeout(() => {
+    测量顶栏下方高度();
+    测量底部栏();
+    滚动到底部(false);
+  }, 120);
+});
+
+onUnmounted(() => {
+  if (语音提示测量定时器 != null) clearTimeout(语音提示测量定时器);
+  语音提示测量定时器 = null;
+  if (键盘确认定时器 != null) clearTimeout(键盘确认定时器);
+  键盘确认定时器 = null;
+  if (键盘过渡定时器 != null) clearTimeout(键盘过渡定时器);
+  键盘过渡定时器 = null;
+  if (录音定时器) clearInterval(录音定时器);
+  if (通话定时器) clearInterval(通话定时器);
+  if (提示定时器) clearTimeout(提示定时器);
+  if (消息长按定时器) clearTimeout(消息长按定时器);
+  if (取消实时订阅 != null) {
+    取消实时订阅();
+    取消实时订阅 = null;
+  }
+  if (真实会话编号.value !== '') {
+    清除当前打开会话(真实会话编号.value);
+  }
+});
+
+
+</script>
+
+<template>
+<view id="app" class="ying_yong_gen" :style="视口容器样式" @click="关闭消息操作框">
+
+  <view class="ye_mian_wai_ke" @click="处理页面上方点击($event)">
+
+  <!-- 顶栏统一用 components/zi_ye_ding_lan：返回 + 头像（标题前插槽）+ 标题 + 人数徽标（标题后插槽）+ 右侧设置按钮；
+       置顶委托栏与归档横幅放进「下方」插槽，高度量出来后传给 下方高度，组件自带等高占位，页面不用再画占位。
+       全屏子页（通话/转账/红包）显示时不渲染顶栏，避免它盖在子页上面 -->
+  <zi_ye_ding_lan v-if="当前子页面 === '聊天'" :标题="当前标题" :下方高度="顶栏下方高度" :显示底边="false">
+    <template v-slot:biao_ti_qian>
+      <view class="heng_pai dui_qi_zhong">
+        <view v-if="!是否群聊" class="tou_xiang_36 se_kuai_lv jj_l_10">
+          <text class="wen_ben_biao_qian_da yan_se_zhu_se">{{ 当前标题.slice(0, 1) }}</text>
+        </view>
+
+        <view v-else class="qun_tou_xiang_kuang jj_l_10">
+          <view class="qun_tou_xiang_hang">
+            <view
+              v-for="成员 in 群头像上排"
+              :key="成员.名称"
+              class="qun_tou_xiang_ge"
+              :class="[成员.色块类 || 'se_kuai_lv', 成员 !== 群头像上排[0] ? 'jj_l_2' : '']"
+            ></view>
+          </view>
+          <view class="qun_tou_xiang_hang jj_t_2">
+            <view
+              v-for="成员 in 群头像下排"
+              :key="成员.名称"
+              class="qun_tou_xiang_ge"
+              :class="[成员.色块类 || 'se_kuai_cheng', 成员 !== 群头像下排[0] ? 'jj_l_2' : '']"
+            ></view>
+          </view>
+        </view>
+      </view>
+    </template>
+
+    <template v-slot:biao_ti_hou>
+      <view v-if="是否群聊 && !真实模式" class="ren_shu_biao_qian jj_l_8">
+        <text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi">{{ 全部群成员.length }} 人</text>
+      </view>
+    </template>
+
+    <view
+      class="tu_biao_an_niu"
+      :class="按压元素 === '设置按钮' ? 'an_niu_an_xia' : ''"
+      @mousedown="按下元素('设置按钮')"
+      @mouseup="松开元素"
+      @mouseleave="松开元素"
+      @touchstart="按下元素('设置按钮')"
+      @touchend="松开元素"
+      @touchcancel="松开元素"
+      @click="打开聊天设置"
+    >
+      <zi-ti-tu-biao class="tu_biao_20 yan_se_ci_wen" 名称="more_vert"></zi-ti-tu-biao>
+    </view>
+
+    <template v-slot:xia_fang>
+      <view class="ding_bu_xia_fang">
+        <ZhiDingWeiTuoLan
+          v-if="是否委托群聊 && !真实模式"
+          :是否群聊="是否群聊"
+          :已展开="是否展开委托"
+          :状态="当前委托状态"
+          @切换="切换委托详情"
+        ></ZhiDingWeiTuoLan>
+
+        <view v-if="是否已归档" class="gui_dang_heng_fu">
+          <view class="heng_pai zhan_man dui_qi_zhong">
+            <zi-ti-tu-biao class="tu_biao_16 yan_se_ci_wen" 名称="inventory_2"></zi-ti-tu-biao>
+            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen wen_ben_sheng_lve jj_l_6">委托已完成 · 群聊已归档（只读记录）</text>
+          </view>
+          <view
+            class="gui_dang_xiang_qing_an_niu"
+            :class="按压元素 === '归档详情顶部' ? 'an_niu_an_xia' : ''"
+            @mousedown="按下元素('归档详情顶部')"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchstart="按下元素('归档详情顶部')"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="打开委托详情"
+          >
+            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se">委托详情</text>
+            <zi-ti-tu-biao class="tu_biao_14 yan_se_zhu_se jj_l_4" 名称="chevron_right"></zi-ti-tu-biao>
+          </view>
+        </view>
+      </view>
+    </template>
+  </zi_ye_ding_lan>
+
+  <view class="xiao_xi_liu_zhu_ti" @scroll="关闭消息操作框">
+    <view v-if="当前消息流.length === 0" class="kong_xiao_xi_zhan_wei">
+      <view class="kong_xiao_xi_tu_biao_he">
+        <zi-ti-tu-biao class="tu_biao_24 yan_se_jin_yong" 名称="chat_bubble_outline"></zi-ti-tu-biao>
+      </view>
+      <text class="wen_ben_biao_qian_da yan_se_ci_wen jj_t_8">暂无聊天消息</text>
+      <text class="wen_ben_zheng_wen_xiao yan_se_jin_yong jj_t_8">{{ 消息加载错误 !== '' ? 消息加载错误 : (真实模式 ? '发第一条消息开始聊天' : '消息列表已清空，可在下方输入发送新消息') }}</text>
+      <view
+        v-if="!真实模式"
+        class="hui_fu_shi_li_an_niu jj_t_8"
+        :class="按压元素 === '恢复示例' ? 'an_niu_an_xia' : ''"
+        @mousedown="按下元素('恢复示例')"
+        @mouseup="松开元素"
+        @mouseleave="松开元素"
+        @touchstart="按下元素('恢复示例')"
+        @touchend="松开元素"
+        @touchcancel="松开元素"
+        @click="恢复示例消息"
+      >
+        <zi-ti-tu-biao class="tu_biao_16 yan_se_zhu_se" 名称="refresh"></zi-ti-tu-biao>
+        <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_6">恢复示例消息</text>
+      </view>
+    </view>
+
+    <template v-for="条目 in 当前消息流" :key="条目.编号">
+
+      <view v-if="条目.类型 === '系统'" class="heng_pai ju_zhong" :class="条目 !== 当前消息流[0] ? 'jj_t_22' : ''">
+        <view class="xi_tong_jiao_nang">
+          <zi-ti-tu-biao class="tu_biao_16 yan_se_zhu_rong_qi" :名称="条目.图标 || 'verified_user'"></zi-ti-tu-biao>
+          <text class="wen_ben_zheng_wen_xiao wen_ben_huan_hang yan_se_ci_wen wai_ju_ling jj_l_6">
+            <text
+              v-for="(片段, 索引) in 条目.文本段"
+              :key="索引"
+              class="wen_ben_zheng_wen_xiao deng_kuan_shu_zi"
+              :class="片段.色调 === '主色' ? 'yan_se_zhu_se_ban_cu' : (片段.色调 === '加粗' ? 'yan_se_zhu_wen_ban_cu' : 'yan_se_ci_wen')"
+            >{{ 片段.文本 }}</text>
+          </text>
+        </view>
+      </view>
+
+      <QunGongGaoKaPian
+        v-else-if="条目.类型 === '群公告'"
+        :class="条目 !== 当前消息流[0] ? 'jj_t_22' : ''"
+        :发布者="条目.发布者"
+        :时间="条目.时间"
+        :内容="条目.内容"
+      ></QunGongGaoKaPian>
+
+      <view v-else-if="条目.类型 === '时间'" class="heng_pai ju_zhong" :class="条目 !== 当前消息流[0] ? 'jj_t_22' : ''">
+        <view class="shi_jian_jiao_nang">
+          <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi">{{ 条目.文本 }}</text>
+        </view>
+      </view>
+
+      <view
+        v-else-if="条目.类型 === '派发卡片'"
+        class="pai_fa_wei_tuo_ka"
+        :class="[条目 !== 当前消息流[0] ? 'jj_t_22' : '', 按压元素 === '派发卡片' ? 'ka_pian_an_xia' : '']"
+        @mousedown="按下元素('派发卡片')"
+        @mouseup="松开元素"
+        @mouseleave="松开元素"
+        @touchstart="按下元素('派发卡片')"
+        @touchend="松开元素"
+        @touchcancel="松开元素"
+        @click="打开委托详情"
+      >
+        <view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
+          <view class="pai_fa_biao_qian">
+            <zi-ti-tu-biao class="tu_biao_14 yan_se_zhu_se" 名称="assignment_turned_in"></zi-ti-tu-biao>
+            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_4">{{ 条目.来源标签 || '群主派发委托' }}</text>
+          </view>
+          <text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi jj_l_8">{{ 条目.赏金 || '500 PTS' }}</text>
+        </view>
+        <text class="wen_ben_biao_qian_da yan_se_zhu_wen jj_t_8">{{ 条目.标题 }}</text>
+        <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen jj_t_8">{{ 条目.摘要 }}</text>
+        <view class="heng_pai dui_qi_zhong liang_duan_dui_qi jj_t_8">
+          <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi">{{ 条目.编号展示 || '#QK-8821' }} · {{ 条目.接单模式 || '直接承接' }}</text>
+          <view class="heng_pai dui_qi_zhong">
+            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se">查看委托详情</text>
+            <zi-ti-tu-biao class="tu_biao_15 yan_se_zhu_se jj_l_2" 名称="chevron_right"></zi-ti-tu-biao>
+          </view>
+        </view>
+      </view>
+
+      <WeiTuoJieSuanKaPian
+        v-else-if="条目.类型 === '委托卡片'"
+        :class="条目 !== 当前消息流[0] ? 'jj_t_22' : ''"
+        :模式="是否群聊 ? 'qun' : 'si'"
+        :用户类型="当前用户类型"
+        :状态="条目.状态 || '待验收'"
+        :修改备注="条目.反馈文本 || ''"
+        :附件列表="条目.附件列表 || []"
+        :分成="条目.分成 || []"
+            :编号="条目.编号"
+        @验收="确认验收结算事件"
+        @提出修改="打开修改意见弹窗事件"
+        @重新提交="重新提交验收事件"
+        @查看账单="显示轻提示('已打开账单明细')"
+        @预览="预览图片载荷"
+      ></WeiTuoJieSuanKaPian>
+
+      <view v-else-if="条目.类型 === '对方消息组'" class="heng_pai dui_qi_shang" :class="条目 !== 当前消息流[0] ? 'jj_t_22' : ''">
+        <view
+          class="tou_xiang_36"
+          :class="[条目.头像色块 || 'se_kuai_lv', 是否群聊 ? 'qun_tou_xiang_pian_yi' : '']"
+        >
+          <text class="wen_ben_biao_qian_da" :class="条目.头像字色 || 'yan_se_zhu_se'">
+            {{ (条目.发送者 || '友').slice(0, 1) }}
+          </text>
+        </view>
+        <view class="jj_l_10" :class="条目.宽版 ? 'xiao_xi_lie_dui_fang_kuan' : 'xiao_xi_lie_dui_fang'">
+          <view v-if="是否群聊" class="heng_pai dui_qi_zhong jj_b_6 nei_ju_zuo_you_2">
+            <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">{{ 条目.发送者 }}</text>
+            <view v-if="条目.角色名称" class="jiao_se_biao_qian jj_l_6" :class="条目.角色标签类">
+              <text class="wen_ben_biao_qian_xiao" :class="条目.角色文字类">{{ 条目.角色名称 }}</text>
+            </view>
+          </view>
+
+          <template v-for="消息块 in 条目.消息块" :key="消息块.编号">
+            <view
+              v-if="消息块.类型 === '文本' && 消息块.引用"
+              class="yin_yong_du_li_dui_fang"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+            >
+              <view class="yin_yong_tiao_dui_fang"></view>
+              <view class="shu_pai zhan_man jj_l_8">
+                <text class="wen_ben_biao_qian_xiao yan_se_zhu_se wen_ben_sheng_lve">{{ 消息块.引用.发送者 }}</text>
+                <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen wen_ben_sheng_lve jj_t_2">{{ 消息块.引用.文本 }}</text>
+              </view>
+            </view>
+            <view
+              v-if="消息块.类型 === '文本'"
+              class="hui_hua_qi_pao_dui_fang"
+              :class="[获取队列圆角类(条目.消息块, 消息块, false), 消息块.引用 ? 'jj_t_4' : (消息块 !== 条目.消息块[0] ? 'jj_t_10' : '')]"
+              :data-key="消息块.编号" :data-sender="条目.发送者" :data-mine="0" @mousedown="消息长按开始事件"
+              @mouseup="消息长按取消"
+              @mouseleave="消息长按取消"
+              @touchstart="消息长按开始事件"
+              @touchend="消息长按取消"
+              @touchmove="消息长按取消"
+            >
+              <text class="wen_ben_zheng_wen_zhong yan_se_zhu_wen wai_ju_ling">
+                <text
+                  v-for="(片段, 片段索引) in 消息块.文本段"
+                  :key="片段索引"
+                  class="wen_ben_zheng_wen_zhong"
+                  :class="片段.提及 ? 'yan_se_zhu_se_ban_cu' : 'yan_se_zhu_wen'"
+                >{{ 片段.文本 }}</text>
+              </text>
+            </view>
+
+            <YuYinXiaoXiQiPao
+              v-else-if="消息块.类型 === '语音'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :是否我="false"
+              :时长="消息块.时长"
+              :未读="消息块.未读"
+              :发送中="false"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, false)"
+              @已播放="消息块.未读 = false"
+            ></YuYinXiaoXiQiPao>
+
+            <TongHuaXiaoXiQiPao
+              v-else-if="消息块.类型 === '通话'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :是否我="false"
+              :模式="消息块.模式"
+              :状态="消息块.状态"
+              :时长文本="消息块.时长文本 || ''"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, false)"
+              @重播="从消息发起通话(消息块.模式)"
+            ></TongHuaXiaoXiQiPao>
+
+            <ZhuanZhangXiaoXiKaPian
+              v-else-if="消息块.类型 === '转账'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :是否我="false"
+              :发送者="条目.发送者"
+              :收款人="消息块.收款人 || '我'"
+              :金额="消息块.金额"
+              :备注="消息块.备注 || ''"
+              :状态="消息块.状态 || '待收款'"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, false)"
+              @收款="接收转账(消息块)"
+            ></ZhuanZhangXiaoXiKaPian>
+
+            <HongBaoXiaoXiKaPian
+              v-else-if="消息块.类型 === '红包'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :是否我="false"
+              :发送者="条目.发送者"
+              :红包类型="消息块.红包类型 || '单人'"
+              :个数="消息块.个数 || 1"
+              :备注="消息块.备注 || ''"
+              :状态="消息块.状态 || '待领取'"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, false)"
+              @拆开="拆开红包(消息块)"
+            ></HongBaoXiaoXiKaPian>
+
+            <WenJianFuJianKaPian
+              v-else-if="消息块.类型 === '文件'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :文件名="消息块.文件名"
+              :文件大小="消息块.文件大小"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, false)"
+              @已下载="显示轻提示('已保存 ' + 消息块.文件名)"
+            ></WenJianFuJianKaPian>
+
+            <TuPianJiKaPian
+              v-else-if="消息块.类型 === '图集'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :图片列表="消息块.图片列表"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, false)"
+              @预览="预览图片载荷"
+            ></TuPianJiKaPian>
+          </template>
+
+          <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi nei_ju_zuo_you_2 jj_t_8">{{ 条目.时间 }}</text>
+        </view>
+      </view>
+
+      <view
+        v-else-if="条目.类型 === '我的消息组'"
+        class="heng_pai dui_qi_shang kao_you xiao_xi_ru_chang"
+        :class="[条目.入场动画 ? 'xiao_xi_jin_ru_qi_shi' : '', 条目 !== 当前消息流[0] ? 'jj_t_22' : '']"
+      >
+        <view class="xiao_xi_lie_wo">
+          <template v-for="消息块 in 条目.消息块" :key="消息块.编号">
+            <view
+              v-if="消息块.类型 === '文本' && 消息块.引用"
+              class="yin_yong_du_li_wo"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+            >
+              <view class="yin_yong_tiao_wo"></view>
+              <view class="shu_pai zhan_man jj_l_8">
+                <text class="wen_ben_biao_qian_xiao yan_se_zhu_se wen_ben_sheng_lve">{{ 消息块.引用.发送者 }}</text>
+                <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen wen_ben_sheng_lve jj_t_2">{{ 消息块.引用.文本 }}</text>
+              </view>
+            </view>
+            <view
+              v-if="消息块.类型 === '文本'"
+              class="hui_hua_qi_pao_wo"
+              :class="[获取队列圆角类(条目.消息块, 消息块, true), 消息块.引用 ? 'jj_t_4' : (消息块 !== 条目.消息块[0] ? 'jj_t_10' : '')]"
+              :data-key="消息块.编号" :data-sender="'我'" :data-mine="1" @mousedown="消息长按开始事件"
+              @mouseup="消息长按取消"
+              @mouseleave="消息长按取消"
+              @touchstart="消息长按开始事件"
+              @touchend="消息长按取消"
+              @touchmove="消息长按取消"
+            >
+              <text class="wen_ben_zheng_wen_zhong yan_se_shen_lv wai_ju_ling">
+                <text
+                  v-for="(片段, 片段索引) in 消息块.文本段"
+                  :key="片段索引"
+                  class="wen_ben_zheng_wen_zhong yan_se_shen_lv"
+                  :class="片段.提及 ? 'zi_zhong_ban_cu' : ''"
+                >{{ 片段.文本 }}</text>
+              </text>
+            </view>
+
+            <YuYinXiaoXiQiPao
+              v-else-if="消息块.类型 === '语音'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :是否我="true"
+              :时长="消息块.时长"
+              :未读="false"
+              :发送中="!!消息块.发送中"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, true)"
+            ></YuYinXiaoXiQiPao>
+
+            <TongHuaXiaoXiQiPao
+              v-else-if="消息块.类型 === '通话'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :是否我="true"
+              :模式="消息块.模式"
+              :状态="消息块.状态"
+              :时长文本="消息块.时长文本 || ''"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, true)"
+              @重播="从消息发起通话(消息块.模式)"
+            ></TongHuaXiaoXiQiPao>
+
+            <ZhuanZhangXiaoXiKaPian
+              v-else-if="消息块.类型 === '转账'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :是否我="true"
+              :发送者="'我'"
+              :收款人="消息块.收款人 || '林栖 · Maya'"
+              :金额="消息块.金额"
+              :备注="消息块.备注 || ''"
+              :状态="消息块.状态 || '待收款'"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, true)"
+              @收款="接收转账(消息块)"
+            ></ZhuanZhangXiaoXiKaPian>
+
+            <HongBaoXiaoXiKaPian
+              v-else-if="消息块.类型 === '红包'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :是否我="true"
+              :发送者="'我'"
+              :红包类型="消息块.红包类型 || '单人'"
+              :个数="消息块.个数 || 1"
+              :备注="消息块.备注 || ''"
+              :状态="消息块.状态 || '待领取'"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, true)"
+              @拆开="拆开红包(消息块)"
+            ></HongBaoXiaoXiKaPian>
+
+            <WenJianFuJianKaPian
+              v-else-if="消息块.类型 === '文件'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :文件名="消息块.文件名"
+              :文件大小="消息块.文件大小"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, true)"
+              @已下载="显示轻提示('已保存 ' + 消息块.文件名)"
+            ></WenJianFuJianKaPian>
+
+            <TuPianJiKaPian
+              v-else-if="消息块.类型 === '图集'"
+              :class="消息块 !== 条目.消息块[0] ? 'jj_t_10' : ''"
+              :图片列表="消息块.图片列表"
+              :圆角类="获取队列圆角类(条目.消息块, 消息块, true)"
+              @预览="预览图片载荷"
+            ></TuPianJiKaPian>
+          </template>
+          <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi nei_ju_zuo_you_2 jj_t_8">{{ 条目.时间 }}</text>
+        </view>
+        <view class="wo_de_tou_xiang_yuan jj_l_10">
+          <zi-ti-tu-biao class="tu_biao_20 yan_se_zhu_se" 名称="person"></zi-ti-tu-biao>
+        </view>
+      </view>
+    </template>
+  </view>
+
+  <view class="di_bu_zhan_wei" :style="{ height: 底部占位高度 + 'px' }"></view>
+
+  <view class="di_bu_shu_ru_lan" :style="底栏定位样式" @click="阻止输入区冒泡($event)">
+    <view v-if="是否已归档" class="gui_dang_di_bu_tiao">
+      <view class="heng_pai zhan_man dui_qi_zhong">
+        <zi-ti-tu-biao class="tu_biao_18 yan_se_ci_wen" 名称="lock"></zi-ti-tu-biao>
+        <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_8">该委托群聊已归档，仅支持查阅历史记录</text>
+      </view>
+      <view
+        class="gui_dang_xiang_qing_an_niu"
+        :class="按压元素 === '归档详情底部' ? 'an_niu_an_xia' : ''"
+        @mousedown="按下元素('归档详情底部')"
+        @mouseup="松开元素"
+        @mouseleave="松开元素"
+        @touchstart="按下元素('归档详情底部')"
+        @touchend="松开元素"
+        @touchcancel="松开元素"
+        @click="打开委托详情"
+      >
+        <text class="wen_ben_biao_qian_xiao yan_se_zhu_se">委托详情</text>
+        <zi-ti-tu-biao class="tu_biao_14 yan_se_zhu_se jj_l_4" 名称="chevron_right"></zi-ti-tu-biao>
+      </view>
+    </view>
+
+    <template v-else>
+    <view v-if="引用消息" class="yin_yong_hui_fu_wai_kuang">
+      <view class="yin_yong_hui_fu_ka">
+        <view class="yin_yong_tiao_dui_fang"></view>
+        <view class="shu_pai zhan_man jj_l_10">
+          <view class="heng_pai dui_qi_zhong">
+            <zi-ti-tu-biao class="tu_biao_14 yan_se_zhu_se" 名称="format_quote"></zi-ti-tu-biao>
+            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_4">引用 {{ 引用消息.发送者 }}</text>
+          </view>
+          <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen wen_ben_sheng_lve jj_t_2">{{ 引用消息.文本 }}</text>
+        </view>
+        <view
+          class="yin_yong_guan_bi_an_niu jj_l_10"
+          :class="按压元素 === '关闭引用' ? 'an_niu_an_xia' : ''"
+          @mousedown="按下元素('关闭引用')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchstart="按下元素('关闭引用')"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="引用消息 = null"
+        >
+          <zi-ti-tu-biao class="tu_biao_14 yan_se_ci_wen" 名称="close"></zi-ti-tu-biao>
+        </view>
+      </view>
+    </view>
+
+    <view class="shu_ru_hang_bao_zhuang">
+      <view class="shu_ru_zuo_ce_rong_qi">
+        <view
+          class="shu_ru_jiao_nang_he"
+          :class="[是否语音模式 ? 'shu_ru_jiao_nang_yin_cang' : '', 输入框聚焦 ? 'shu_ru_jiao_nang_ju_jiao' : '']"
+        >
+          <textarea
+            ref="聊天输入框"
+            v-model="输入草稿"
+            :placeholder="输入框提示语"
+            class="liao_tian_wen_ben_yu"
+            rows="1"
+            auto-height
+            confirm-type="send"
+            :confirm-hold="true"
+            :hold-keyboard="true"
+            :adjust-position="false"
+            @focus="处理输入框聚焦"
+            @blur="处理输入框失焦"
+            @confirm="发送消息"
+            @keyboardheightchange="键盘高度变化"
+          ></textarea>
+          <view
+            class="biao_qing_an_niu_32 jj_l_6"
+            :class="按压元素 === '表情按钮' ? 'an_niu_an_xia' : ''"
+            @mousedown="按下元素('表情按钮')"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchstart="按下元素('表情按钮')"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="切换表情面板"
+          >
+            <zi-ti-tu-biao class="tu_biao_20" :class="是否打开表情 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'" 名称="sentiment_satisfied"></zi-ti-tu-biao>
+          </view>
+        </view>
+
+        <view
+          class="an_zhu_shuo_hua_an_niu"
+          :class="[是否语音模式 ? 'an_zhu_shuo_hua_xian' : '', 是否取消录音 ? 'an_zhu_shuo_hua_qu_xiao' : (是否正在录音 ? 'an_zhu_shuo_hua_ji_huo' : '')]"
+          @mousedown="语音按下开始($event)"
+          @touchstart.prevent="语音按下开始($event)"
+          @touchmove.prevent="语音滑动移动($event)"
+          @touchend.prevent="语音松开结束"
+          @touchcancel.prevent="语音松开结束"
+        >
+          <view v-if="是否正在录音" class="lu_yin_sheng_bo_hang">
+            <view class="lu_yin_sheng_bo_tiao yu_yin_gao_1 yu_yin_bo_fang_zhong bo_shi_1 bo_yan_0" :class="是否取消录音 ? 'lu_yin_sheng_bo_tiao_qu_xiao' : ''"></view>
+            <view class="lu_yin_sheng_bo_tiao jj_l_3 yu_yin_gao_3 yu_yin_bo_fang_zhong bo_shi_2 bo_yan_1" :class="是否取消录音 ? 'lu_yin_sheng_bo_tiao_qu_xiao' : ''"></view>
+            <view class="lu_yin_sheng_bo_tiao jj_l_3 yu_yin_gao_5 yu_yin_bo_fang_zhong bo_shi_3 bo_yan_2" :class="是否取消录音 ? 'lu_yin_sheng_bo_tiao_qu_xiao' : ''"></view>
+            <view class="lu_yin_sheng_bo_tiao jj_l_3 yu_yin_gao_3 yu_yin_bo_fang_zhong bo_shi_2 bo_yan_3" :class="是否取消录音 ? 'lu_yin_sheng_bo_tiao_qu_xiao' : ''"></view>
+            <view class="lu_yin_sheng_bo_tiao jj_l_3 yu_yin_gao_1 yu_yin_bo_fang_zhong bo_shi_1 bo_yan_4" :class="是否取消录音 ? 'lu_yin_sheng_bo_tiao_qu_xiao' : ''"></view>
+          </view>
+          <view v-else class="an_zhu_lu_yin_tu_biao_he">
+            <zi-ti-tu-biao class="tu_biao_16 yan_se_zhu_se" 名称="graphic_eq"></zi-ti-tu-biao>
+          </view>
+          <text class="wen_ben_biao_qian_zhong deng_kuan_shu_zi wen_ben_sheng_lve jj_l_8" :class="是否取消录音 ? 'yan_se_wei_xian' : (是否正在录音 ? 'yan_se_zhu_se' : 'yan_se_zhu_wen')">
+            {{ 语音提示文案 }}
+          </text>
+        </view>
+      </view>
+
+      <view
+        class="yuan_xing_an_niu_40 he_bing_cao_zuo_an_niu jj_l_8"
+        :class="[是否语音模式 ? 'yuan_xing_an_niu_zhu_se' : 'yuan_xing_an_niu_qian_hui', 按压元素 === '语音切换' ? 'an_niu_an_xia' : '']"
+        @mousedown="按下元素('语音切换')"
+        @mouseup="松开元素"
+        @mouseleave="松开元素"
+        @touchstart="按下元素('语音切换')"
+        @touchend="松开元素"
+        @touchcancel="松开元素"
+        @click="切换语音模式"
+      >
+        <view class="he_bing_tu_biao_ceng" :class="是否语音模式 ? 'he_bing_tu_biao_yin_jia' : 'he_bing_tu_biao_xian'">
+          <zi-ti-tu-biao class="tu_biao_20 yan_se_ci_wen" 名称="mic"></zi-ti-tu-biao>
+        </view>
+        <view class="he_bing_tu_biao_ceng" :class="是否语音模式 ? 'he_bing_tu_biao_xian' : 'he_bing_tu_biao_yin_fa'">
+          <zi-ti-tu-biao class="tu_biao_20 yan_se_bai" 名称="keyboard"></zi-ti-tu-biao>
+        </view>
+      </view>
+
+      <view
+        class="yuan_xing_an_niu_40 he_bing_cao_zuo_an_niu jj_l_8"
+        :class="[(有输入内容 || 是否打开抽屉) ? 'yuan_xing_an_niu_zhu_se' : 'yuan_xing_an_niu_qian_hui', 按压元素 === '主操作按钮' ? 'an_niu_an_xia' : '']"
+        @mousedown="按下元素('主操作按钮')"
+        @mouseup="松开元素"
+        @mouseleave="松开元素"
+        @touchstart="按下元素('主操作按钮')"
+        @touchend="松开元素"
+        @touchcancel="松开元素"
+        @click="处理主操作点击"
+      >
+        <view class="he_bing_tu_biao_ceng" :class="有输入内容 ? 'he_bing_tu_biao_yin_jia' : 'he_bing_tu_biao_xian'">
+          <zi-ti-tu-biao
+            class="tu_biao_22 tu_biao_xuan_zhuan_guo_du"
+            :class="[(!有输入内容 && 是否打开抽屉) ? 'yan_se_bai' : 'yan_se_ci_wen', (!有输入内容 && 是否打开抽屉) ? 'xuan_zhuan_45' : '']"
+            名称="add"
+          ></zi-ti-tu-biao>
+        </view>
+        <view class="he_bing_tu_biao_ceng" :class="有输入内容 ? 'he_bing_tu_biao_xian' : 'he_bing_tu_biao_yin_fa'">
+          <zi-ti-tu-biao class="tu_biao_19 yan_se_bai" 名称="send"></zi-ti-tu-biao>
+        </view>
+      </view>
+
+      <view
+        class="yu_yin_ti_shi_kuai yu_yin_ti_shi_li_ji_fa_song"
+        :class="[是否正在录音 ? 'yu_yin_ti_shi_xian' : '', (是否正在录音 && 语音手势动作 === 'li_ji_fa_song') ? 'yu_yin_ti_shi_ming_zhong' : '']"
+      >
+        <zi-ti-tu-biao class="tu_biao_18" :class="(是否正在录音 && 语音手势动作 === 'li_ji_fa_song') ? 'yan_se_bai' : 'yan_se_zhu_se'" 名称="send"></zi-ti-tu-biao>
+        <text class="wen_ben_biao_qian_xiao jj_t_3" :class="(是否正在录音 && 语音手势动作 === 'li_ji_fa_song') ? 'yan_se_bai' : 'yan_se_zhu_wen'">立即发送</text>
+      </view>
+
+      <view
+        class="yu_yin_ti_shi_kuai yu_yin_ti_shi_zhuan_wen_zi"
+        :class="[是否正在录音 ? 'yu_yin_ti_shi_xian' : '', (是否正在录音 && 语音手势动作 === 'zhuan_wen_zi') ? 'yu_yin_ti_shi_ming_zhong' : '']"
+      >
+        <zi-ti-tu-biao class="tu_biao_16" :class="(是否正在录音 && 语音手势动作 === 'zhuan_wen_zi') ? 'yan_se_bai' : 'yan_se_zhu_se'" 名称="text_fields"></zi-ti-tu-biao>
+        <text class="wen_ben_biao_qian_xiao jj_l_4" :class="(是否正在录音 && 语音手势动作 === 'zhuan_wen_zi') ? 'yan_se_bai' : 'yan_se_zhu_se'">转文字</text>
+      </view>
+    </view>
+
+    <!-- 弹出层高度由 弹出层高度 算：顶高量扣掉真键盘已占的部分，键盘收起/弹出过程中底栏位置不动。
+         键盘动画全程（含最后一帧）关掉过渡，让弹出层和 bottom 同一帧到位；
+         纯面板开关、主动收回才走 240ms 过渡 -->
+    <view
+      class="kuo_zhan_chou_ti_wai_ke"
+      :class="[弹出层高度 > 0 ? 'kuo_zhan_chou_ti_kai' : '', (键盘高 > 0 || 键盘过渡中) ? 'kuo_zhan_chou_ti_gen_sui_jian_pan' : '']"
+      :style="{ height: 弹出层高度 + 'px' }"
+    >
+      <view class="kuo_zhan_chou_ti_nei_rong">
+        <view v-if="是否打开表情" class="heng_pai_huan_hang">
+          <view
+            v-for="表情 in 快捷表情"
+            :key="表情"
+            class="biao_qing_wang_ge_xiang"
+            :class="按压元素 === '表情-' + 表情 ? 'an_niu_an_xia' : ''"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            :data-key="表情" @click="追加表情项"
+          >
+            <text class="wen_ben_biao_qing_ge">{{ 表情 }}</text>
+          </view>
+        </view>
+
+        <view v-else-if="是否打开抽屉" class="heng_pai_huan_hang">
+          <view
+            v-for="工具 in 当前工具栏"
+            :key="工具.标签"
+            class="gong_ju_wang_ge_xiang"
+            :class="按压元素 === '工具-' + 工具.键 ? 'an_niu_an_xia' : ''"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            :data-key="工具.键" @click="点击工具项项"
+          >
+            <view class="gong_ju_tu_biao_kuai">
+              <zi-ti-tu-biao class="tu_biao_22" :class="工具.颜色类" :名称="工具.图标"></zi-ti-tu-biao>
+            </view>
+            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_t_6">{{ 工具.标签 }}</text>
+          </view>
+        </view>
+
+        <view v-else-if="是否模拟键盘 && !是否语音模式" class="mo_ni_jian_pan_rong_qi">
+          <view class="mo_ni_jian_pan_ding_tiao">
+            <view class="heng_pai dui_qi_zhong">
+              <zi-ti-tu-biao class="tu_biao_16 yan_se_zhu_se" 名称="keyboard"></zi-ti-tu-biao>
+              <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">安全输入键盘 · 模拟弹出</text>
+            </view>
+            <view
+              class="mo_ni_jian_pan_shou_qi"
+              :class="按压元素 === '收起键盘' ? 'an_niu_an_xia' : ''"
+              @mousedown="按下元素('收起键盘')"
+              @mouseup="松开元素"
+              @mouseleave="松开元素"
+              @touchstart="按下元素('收起键盘')"
+              @touchend="松开元素"
+              @touchcancel="松开元素"
+              @click="收起模拟键盘"
+            >
+              <zi-ti-tu-biao class="tu_biao_14 yan_se_ci_wen" 名称="keyboard_hide"></zi-ti-tu-biao>
+              <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_4">收起</text>
+            </view>
+          </view>
+          <view class="mo_ni_jian_pan_hang jj_t_8">
+            <view v-for="键 in ['Q','W','E','R','T','Y','U','I','O','P']" :key="键" class="mo_ni_jian_pan_jian" :class="键 !== 'Q' ? 'jj_l_6' : ''">
+              <text class="wen_ben_biao_qian_xiao yan_se_zhu_wen">{{ 键 }}</text>
+            </view>
+          </view>
+          <view class="mo_ni_jian_pan_hang jj_t_8">
+            <view v-for="键 in ['A','S','D','F','G','H','J','K','L']" :key="键" class="mo_ni_jian_pan_jian" :class="键 !== 'A' ? 'jj_l_6' : ''">
+              <text class="wen_ben_biao_qian_xiao yan_se_zhu_wen">{{ 键 }}</text>
+            </view>
+          </view>
+          <view class="mo_ni_jian_pan_hang jj_t_8">
+            <view class="mo_ni_jian_pan_jian mo_ni_jian_pan_gong_neng">
+              <text class="wen_ben_biao_qian_xiao yan_se_zhu_se">123</text>
+            </view>
+            <view class="mo_ni_jian_pan_jian mo_ni_jian_pan_kong_ge jj_l_6">
+              <text class="wen_ben_biao_qian_xiao yan_se_ci_wen">空格</text>
+            </view>
+            <view
+              class="mo_ni_jian_pan_jian mo_ni_jian_pan_fa_song jj_l_6"
+              :class="按压元素 === '键盘发送' ? 'an_niu_an_xia' : ''"
+              @mousedown="按下元素('键盘发送')"
+              @mouseup="松开元素"
+              @mouseleave="松开元素"
+              @touchstart="按下元素('键盘发送')"
+              @touchend="松开元素"
+              @touchcancel="松开元素"
+              @click="发送消息"
+            >
+              <text class="wen_ben_biao_qian_xiao yan_se_bai">发送</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+    </template>
+  </view>
+  </view>
+
+  <!-- ==================== [开发调试组件标签 · 第2/3处 · 可整块直接删除] ==================== -->
+  <kai_fa_tan_chuang v-if="!真实模式">
+    <view class="shu_pai jj_t_14">
+      <view class="heng_pai dui_qi_zhong">
+        <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">页面状态</text>
+        <view class="fen_duan_gui_dao jj_l_8">
+          <view class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou" :class="当前聊天类型 === '私聊' ? 'fen_duan_xuan_xiang_ji_huo' : ''" @click="调试点击聊天类型('私聊')">
+            <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="当前聊天类型 === '私聊' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">私聊消息</text>
+          </view>
+          <view class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou" :class="当前聊天类型 === '群聊' ? 'fen_duan_xuan_xiang_ji_huo' : ''" @click="调试点击聊天类型('群聊')">
+            <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="当前聊天类型 === '群聊' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">群聊消息</text>
+          </view>
+          <view class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou" :class="当前聊天类型 === '委托群聊' ? 'fen_duan_xuan_xiang_ji_huo' : ''" @click="调试点击聊天类型('委托群聊')">
+            <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="当前聊天类型 === '委托群聊' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">委托群聊</text>
+          </view>
+        </view>
+        <view class="qing_kong_an_niu jj_l_8" :class="当前消息流.length === 0 ? 'qing_kong_an_niu_jin_yong' : ''" @click="清空消息">
+          <zi-ti-tu-biao class="tu_biao_15" :class="当前消息流.length === 0 ? 'yan_se_jin_yong' : 'yan_se_wei_xian'" 名称="delete_sweep"></zi-ti-tu-biao>
+          <text class="wen_ben_biao_qian_xiao jj_l_4" :class="当前消息流.length === 0 ? 'yan_se_jin_yong' : 'yan_se_wei_xian'">清空消息</text>
+        </view>
+      </view>
+
+      <view class="heng_pai dui_qi_zhong jj_t_12">
+        <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">用户类型</text>
+        <view class="fen_duan_gui_dao jj_l_12">
+          <view class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou" :class="[当前用户类型 === '默认/普通' ? 'fen_duan_xuan_xiang_ji_huo' : (是否可用角色('默认/普通') ? '' : 'fen_duan_xuan_xiang_jin_yong')]" @click="调试点击用户类型('默认/普通')">
+            <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="是否可用角色('默认/普通') ? (当前用户类型 === '默认/普通' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen') : 'yan_se_jin_yong'">默认/普通</text>
+          </view>
+          <view class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou" :class="[当前用户类型 === '管理员' ? 'fen_duan_xuan_xiang_ji_huo' : (是否可用角色('管理员') ? '' : 'fen_duan_xuan_xiang_jin_yong')]" @click="调试点击用户类型('管理员')">
+            <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="是否可用角色('管理员') ? (当前用户类型 === '管理员' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen') : 'yan_se_jin_yong'">管理员</text>
+          </view>
+          <view class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou" :class="[当前用户类型 === '群主' ? 'fen_duan_xuan_xiang_ji_huo' : (是否可用角色('群主') ? '' : 'fen_duan_xuan_xiang_jin_yong')]" @click="调试点击用户类型('群主')">
+            <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="是否可用角色('群主') ? (当前用户类型 === '群主' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen') : 'yan_se_jin_yong'">群主</text>
+          </view>
+          <view class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou" :class="[当前用户类型 === '接单人' ? 'fen_duan_xuan_xiang_ji_huo' : (是否可用角色('接单人') ? '' : 'fen_duan_xuan_xiang_jin_yong')]" @click="调试点击用户类型('接单人')">
+            <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="是否可用角色('接单人') ? (当前用户类型 === '接单人' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen') : 'yan_se_jin_yong'">接单人</text>
+          </view>
+          <view class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou" :class="[当前用户类型 === '委托人' ? 'fen_duan_xuan_xiang_ji_huo' : (是否可用角色('委托人') ? '' : 'fen_duan_xuan_xiang_jin_yong')]" @click="调试点击用户类型('委托人')">
+            <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="是否可用角色('委托人') ? (当前用户类型 === '委托人' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen') : 'yan_se_jin_yong'">委托人</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="heng_pai dui_qi_zhong jj_t_12">
+        <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">群聊状态</text>
+        <view class="fen_duan_gui_dao jj_l_12">
+          <view class="fen_duan_xuan_xiang" :class="[!是否委托群聊 ? 'fen_duan_xuan_xiang_jin_yong' : (群聊归档状态 === '进行中' ? 'fen_duan_xuan_xiang_ji_huo' : '')]" @click="调试点击归档状态('进行中')">
+            <text class="wen_ben_biao_qian_xiao" :class="!是否委托群聊 ? 'yan_se_jin_yong' : (群聊归档状态 === '进行中' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen')">进行中</text>
+          </view>
+          <view class="fen_duan_xuan_xiang" :class="[!是否委托群聊 ? 'fen_duan_xuan_xiang_jin_yong' : (群聊归档状态 === '已归档' ? 'fen_duan_xuan_xiang_ji_huo' : '')]" @click="调试点击归档状态('已归档')">
+            <text class="wen_ben_biao_qian_xiao" :class="!是否委托群聊 ? 'yan_se_jin_yong' : (群聊归档状态 === '已归档' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen')">已归档</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </kai_fa_tan_chuang>
+  <!-- ==================== [开发调试组件标签 · 结束] ==================== -->
+
+  <view v-if="当前子页面 === '通话'" class="quan_ping_tong_hua_ye">
+    <view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
+      <view
+        class="tong_hua_an_niu_52 tong_hua_an_niu_ban_tou"
+        :class="按压元素 === '通话最小化' ? 'an_niu_an_xia' : ''"
+        @mousedown="按下元素('通话最小化')"
+        @mouseup="松开元素"
+        @mouseleave="松开元素"
+        @touchstart="按下元素('通话最小化')"
+        @touchend="松开元素"
+        @touchcancel="松开元素"
+        @click="最小化通话到后台"
+      >
+        <zi-ti-tu-biao class="tu_biao_20 yan_se_bai" 名称="arrow_back"></zi-ti-tu-biao>
+      </view>
+      <view class="tong_hua_ding_bu_jiao_nang">
+        <zi-ti-tu-biao class="tu_biao_14 yan_se_ti_shi_tu_biao" 名称="lock"></zi-ti-tu-biao>
+        <text class="wen_ben_biao_qian_xiao yan_se_ti_shi_wen deng_kuan_shu_zi jj_l_6">
+          {{ 通话状态.模式 === 'video' ? '加密视频通话' : '加密语音通话' }} · {{ 通话时长文本 }}
+        </text>
+      </view>
+      <view class="tong_hua_an_niu_52"></view>
+    </view>
+
+    <view v-if="通话状态.模式 === 'video'" class="shi_pin_wu_tai">
+      <view class="shi_pin_hua_zhong_hua">
+        <zi-ti-tu-biao class="tu_biao_22 yan_se_ti_shi_tu_biao" 名称="person"></zi-ti-tu-biao>
+        <text class="wen_ben_biao_qian_xiao yan_se_ti_shi_wen jj_t_4">我</text>
+      </view>
+      <view class="tong_hua_tou_xiang_huan">
+        <view class="tou_xiang_88 se_kuai_shen_lv">
+          <text class="wen_ben_zhan_shi_da yan_se_bai">林</text>
+        </view>
+      </view>
+      <text class="wen_ben_biao_ti_xiao yan_se_bai jj_t_12">林栖 · Maya</text>
+      <text class="wen_ben_zheng_wen_xiao yan_se_ti_shi_wen deng_kuan_shu_zi jj_t_4">视频通话中 · {{ 通话时长文本 }}</text>
+    </view>
+
+    <view v-else class="shu_pai zhan_man dui_qi_zhong ju_zhong">
+      <view class="tong_hua_tou_xiang_huan">
+        <view class="tou_xiang_88 se_kuai_shen_lv">
+          <text class="wen_ben_zhan_shi_da yan_se_bai">林</text>
+        </view>
+      </view>
+      <view class="shu_pai dui_qi_zhong jj_t_16">
+        <text class="wen_ben_biao_ti_xiao yan_se_bai">林栖 · Maya</text>
+        <text class="wen_ben_zheng_wen_xiao yan_se_ti_shi_wen deng_kuan_shu_zi jj_t_4">语音通话中 · {{ 通话时长文本 }}</text>
+      </view>
+    </view>
+
+    <view class="heng_pai dui_qi_zhong ju_zhong">
+      <view class="shu_pai dui_qi_zhong">
+        <view
+          class="tong_hua_an_niu_52"
+          :class="[通话状态.静音 ? 'tong_hua_an_niu_ji_huo' : 'tong_hua_an_niu_ban_tou', 按压元素 === '通话静音' ? 'an_niu_an_xia' : '']"
+          @mousedown="按下元素('通话静音')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchstart="按下元素('通话静音')"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="通话状态.静音 = !通话状态.静音"
+        >
+          <zi-ti-tu-biao class="tu_biao_22 yan_se_bai" :名称="通话状态.静音 ? 'mic_off' : 'mic'"></zi-ti-tu-biao>
+        </view>
+        <text class="wen_ben_biao_qian_xiao yan_se_ti_shi_wen jj_t_4">{{ 通话状态.静音 ? '已静音' : '麦克风' }}</text>
+      </view>
+
+      <view class="shu_pai dui_qi_zhong jj_l_16">
+        <view
+          class="tong_hua_an_niu_52 yuan_xing_an_niu_wei_xian"
+          :class="按压元素 === '挂断通话' ? 'an_niu_an_xia' : ''"
+          @mousedown="按下元素('挂断通话')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchstart="按下元素('挂断通话')"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="挂断通话"
+        >
+          <zi-ti-tu-biao class="tu_biao_22 yan_se_bai" 名称="call_end"></zi-ti-tu-biao>
+        </view>
+        <text class="wen_ben_biao_qian_xiao yan_se_ti_shi_wen jj_t_4">挂断</text>
+      </view>
+
+      <view class="shu_pai dui_qi_zhong jj_l_16">
+        <view
+          class="tong_hua_an_niu_52"
+          :class="[通话状态.扬声器 ? 'tong_hua_an_niu_ji_huo' : 'tong_hua_an_niu_ban_tou', 按压元素 === '通话扬声器' ? 'an_niu_an_xia' : '']"
+          @mousedown="按下元素('通话扬声器')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchstart="按下元素('通话扬声器')"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="通话状态.扬声器 = !通话状态.扬声器"
+        >
+          <zi-ti-tu-biao class="tu_biao_22 yan_se_bai" :名称="通话状态.模式 === 'video' ? 'cameraswitch' : 'volume_up'"></zi-ti-tu-biao>
+        </view>
+        <text class="wen_ben_biao_qian_xiao yan_se_ti_shi_wen jj_t_4">{{ 通话状态.模式 === 'video' ? '切换镜头' : '扬声器' }}</text>
+      </view>
+    </view>
+  </view>
+
+  <view v-else-if="当前子页面 === '转账'" class="quan_ping_zhuan_zhang_ye">
+    <view class="ding_bu_dao_hang">
+      <view class="dao_hang_nei_rong">
+        <view
+          class="tu_biao_an_niu"
+          :class="按压元素 === '转账返回' ? 'an_niu_an_xia' : ''"
+          @mousedown="按下元素('转账返回')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchstart="按下元素('转账返回')"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="当前子页面 = '聊天'"
+        >
+          <zi-ti-tu-biao class="tu_biao_20 yan_se_ci_wen" 名称="arrow_back"></zi-ti-tu-biao>
+        </view>
+        <text class="wen_ben_biao_ti_xiao yan_se_zhu_wen">{{ 是否群聊 ? '向群成员转账' : '转账积分' }}</text>
+        <view class="tu_biao_an_niu tu_biao_an_niu_tou_ming"></view>
+      </view>
+    </view>
+
+    <view class="zhuan_zhang_zhu_ti">
+      <view v-if="是否群聊" class="zhuan_zhang_ka_pian">
+        <view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
+          <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">选择收款群成员</text>
+          <text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi">共 {{ 全部群成员.length }} 人</text>
+        </view>
+
+        <view class="cheng_yuan_yi_xuan_tiao jj_t_12">
+          <view class="heng_pai dui_qi_zhong zhan_man">
+            <view class="cheng_yuan_shou_zi_mu cheng_yuan_shou_zi_mu_ji_huo">
+              <text class="wen_ben_biao_qian_xiao yan_se_bai">{{ 当前收款成员对象.名称.slice(0, 1) }}</text>
+            </view>
+            <view class="shu_pai zhan_man jj_l_8">
+              <text class="wen_ben_biao_qian_zhong yan_se_zhu_wen wen_ben_sheng_lve">{{ 当前收款成员对象.名称 }}</text>
+              <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_t_2">{{ 当前收款成员对象.分工 }} · 当前收款人</text>
+            </view>
+          </view>
+          <zi-ti-tu-biao class="tu_biao_18 yan_se_zhu_se jj_l_8" 名称="check_circle"></zi-ti-tu-biao>
+        </view>
+
+        <view class="cheng_yuan_sou_suo_he jj_t_12" :class="成员搜索聚焦 ? 'cheng_yuan_sou_suo_ju_jiao' : ''">
+          <zi-ti-tu-biao class="tu_biao_18 yan_se_ci_wen" 名称="search"></zi-ti-tu-biao>
+          <input
+            v-model="成员搜索词"
+            class="cheng_yuan_sou_suo_shu_ru jj_l_8"
+            placeholder="搜索群成员昵称或分工（支持 100+ 成员）"
+            type="text"
+            @focus="成员搜索聚焦 = true"
+            @blur="成员搜索聚焦 = false"
+          />
+          <view v-if="成员搜索词" class="biao_qing_an_niu_32 jj_l_4" @click="成员搜索词 = ''">
+            <zi-ti-tu-biao class="tu_biao_16 yan_se_ci_wen" 名称="close"></zi-ti-tu-biao>
+          </view>
+        </view>
+
+        <view class="heng_pai dui_qi_zhong liang_duan_dui_qi jj_t_12">
+          <text class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi">
+            {{ 成员搜索词 ? '匹配 ' + 筛选群成员.length + ' 位成员' : '全部成员 · 滑动或搜索快速定位' }}
+          </text>
+        </view>
+
+        <view class="cheng_yuan_gun_dong_lie_biao jj_t_8">
+          <view
+            v-for="成员 in 筛选群成员"
+            :key="成员.名称"
+            class="cheng_yuan_hang_an_niu"
+            :class="[转账状态.收款人 === 成员.名称 ? 'cheng_yuan_hang_an_niu_ji_huo' : '', 成员 !== 筛选群成员[0] ? 'jj_t_6' : '']"
+            :data-key="成员.名称" @click="选择收款成员"
+          >
+            <view class="heng_pai dui_qi_zhong zhan_man">
+              <view
+                class="cheng_yuan_shou_zi_mu"
+                :class="转账状态.收款人 === 成员.名称 ? 'cheng_yuan_shou_zi_mu_ji_huo' : ''"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="转账状态.收款人 === 成员.名称 ? 'yan_se_bai' : 'yan_se_ci_wen'">
+                  {{ 成员.名称.slice(0, 1) }}
+                </text>
+              </view>
+              <view class="shu_pai dui_qi_shang zhan_man jj_l_10">
+                <text class="wen_ben_biao_qian_zhong yan_se_zhu_wen wen_ben_sheng_lve">{{ 成员.名称 }}</text>
+                <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_t_2">{{ 成员.分工 }}</text>
+              </view>
+            </view>
+            <zi-ti-tu-biao
+              class="tu_biao_18 jj_l_8"
+              :class="转账状态.收款人 === 成员.名称 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'"
+              :名称="转账状态.收款人 === 成员.名称 ? 'radio_button_checked' : 'radio_button_unchecked'"
+            ></zi-ti-tu-biao>
+          </view>
+        </view>
+      </view>
+
+      <view v-else class="zhuan_zhang_ka_pian">
+        <view class="heng_pai dui_qi_zhong">
+          <view class="tou_xiang_36 se_kuai_lv">
+            <text class="wen_ben_biao_qian_da yan_se_zhu_se">林</text>
+          </view>
+          <view class="shu_pai zhan_man jj_l_12">
+            <text class="wen_ben_biao_qian_da yan_se_zhu_wen">林栖 · Maya</text>
+            <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen jj_t_2">领客 · LinkQuest 创作者 · 账户安全已核验</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="zhuan_zhang_ka_pian jj_t_14">
+        <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">转账积分数量</text>
+        <view class="heng_pai dui_qi_zhong jj_t_12">
+          <text class="wen_ben_zhan_shi_da yan_se_zhu_se deng_kuan_shu_zi">{{ 转账状态.金额 }} PTS</text>
+        </view>
+        <view class="heng_pai jj_t_12">
+          <view
+            v-for="额度 in [50, 100, 200]"
+            :key="额度"
+            class="xuan_xiang_jiao_nang"
+            :class="[转账状态.金额 === 额度 ? 'xuan_xiang_jiao_nang_ji_huo' : '', 额度 !== 50 ? 'jj_l_8' : '', 按压元素 === '转账额度-' + 额度 ? 'an_niu_an_xia' : '']"
+            :data-group="'转账额度'"
+            :data-key="额度"
+            @mousedown="按下额度选项事件"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchstart="按下额度选项事件"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="选择额度选项事件"
+          >
+            <text class="wen_ben_biao_qian_zhong deng_kuan_shu_zi" :class="转账状态.金额 === 额度 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">
+              {{ 额度 }} PTS
+            </text>
+          </view>
+        </view>
+      </view>
+
+      <view class="zhuan_zhang_ka_pian jj_t_14">
+        <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">转账备注</text>
+        <textarea
+          v-model="转账状态.备注"
+          class="tan_chuang_wen_ben_yu jj_t_12"
+          :class="转账备注聚焦 ? 'tan_chuang_wen_ben_yu_ju_jiao' : ''"
+          placeholder="添加打赏备注（如：动态眨眼帧额外奖励）"
+          rows="3"
+          @focus="转账备注聚焦 = true"
+          @blur="转账备注聚焦 = false"
+        ></textarea>
+      </view>
+    </view>
+
+    <view class="zhuan_zhang_di_bu">
+      <view
+        class="an_niu_man_kuan_zhu_se"
+        :class="按压元素 === '确认转账' ? 'an_niu_an_xia' : ''"
+        @mousedown="按下元素('确认转账')"
+        @mouseup="松开元素"
+        @mouseleave="松开元素"
+        @touchstart="按下元素('确认转账')"
+        @touchend="松开元素"
+        @touchcancel="松开元素"
+        @click="确认发起转账"
+      >
+        <text class="wen_ben_biao_qian_da yan_se_bai deng_kuan_shu_zi">
+          {{ 是否群聊 ? '向 ' + 转账状态.收款人 + ' 转账 ' + 转账状态.金额 + ' PTS' : '确认转账 ' + 转账状态.金额 + ' PTS' }}
+        </text>
+      </view>
+    </view>
+  </view>
+
+  <view v-else-if="当前子页面 === '红包'" class="quan_ping_zhuan_zhang_ye">
+    <view class="ding_bu_dao_hang">
+      <view class="dao_hang_nei_rong">
+        <view
+          class="tu_biao_an_niu"
+          :class="按压元素 === '红包返回' ? 'an_niu_an_xia' : ''"
+          @mousedown="按下元素('红包返回')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchstart="按下元素('红包返回')"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="当前子页面 = '聊天'"
+        >
+          <zi-ti-tu-biao class="tu_biao_20 yan_se_ci_wen" 名称="arrow_back"></zi-ti-tu-biao>
+        </view>
+        <text class="wen_ben_biao_ti_xiao yan_se_zhu_wen">{{ 是否群聊 ? '发群积分红包' : '发积分红包' }}</text>
+        <view class="tu_biao_an_niu tu_biao_an_niu_tou_ming"></view>
+      </view>
+    </view>
+
+    <view class="zhuan_zhang_zhu_ti">
+      <view class="zhuan_zhang_ka_pian">
+        <view class="shu_pai">
+          <text class="wen_ben_biao_qian_da yan_se_zhu_wen">{{ 是否群聊 ? ('发往 ' + 当前标题 + '（' + 全部群成员.length + ' 人）') : '发给 林栖 · Maya' }}</text>
+          <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen jj_t_2">发出后聊天卡片将隐藏 PTS 额度，拆开后可见</text>
+        </view>
+      </view>
+
+      <view v-if="是否群聊" class="zhuan_zhang_ka_pian jj_t_14">
+        <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">红包类型与个数</text>
+        <view class="heng_pai jj_t_12">
+          <view
+            class="xuan_xiang_jiao_nang"
+            :class="[红包状态.红包类型 === '拼手气' ? 'xuan_xiang_jiao_nang_ji_huo' : '', 按压元素 === '拼手气' ? 'an_niu_an_xia' : '']"
+            @mousedown="按下元素('拼手气')"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchstart="按下元素('拼手气')"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="红包状态.红包类型 = '拼手气'"
+          >
+            <text class="wen_ben_biao_qian_zhong" :class="红包状态.红包类型 === '拼手气' ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">拼手气红包</text>
+          </view>
+          <view
+            class="xuan_xiang_jiao_nang jj_l_8"
+            :class="[红包状态.红包类型 === '普通' ? 'xuan_xiang_jiao_nang_ji_huo' : '', 按压元素 === '普通红包' ? 'an_niu_an_xia' : '']"
+            @mousedown="按下元素('普通红包')"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchstart="按下元素('普通红包')"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="红包状态.红包类型 = '普通'"
+          >
+            <text class="wen_ben_biao_qian_zhong" :class="红包状态.红包类型 === '普通' ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">普通等额红包</text>
+          </view>
+        </view>
+        <view class="heng_pai jj_t_12">
+          <view
+            v-for="个数 in [2, 3, 5]"
+            :key="个数"
+            class="xuan_xiang_jiao_nang"
+            :class="[红包状态.个数 === 个数 ? 'xuan_xiang_jiao_nang_ji_huo' : '', 个数 !== 2 ? 'jj_l_8' : '', 按压元素 === '红包个数-' + 个数 ? 'an_niu_an_xia' : '']"
+            :data-group="'红包个数'"
+            :data-key="个数"
+            @mousedown="按下额度选项事件"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchstart="按下额度选项事件"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="选择额度选项事件"
+          >
+            <text class="wen_ben_biao_qian_zhong deng_kuan_shu_zi" :class="红包状态.个数 === 个数 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">
+              {{ 个数 }} 个
+            </text>
+          </view>
+        </view>
+      </view>
+
+      <view class="zhuan_zhang_ka_pian jj_t_14">
+        <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">{{ 是否群聊 ? '红包总积分额度' : '红包积分额度' }}</text>
+        <view class="heng_pai dui_qi_zhong jj_t_12">
+          <text class="wen_ben_zhan_shi_da yan_se_wei_xian deng_kuan_shu_zi">{{ 红包状态.金额 }} PTS</text>
+        </view>
+        <view class="heng_pai jj_t_12">
+          <view
+            v-for="额度 in [20, 50, 100]"
+            :key="额度"
+            class="xuan_xiang_jiao_nang"
+            :class="[红包状态.金额 === 额度 ? 'xuan_xiang_jiao_nang_ji_huo' : '', 额度 !== 20 ? 'jj_l_8' : '', 按压元素 === '红包额度-' + 额度 ? 'an_niu_an_xia' : '']"
+            :data-group="'红包额度'"
+            :data-key="额度"
+            @mousedown="按下额度选项事件"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchstart="按下额度选项事件"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="选择额度选项事件"
+          >
+            <text class="wen_ben_biao_qian_zhong deng_kuan_shu_zi" :class="红包状态.金额 === 额度 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">
+              {{ 额度 }} PTS
+            </text>
+          </view>
+        </view>
+      </view>
+
+      <view class="zhuan_zhang_ka_pian jj_t_14">
+        <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">红包祝福语</text>
+        <textarea
+          v-model="红包状态.备注"
+          class="tan_chuang_wen_ben_yu jj_t_12"
+          :class="红包备注聚焦 ? 'tan_chuang_wen_ben_yu_ju_jiao' : ''"
+          placeholder="恭喜发财，大吉大利"
+          rows="3"
+          @focus="红包备注聚焦 = true"
+          @blur="红包备注聚焦 = false"
+        ></textarea>
+      </view>
+    </view>
+
+    <view class="zhuan_zhang_di_bu">
+      <view
+        class="an_niu_man_kuan_hong_bao"
+        :class="按压元素 === '发送红包' ? 'an_niu_an_xia' : ''"
+        @mousedown="按下元素('发送红包')"
+        @mouseup="松开元素"
+        @mouseleave="松开元素"
+        @touchstart="按下元素('发送红包')"
+        @touchend="松开元素"
+        @touchcancel="松开元素"
+        @click="确认发送红包"
+      >
+        <text class="wen_ben_biao_qian_da yan_se_bai deng_kuan_shu_zi">
+          {{ 是否群聊 ? '塞进群积分红包（' + 红包状态.个数 + ' 个）' : '塞进积分红包' }}
+        </text>
+      </view>
+    </view>
+  </view>
+
+  <view
+    v-if="当前子页面 === '聊天' && 通话状态.在后台 && 通话状态.模式 === 'voice'"
+    class="tong_hua_xuan_fu_yu_yin"
+    :style="{ top: 通话浮窗位置.顶部 + 'px', left: 通话浮窗位置.左侧 + 'px' }"
+    @mousedown="通话浮窗按下($event)"
+    @touchstart="通话浮窗按下($event)"
+    @click="通话浮窗点击"
+  >
+    <zi-ti-tu-biao class="tu_biao_24 yan_se_ti_shi_tu_biao" 名称="call"></zi-ti-tu-biao>
+    <text class="wen_ben_biao_qian_xiao yan_se_ti_shi_wen jj_t_4">通话中</text>
+  </view>
+
+  <view
+    v-else-if="当前子页面 === '聊天' && 通话状态.在后台 && 通话状态.模式 === 'video'"
+    class="tong_hua_xuan_fu_shi_pin"
+    :style="{ top: 通话浮窗位置.顶部 + 'px', left: 通话浮窗位置.左侧 + 'px' }"
+    @mousedown="通话浮窗按下($event)"
+    @touchstart="通话浮窗按下($event)"
+    @click="通话浮窗点击"
+  >
+    <view class="tu_pian_pu_man se_kuai_shen_lv">
+      <text class="wen_ben_biao_qian_da yan_se_bai">林</text>
+    </view>
+  </view>
+
+  <view v-if="大图预览.打开" class="tan_chuang_zhe_zhao_quan_ping" @click="大图预览.打开 = false">
+    <view class="da_tu_yu_lan_ka">
+      <view
+        class="da_tu_yu_lan_tu"
+        :class="当前预览图.色块类 || 'se_kuai_lv'"
+        @click.stop="大图预览.图片列表.length > 1 && 切换大图(1)"
+      >
+        <view v-if="当前预览图.媒体类型 === '视频'" class="shi_pin_bo_fang_an_niu jj_b_6">
+          <zi-ti-tu-biao class="tu_biao_22 yan_se_bai" 名称="play_arrow"></zi-ti-tu-biao>
+        </view>
+        <text class="wen_ben_biao_ti_xiao yan_se_zhu_wen">{{ 当前预览图.描述 || (当前预览图.媒体类型 === '视频' ? '视频占位' : '图片占位') }}</text>
+        <text v-if="当前预览图.媒体类型 === '视频' && 当前预览图.时长" class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi jj_t_6">
+          时长 {{ 当前预览图.时长 }}
+        </text>
+      </view>
+      <view v-if="大图预览.图片列表.length > 1" class="heng_pai dui_qi_zhong ju_zhong jj_t_12">
+        <text class="wen_ben_biao_qian_zhong yan_se_bai deng_kuan_shu_zi">
+          {{ 大图预览.索引 + 1 }} / {{ 大图预览.图片列表.length }}
+        </text>
+      </view>
+    </view>
+  </view>
+
+  <view
+    v-if="消息操作框.打开"
+    class="xiao_xi_cao_zuo_kuang"
+    :style="{ top: 消息操作框.顶部 + 'px', left: 消息操作框.左侧 + 'px' }"
+    @click.stop
+  >
+    <view
+      class="xiao_xi_cao_zuo_an_niu"
+      :class="按压元素 === '复制消息' ? 'an_niu_an_xia' : ''"
+      @mousedown="按下元素('复制消息')"
+      @mouseup="松开元素"
+      @mouseleave="松开元素"
+      @touchstart="按下元素('复制消息')"
+      @touchend="松开元素"
+      @touchcancel="松开元素"
+      @click="复制选中消息"
+    >
+      <zi-ti-tu-biao class="tu_biao_16 yan_se_ti_shi_tu_biao" 名称="content_copy"></zi-ti-tu-biao>
+      <text class="wen_ben_biao_qian_zhong yan_se_ti_shi_wen jj_l_6">复制</text>
+    </view>
+    <view class="xiao_xi_cao_zuo_fen_ge jj_l_4"></view>
+    <view
+      class="xiao_xi_cao_zuo_an_niu jj_l_4"
+      :class="按压元素 === '引用消息' ? 'an_niu_an_xia' : ''"
+      @mousedown="按下元素('引用消息')"
+      @mouseup="松开元素"
+      @mouseleave="松开元素"
+      @touchstart="按下元素('引用消息')"
+      @touchend="松开元素"
+      @touchcancel="松开元素"
+      @click="引用选中消息"
+    >
+      <zi-ti-tu-biao class="tu_biao_16 yan_se_ti_shi_tu_biao" 名称="format_quote"></zi-ti-tu-biao>
+      <text class="wen_ben_biao_qian_zhong yan_se_ti_shi_wen jj_l_6">引用</text>
+    </view>
+  </view>
+
+  <view v-if="修改意见弹窗.打开" class="tan_chuang_zhe_zhao" @click="修改意见弹窗.打开 = false">
+    <view class="tan_chuang_mian_ban" @click.stop>
+      <view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
+        <view class="heng_pai dui_qi_zhong">
+          <zi-ti-tu-biao class="tu_biao_18 yan_se_shen_cheng" 名称="edit_note"></zi-ti-tu-biao>
+          <text class="wen_ben_biao_qian_da yan_se_zhu_wen jj_l_6">反馈问题</text>
+        </view>
+        <view
+          class="tan_chuang_guan_bi_an_niu"
+          :class="按压元素 === '关闭反馈' ? 'an_niu_an_xia' : ''"
+          @mousedown="按下元素('关闭反馈')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchstart="按下元素('关闭反馈')"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="修改意见弹窗.打开 = false"
+        >
+          <zi-ti-tu-biao class="tu_biao_18 yan_se_ci_wen" 名称="close"></zi-ti-tu-biao>
+        </view>
+      </view>
+      <textarea
+        v-model="修改意见弹窗.草稿"
+        class="tan_chuang_wen_ben_yu jj_t_14"
+        :class="修改意见聚焦 ? 'tan_chuang_wen_ben_yu_ju_jiao' : ''"
+        placeholder="请描述需要反馈的问题，提交后委托卡片将更新为「待修改」并移至消息列表底部..."
+        rows="3"
+        @focus="修改意见聚焦 = true"
+        @blur="修改意见聚焦 = false"
+      ></textarea>
+
+      <view class="shu_pai jj_t_14">
+        <view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
+          <text class="wen_ben_biao_qian_zhong yan_se_ci_wen">问题截图 / 视频</text>
+          <text class="wen_ben_biao_qian_xiao yan_se_shen_cheng deng_kuan_shu_zi">{{ 修改意见弹窗.附件列表.length }}/3</text>
+        </view>
+
+        <view class="fan_kui_fu_jian_hang jj_t_8">
+          <view
+            v-for="(附件, 索引) in 修改意见弹窗.附件列表"
+            :key="附件.编号"
+            class="fan_kui_fu_jian_ge"
+            :class="索引 > 0 ? 'jj_l_8' : ''"
+          >
+            <view class="tu_pian_pu_man" :class="附件.色块类 || 'se_kuai_cheng'">
+              <text class="wen_ben_biao_qian_xiao yan_se_shen_cheng">{{ 附件.媒体类型 === '视频' ? '视频' : '图片' }}</text>
+            </view>
+            <view v-if="附件.媒体类型 === '视频'" class="shi_pin_jiao_biao">
+              <zi-ti-tu-biao class="tu_biao_14 yan_se_bai" 名称="videocam"></zi-ti-tu-biao>
+            </view>
+            <view
+              class="fan_kui_fu_jian_shan_chu"
+              :data-key="附件.编号" @click="移除反馈媒体项"
+            >
+              <zi-ti-tu-biao class="tu_biao_14 yan_se_bai" 名称="close"></zi-ti-tu-biao>
+            </view>
+          </view>
+
+          <view
+            v-if="修改意见弹窗.附件列表.length < 3"
+            class="fan_kui_tian_jia_ge"
+            :class="[修改意见弹窗.附件列表.length > 0 ? 'jj_l_8' : '', 按压元素 === '添加反馈媒体' ? 'an_niu_an_xia' : '']"
+            @mousedown="按下元素('添加反馈媒体')"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchstart="按下元素('添加反馈媒体')"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="触发选择反馈媒体"
+          >
+            <zi-ti-tu-biao class="tu_biao_22 yan_se_ci_wen" 名称="add_photo_alternate"></zi-ti-tu-biao>
+            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_t_4">添加</text>
+          </view>
+        </view>
+
+        <view class="heng_pai dui_qi_zhong jj_t_8">
+          <view
+            class="fan_kui_shi_li_an_niu"
+            :class="按压元素 === '示例截图' ? 'an_niu_an_xia' : ''"
+            @mousedown="按下元素('示例截图')"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchstart="按下元素('示例截图')"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="添加示例反馈媒体('图片')"
+          >
+            <zi-ti-tu-biao class="tu_biao_14 yan_se_zhu_se" 名称="image"></zi-ti-tu-biao>
+            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_4">示例截图</text>
+          </view>
+          <view
+            class="fan_kui_shi_li_an_niu jj_l_8"
+            :class="按压元素 === '示例视频' ? 'an_niu_an_xia' : ''"
+            @mousedown="按下元素('示例视频')"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchstart="按下元素('示例视频')"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="添加示例反馈媒体('视频')"
+          >
+            <zi-ti-tu-biao class="tu_biao_14 yan_se_zhu_se" 名称="videocam"></zi-ti-tu-biao>
+            <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_4">示例视频</text>
+          </view>
+        </view>
+      </view>
+
+      <view
+        class="an_niu_man_kuan_jing_gao_zhu jj_t_14"
+        :class="按压元素 === '提交反馈' ? 'an_niu_an_xia' : ''"
+        @mousedown="按下元素('提交反馈')"
+        @mouseup="松开元素"
+        @mouseleave="松开元素"
+        @touchstart="按下元素('提交反馈')"
+        @touchend="松开元素"
+        @touchcancel="松开元素"
+        @click="提交修改意见"
+      >
+        <zi-ti-tu-biao class="tu_biao_18 yan_se_bai" 名称="send"></zi-ti-tu-biao>
+        <text class="wen_ben_biao_qian_zhong yan_se_bai jj_l_6">提交反馈问题</text>
+      </view>
+    </view>
+  </view>
+
+  <view v-if="群投票弹窗" class="tan_chuang_zhe_zhao" @click="群投票弹窗 = false">
+    <view class="tan_chuang_mian_ban" @click.stop>
+      <view class="heng_pai dui_qi_zhong liang_duan_dui_qi">
+        <view class="heng_pai dui_qi_zhong">
+          <zi-ti-tu-biao class="tu_biao_18 yan_se_zhu_se" 名称="how_to_vote"></zi-ti-tu-biao>
+          <text class="wen_ben_biao_qian_da yan_se_zhu_wen jj_l_6">群内快捷投票</text>
+        </view>
+        <view
+          class="tan_chuang_guan_bi_an_niu"
+          :class="按压元素 === '关闭投票' ? 'an_niu_an_xia' : ''"
+          @mousedown="按下元素('关闭投票')"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchstart="按下元素('关闭投票')"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          @click="群投票弹窗 = false"
+        >
+          <zi-ti-tu-biao class="tu_biao_18 yan_se_ci_wen" 名称="close"></zi-ti-tu-biao>
+        </view>
+      </view>
+      <view class="shu_pai jj_t_12">
+        <view
+          v-for="(投票项, 索引) in 投票选项"
+          :key="投票项.标签"
+          class="tan_chuang_lie_biao_hang"
+          :class="[索引 > 0 ? 'jj_t_8' : '', 按压元素 === '投票项-' + 索引 ? 'an_niu_an_xia' : '']"
+          @mouseup="松开元素"
+          @mouseleave="松开元素"
+          @touchend="松开元素"
+          @touchcancel="松开元素"
+          :data-key="投票项.标签" @click="群投票项"
+        >
+          <text class="wen_ben_biao_qian_zhong yan_se_zhu_wen">{{ 投票项.标签 }}</text>
+          <text class="wen_ben_biao_qian_xiao yan_se_zhu_se deng_kuan_shu_zi">{{ 投票项.票数 }} 票</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view v-if="轻提示.可见" class="qing_ti_shi_tiao">
+    <zi-ti-tu-biao class="tu_biao_16 yan_se_ti_shi_tu_biao" 名称="check_circle"></zi-ti-tu-biao>
+    <text class="wen_ben_biao_qian_zhong yan_se_ti_shi_wen jj_l_6">{{ 轻提示.消息 }}</text>
+  </view>
+</view>
+</template>
+
+<style>
+@keyframes sheng_bo_mai_chong {
+  0% { transform: scale(1); opacity: 0.7; }
+  50% { transform: scale(1.22); opacity: 0.25; }
+  100% { transform: scale(1); opacity: 0.7; }
+}
+
+@keyframes sheng_bo_tiao_dong {
+  0% { transform: scaleY(0.38); }
+  35% { transform: scaleY(1.18); }
+  70% { transform: scaleY(0.55); }
+  100% { transform: scaleY(0.38); }
+}
+
+@keyframes tan_chuang_zhe_zhao_dan_ru {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes tan_chuang_shang_hua {
+  0% { opacity: 0; transform: translateY(20px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cao_zuo_kuang_tan_chu {
+  0% { opacity: 0; transform: scale(0.9) translateY(4px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes ti_shi_dan_ru {
+  0% { opacity: 0; transform: translateY(10px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes wei_tuo_xiang_qing_dan_ru {
+  0% { opacity: 0; transform: translateY(-6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.ying_yong_gen {
+  /* 这里不能覆盖 --status-bar-height：顶栏 components/zi_ye_ding_lan 靠它留出状态栏，
+     页面里写死 0px 会让顶栏和它的占位都贴到状态栏下面被遮住 */
+  --window-top: 0px;
+  --window-bottom: 0px;
+  --safe-area-inset-top: env(safe-area-inset-top, 0px);
+  --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-inset-left: env(safe-area-inset-left, 0px);
+  --safe-area-inset-right: env(safe-area-inset-right, 0px);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 440px;
+  min-height: 956px;
+  margin-left: auto;
+  margin-right: auto;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding: 0;
+  background-color: #F8FAF8;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.ye_mian_wai_ke {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 1;
+  box-sizing: border-box;
+}
+
+.shu_pai {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.heng_pai {
+  display: flex;
+  flex-direction: row;
+  box-sizing: border-box;
+}
+
+.heng_pai_huan_hang {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+}
+
+.zhan_man {
+  flex: 1;
+  min-width: 0;
+}
+
+.dui_qi_zhong {
+  align-items: center;
+}
+
+.dui_qi_shang {
+  align-items: flex-start;
+}
+
+.liang_duan_dui_qi {
+  justify-content: space-between;
+}
+
+.ju_zhong {
+  justify-content: center;
+}
+
+.kao_you {
+  justify-content: flex-end;
+}
+
+.jj_t_2 { margin-top: 2px; }
+.jj_t_3 { margin-top: 3px; }
+.jj_t_4 { margin-top: 4px; }
+.jj_t_6 { margin-top: 6px; }
+.jj_t_8 { margin-top: 8px; }
+.jj_t_10 { margin-top: 10px; }
+.jj_t_12 { margin-top: 12px; }
+.jj_t_14 { margin-top: 14px; }
+.jj_t_16 { margin-top: 16px; }
+.jj_t_22 { margin-top: 22px; }
+
+.jj_l_2 { margin-left: 2px; }
+.jj_l_3 { margin-left: 3px; }
+.jj_l_4 { margin-left: 4px; }
+.jj_l_6 { margin-left: 6px; }
+.jj_l_8 { margin-left: 8px; }
+.jj_l_10 { margin-left: 10px; }
+.jj_l_12 { margin-left: 12px; }
+.jj_l_16 { margin-left: 16px; }
+
+.jj_b_14 { margin-bottom: 14px; }
+.jj_b_6 { margin-bottom: 6px; }
+
+.ding_bu_dao_hang {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  max-width: 440px;
+  z-index: 20;
+  background-color: rgba(255, 255, 255, 0.96);
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+/* 顶栏「下方」插槽的包裹层：只负责把委托栏和归档横幅竖着排，量高度也量它 */
+.ding_bu_xia_fang {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.dao_hang_nei_rong {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 440px;
+  height: 60px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 16px;
+  padding-right: 16px;
+  box-sizing: border-box;
+}
+
+.tu_biao_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background-color: #F2F4F2;
+  border-width: 0;
+  padding: 0;
+  flex-shrink: 0;
+  transition-property: transform, opacity, background-color;
+  transition-duration: 150ms;
+}
+
+.tu_biao_an_niu_tou_ming {
+  background-color: transparent;
+}
+
+.tou_xiang_36 {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.tou_xiang_88 {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 9999px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.qun_tou_xiang_kuang {
+  display: flex;
+  flex-direction: column;
+  width: 36px;
+  height: 36px;
+  padding: 2px;
+  border-radius: 12px;
+  background-color: #F2F4F2;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.qun_tou_xiang_hang {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  min-height: 0;
+}
+
+.qun_tou_xiang_ge {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.se_kuai_lv { background-color: #E8F3E8; }
+.se_kuai_lan { background-color: #E3ECF5; }
+.se_kuai_cheng { background-color: #FDF3E7; }
+.se_kuai_hui { background-color: #ECEEEC; }
+.se_kuai_shen_lv { background-color: #59A55D; }
+
+.ren_shu_biao_qian {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-left: 8px;
+  padding-right: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 9999px;
+  background-color: #E8F3E8;
+  flex-shrink: 0;
+}
+
+.gui_dang_di_bu_tiao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-top: 12px;
+  padding-bottom: 14px;
+  background-color: #F2F4F2;
+  border-top-width: 1px;
+  border-top-style: solid;
+  border-top-color: #E1E3E1;
+  box-sizing: border-box;
+}
+
+.gui_dang_xiang_qing_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-left: 10px;
+  padding-right: 10px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-radius: 9999px;
+  background-color: #FFFFFF;
+  border-width: 0;
+  flex-shrink: 0;
+}
+
+.pai_fa_wei_tuo_ka {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background-color: #FFFFFF;
+  border-radius: 14px;
+  padding: 12px 14px;
+  border-left-width: 3px;
+  border-left-style: solid;
+  border-left-color: #59A55D;
+  box-sizing: border-box;
+}
+
+.pai_fa_biao_qian {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-left: 8px;
+  padding-right: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 9999px;
+  background-color: #E8F3E8;
+  flex-shrink: 0;
+}
+
+.xiao_xi_liu_zhu_ti {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-top: 12px;
+  padding-bottom: 16px;
+  background-color: #F8FAF8;
+  box-sizing: border-box;
+}
+
+.kong_xiao_xi_zhan_wei {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 180px;
+  padding: 24px 16px;
+  box-sizing: border-box;
+}
+
+.kong_xiao_xi_tu_biao_he {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 9999px;
+  background-color: #ECEEEC;
+}
+
+.hui_fu_shi_li_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  margin-top: 14px;
+  padding-left: 14px;
+  padding-right: 14px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  border-radius: 9999px;
+  border-width: 0;
+  background-color: #E8F3E8;
+}
+
+.xi_tong_jiao_nang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  flex-shrink: 1;
+  max-width: 384px;
+  background-color: #FFFFFF;
+  padding-left: 12px;
+  padding-right: 12px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-radius: 9999px;
+  box-sizing: border-box;
+}
+
+.shi_jian_jiao_nang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  background-color: #FFFFFF;
+  padding-left: 10px;
+  padding-right: 10px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 9999px;
+}
+
+.xiao_xi_lie_dui_fang {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-shrink: 1;
+  max-width: 280px;
+  box-sizing: border-box;
+}
+
+.xiao_xi_lie_dui_fang_kuan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-shrink: 1;
+  max-width: 300px;
+  box-sizing: border-box;
+}
+
+.xiao_xi_lie_wo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-shrink: 1;
+  max-width: 280px;
+  box-sizing: border-box;
+}
+
+/* 新消息入场：靠 class 切换驱动 transition，不用 CSS animation。
+   App 端 animation 在「元素刚插入 DOM」这个时机上不可靠（补了 animation-fill-mode 仍然首帧闪），
+   换成「先带起始态 class 渲染、隔一帧摘掉」就稳定得多。
+   xiao_xi_ru_chang 提供过渡，xiao_xi_jin_ru_qi_shi 是起始态，摘掉后回到正常样式。 */
+.xiao_xi_ru_chang {
+  transition-property: transform, opacity;
+  transition-duration: 240ms;
+  transition-timing-function: ease-out;
+}
+
+.xiao_xi_jin_ru_qi_shi {
+  opacity: 0;
+  transform: translateY(12px) scale(0.96);
+}
+
+.qun_tou_xiang_pian_yi {
+  margin-top: 20px;
+}
+
+.wo_de_tou_xiang_yuan {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  background-color: rgba(165, 245, 164, 0.5);
+  flex-shrink: 0;
+}
+
+.jiao_se_biao_qian {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-left: 6px;
+  padding-right: 6px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.jiao_se_biao_qian_lv { background-color: rgba(165, 245, 164, 0.4); }
+.jiao_se_biao_qian_lan { background-color: rgba(180, 212, 255, 0.5); }
+
+.hui_hua_qi_pao_dui_fang {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex-shrink: 1;
+  background-color: #FFFFFF;
+  padding-left: 14px;
+  padding-right: 14px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  border-radius: 16px;
+  box-sizing: border-box;
+}
+
+.hui_hua_qi_pao_wo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex-shrink: 1;
+  background-color: #59A55D;
+  padding-left: 14px;
+  padding-right: 14px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  border-radius: 16px;
+  box-sizing: border-box;
+}
+
+.bo_shi_1 { animation-duration: 680ms; }
+.bo_shi_2 { animation-duration: 820ms; }
+.bo_shi_3 { animation-duration: 940ms; }
+
+.bo_yan_0 { animation-delay: 0ms; }
+.bo_yan_1 { animation-delay: 90ms; }
+.bo_yan_2 { animation-delay: 180ms; }
+.bo_yan_3 { animation-delay: 270ms; }
+.bo_yan_4 { animation-delay: 360ms; }
+.bo_yan_5 { animation-delay: 140ms; }
+.bo_yan_6 { animation-delay: 230ms; }
+.bo_yan_7 { animation-delay: 320ms; }
+
+.yu_yin_wei_du_dian {
+  display: flex;
+  flex-direction: column;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: #BA1A1A;
+  flex-shrink: 0;
+}
+
+.yin_yong_du_li_dui_fang {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  max-width: 264px;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 10px;
+  padding-right: 12px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  border-radius: 12px;
+  background-color: #ECEEEC;
+  box-sizing: border-box;
+}
+
+.yin_yong_du_li_wo {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  max-width: 264px;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 10px;
+  padding-right: 12px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  border-radius: 12px;
+  background-color: #E8F3E8;
+  box-sizing: border-box;
+}
+
+.yin_yong_tiao_dui_fang {
+  display: flex;
+  flex-direction: column;
+  width: 3px;
+  border-radius: 9999px;
+  background-color: #1F6C2C;
+  flex-shrink: 0;
+}
+
+.yin_yong_tiao_wo {
+  display: flex;
+  flex-direction: column;
+  width: 3px;
+  border-radius: 9999px;
+  background-color: #1F6C2C;
+  flex-shrink: 0;
+}
+
+.tu_pian_pu_man {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.shi_pin_bo_fang_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: rgba(25, 28, 27, 0.56);
+}
+
+.an_niu_man_kuan_hong_bao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: #D63227;
+  border-width: 0;
+}
+
+.cheng_yuan_yi_xuan_tiao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: #E8F3E8;
+  box-sizing: border-box;
+}
+
+.cheng_yuan_sou_suo_he {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  height: 38px;
+  padding-left: 12px;
+  padding-right: 10px;
+  border-radius: 10px;
+  background-color: #F2F4F2;
+  box-sizing: border-box;
+  transition-property: background-color;
+  transition-duration: 180ms;
+}
+
+.cheng_yuan_sou_suo_ju_jiao {
+  background-color: #E8F3E8;
+}
+
+.cheng_yuan_sou_suo_shu_ru {
+  flex: 1;
+  min-width: 0;
+  background-color: transparent;
+  border-width: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 15px;
+  line-height: 22px;
+  color: #191C1B;
+}
+
+.cheng_yuan_gun_dong_lie_biao {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 212px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.cheng_yuan_hang_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background-color: #F8FAF8;
+  border-width: 0;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.cheng_yuan_hang_an_niu_ji_huo {
+  background-color: #E8F3E8;
+}
+
+.cheng_yuan_shou_zi_mu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background-color: #E1E3E1;
+  flex-shrink: 0;
+}
+
+.cheng_yuan_shou_zi_mu_ji_huo {
+  background-color: #59A55D;
+}
+
+.yuan_jiao_zuo_dan { border-top-left-radius: 4px; }
+.yuan_jiao_zuo_shou { border-top-left-radius: 4px; border-bottom-left-radius: 8px; }
+.yuan_jiao_zuo_zhong { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+.yuan_jiao_zuo_wei { border-top-left-radius: 8px; border-bottom-left-radius: 4px; }
+.yuan_jiao_you_dan { border-top-right-radius: 4px; }
+.yuan_jiao_you_shou { border-top-right-radius: 4px; border-bottom-right-radius: 8px; }
+.yuan_jiao_you_zhong { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+.yuan_jiao_you_wei { border-top-right-radius: 8px; border-bottom-right-radius: 4px; }
+
+.jie_suan_ka_pian {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background-color: #FFFFFF;
+  border-radius: 12px;
+  padding: 14px;
+  box-sizing: border-box;
+}
+
+.fan_kui_fu_jian_hang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.fan_kui_fu_jian_ge {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  background-color: #F2F4F2;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.fan_kui_fu_jian_shan_chu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background-color: rgba(25, 28, 27, 0.72);
+  border-width: 0;
+  padding: 0;
+}
+
+.fan_kui_tian_jia_ge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  background-color: #F8FAF8;
+  border-width: 1px;
+  border-style: dashed;
+  border-color: #C3C9C2;
+  flex-shrink: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.fan_kui_shi_li_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background-color: #F2F4F2;
+  border-width: 0;
+}
+
+.an_niu_man_kuan_zhu_se {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding-top: 11px;
+  padding-bottom: 11px;
+  border-radius: 8px;
+  border-width: 0;
+  background-color: #1F6C2C;
+}
+
+.an_niu_man_kuan_jing_gao_zhu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding-top: 11px;
+  padding-bottom: 11px;
+  border-radius: 8px;
+  border-width: 0;
+  background-color: #ECA23F;
+}
+
+.di_bu_zhan_wei {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 67px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.di_bu_shu_ru_lan {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  max-width: 440px;
+  z-index: 30;
+  background-color: #FFFFFF;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  overflow: visible;
+}
+
+.yin_yong_hui_fu_wai_kuang {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-top: 8px;
+  padding-bottom: 4px;
+  background-color: #FFFFFF;
+  border-top-width: 1px;
+  border-top-style: solid;
+  border-top-color: #ECEEEC;
+  box-sizing: border-box;
+}
+
+.yin_yong_hui_fu_ka {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: space-between;
+  width: 100%;
+  padding-left: 10px;
+  padding-right: 10px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  border-radius: 12px;
+  background-color: #F2F4F2;
+  box-sizing: border-box;
+}
+
+.yin_yong_guan_bi_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background-color: #E1E3E1;
+  border-width: 0;
+  padding: 0;
+  align-self: center;
+  flex-shrink: 0;
+}
+
+/* 弹出 / 收回过渡与设计稿一致：height + opacity 240ms，高度由内联 style 给（弹出层高度），这里不写死。
+   键盘参与时必须关掉过渡：键盘弹出收起时 bottom 一步步变、弹出层反向补齐，两者要同一帧到位；
+   这时给高度加过渡会让弹出层慢半拍，输入行先沉下去再被顶回来，看起来就是底栏又播了一遍升高动画。
+   所以键盘动画全程（键盘高 > 0 或 键盘过渡中）挂 .kuo_zhan_chou_ti_gen_sui_jian_pan，纯面板开关才有过渡。 */
+.kuo_zhan_chou_ti_wai_ke {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  opacity: 0;
+  overflow: hidden;
+  background-color: #F8FAF8;
+  border-top-width: 0px;
+  border-top-style: solid;
+  border-top-color: #ECEEEC;
+  box-sizing: border-box;
+  transition-property: height, opacity;
+  transition-duration: 240ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kuo_zhan_chou_ti_kai {
+  opacity: 1;
+  border-top-width: 1px;
+}
+
+.kuo_zhan_chou_ti_gen_sui_jian_pan {
+  transition-property: none;
+}
+
+.kuo_zhan_chou_ti_nei_rong {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-top: 16px;
+  padding-bottom: 24px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.mo_ni_jian_pan_rong_qi {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.mo_ni_jian_pan_ding_tiao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.mo_ni_jian_pan_shou_qi {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-left: 10px;
+  padding-right: 10px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  border-radius: 9999px;
+  background-color: #ECEEEC;
+  border-width: 0;
+}
+
+.mo_ni_jian_pan_hang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.mo_ni_jian_pan_jian {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  height: 30px;
+  border-radius: 8px;
+  background-color: #FFFFFF;
+  border-bottom-width: 1px;
+  border-bottom-style: solid;
+  border-bottom-color: #D5DBD5;
+  box-sizing: border-box;
+}
+
+.mo_ni_jian_pan_gong_neng {
+  flex: 1.4;
+  background-color: #E8F3E8;
+}
+
+.mo_ni_jian_pan_kong_ge {
+  flex: 3.2;
+}
+
+.mo_ni_jian_pan_fa_song {
+  flex: 1.7;
+  background-color: #1F6C2C;
+  border-bottom-color: #154B1E;
+  border-width: 0;
+}
+
+.gong_ju_wang_ge_xiang {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 25%;
+  margin-bottom: 12px;
+  padding: 0;
+  border-width: 0;
+  background-color: transparent;
+  box-sizing: border-box;
+}
+
+.gong_ju_tu_biao_kuai {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background-color: #FFFFFF;
+}
+
+.biao_qing_wang_ge_xiang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 16.66%;
+  height: 40px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  border-width: 0;
+  background-color: transparent;
+  box-sizing: border-box;
+}
+
+.shu_ru_hang_bao_zhuang {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  position: relative;
+  width: 100%;
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-top: 10px;
+  padding-bottom: 12px;
+  background-color: #FFFFFF;
+  border-top-width: 1px;
+  border-top-style: solid;
+  border-top-color: #ECEEEC;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.yu_yin_ti_shi_kuai {
+  display: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  right: 16px;
+  width: 88px;
+  z-index: 12;
+  border-width: 0;
+  pointer-events: none;
+  box-sizing: border-box;
+  transition-property: opacity, transform, background-color, box-shadow;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.yu_yin_ti_shi_zhuan_wen_zi {
+  flex-direction: row;
+  bottom: 12px;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: #E8F3E8;
+  box-shadow: 0 4px 12px rgba(31, 108, 44, 0.10);
+  opacity: 0;
+  transform: translateX(12px) scale(0.84);
+}
+
+.yu_yin_ti_shi_li_ji_fa_song {
+  flex-direction: column;
+  bottom: 66px;
+  height: 60px;
+  border-radius: 20px;
+  background-color: #F2F4F2;
+  box-shadow: 0 6px 16px rgba(25, 28, 27, 0.10);
+  opacity: 0;
+  transform: translateY(16px) scale(0.84);
+}
+
+.yu_yin_ti_shi_xian {
+  display: flex;
+  opacity: 1;
+  transform: translate(0, 0) scale(1);
+}
+
+.yu_yin_ti_shi_ming_zhong {
+  background-color: #1F6C2C;
+  box-shadow: 0 8px 20px rgba(31, 108, 44, 0.24);
+  transform: translate(0, 0) scale(1.06);
+}
+
+.yuan_xing_an_niu_40 {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  border-width: 0;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.yuan_xing_an_niu_qian_hui { background-color: #F8FAF8; }
+.yuan_xing_an_niu_zhu_se { background-color: #1F6C2C; }
+.yuan_xing_an_niu_wei_xian { background-color: #BA1A1A; }
+
+.he_bing_cao_zuo_an_niu {
+  position: relative;
+  overflow: hidden;
+  transition-property: background-color, transform;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.he_bing_tu_biao_ceng {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  transition-property: opacity, transform;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.he_bing_tu_biao_xian {
+  display: flex;
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+.he_bing_tu_biao_yin_jia {
+  display: none;
+  opacity: 0;
+  transform: scale(0.45) rotate(-90deg);
+  pointer-events: none;
+}
+
+.he_bing_tu_biao_yin_fa {
+  display: none;
+  opacity: 0;
+  transform: scale(0.45) rotate(-45deg);
+  pointer-events: none;
+}
+
+.shu_ru_zuo_ce_rong_qi {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.shu_ru_jiao_nang_he {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  background-color: #F8FAF8;
+  border-radius: 16px;
+  padding-left: 12px;
+  padding-right: 12px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  box-sizing: border-box;
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition-property: opacity, transform, background-color;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shu_ru_jiao_nang_ju_jiao {
+  background-color: #F2F4F2;
+}
+
+.shu_ru_jiao_nang_yin_cang {
+  max-height: 44px;
+  overflow: hidden;
+  display: none;
+  opacity: 0;
+  transform: scale(0.94) translateY(4px);
+  pointer-events: none;
+}
+
+.an_zhu_shuo_hua_an_niu {
+  display: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 44px;
+  background-color: #F2F4F2;
+  border-radius: 16px;
+  border-width: 0;
+  padding-left: 14px;
+  padding-right: 14px;
+  box-sizing: border-box;
+  opacity: 0;
+  transform: scale(0.94) translateY(-4px);
+  pointer-events: none;
+  transition-property: opacity, transform, background-color;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.an_zhu_shuo_hua_xian {
+  display: flex;
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  pointer-events: auto;
+}
+
+.an_zhu_shuo_hua_ji_huo {
+  background-color: #E8F3E8;
+  transform: scale(0.98);
+}
+
+.an_zhu_shuo_hua_qu_xiao {
+  background-color: #FFDAD6;
+  transform: scale(0.97);
+}
+
+.an_zhu_lu_yin_tu_biao_he {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background-color: #E8F3E8;
+  flex-shrink: 0;
+  transition-property: background-color, transform;
+  transition-duration: 180ms;
+}
+
+.lu_yin_sheng_bo_hang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.lu_yin_sheng_bo_tiao {
+  display: flex;
+  flex-direction: column;
+  width: 3px;
+  border-radius: 9999px;
+  background-color: #1F6C2C;
+  transform-origin: center;
+}
+
+.lu_yin_sheng_bo_tiao_qu_xiao {
+  background-color: #BA1A1A;
+}
+
+.liao_tian_wen_ben_yu {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  max-height: 248px;
+  background-color: transparent;
+  border-width: 0;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  color: #191C1B;
+  box-sizing: border-box;
+  transition-property: height;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.biao_qing_an_niu_32 {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  border-width: 0;
+  background-color: transparent;
+  padding: 0;
+  flex-shrink: 0;
+  transition-property: transform, opacity;
+  transition-duration: 150ms;
+}
+
+.tu_biao_xuan_zhuan_guo_du {
+  transition-property: transform, color;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.xuan_zhuan_45 { transform: rotate(45deg); }
+.xuan_zhuan_180 { transform: rotate(180deg); }
+
+.tan_chuang_zhe_zhao {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  max-width: 440px;
+  height: 100%;
+  z-index: 999;
+  background-color: rgba(25, 28, 27, 0.45);
+  animation: tan_chuang_zhe_zhao_dan_ru 180ms ease-out;
+  box-sizing: border-box;
+}
+
+.tan_chuang_zhe_zhao_quan_ping {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  z-index: 9999;
+  background-color: rgba(25, 28, 27, 0.85);
+  animation: tan_chuang_zhe_zhao_dan_ru 180ms ease-out;
+  box-sizing: border-box;
+}
+
+.tan_chuang_mian_ban {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background-color: #FFFFFF;
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  padding: 20px;
+  animation: tan_chuang_shang_hua 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-sizing: border-box;
+}
+
+.tan_chuang_guan_bi_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  background-color: #F2F4F2;
+  border-width: 0;
+  transition-property: transform, opacity, background-color;
+  transition-duration: 150ms;
+}
+
+.tan_chuang_lie_biao_hang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: #F8FAF8;
+  border-width: 0;
+  box-sizing: border-box;
+  transition-property: transform, opacity, background-color;
+  transition-duration: 150ms;
+}
+
+.tan_chuang_wen_ben_yu {
+  width: 100%;
+  border-radius: 12px;
+  background-color: #F8FAF8;
+  border-width: 0;
+  padding: 12px;
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+  color: #191C1B;
+  transition-property: background-color;
+  transition-duration: 180ms;
+}
+
+.tan_chuang_wen_ben_yu_ju_jiao {
+  background-color: #F2F4F2;
+}
+
+.xuan_xiang_jiao_nang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  border-radius: 10px;
+  background-color: #F2F4F2;
+  border-width: 0;
+  transition-property: transform, opacity, background-color;
+  transition-duration: 160ms;
+}
+
+.xuan_xiang_jiao_nang_ji_huo {
+  background-color: #E8F3E8;
+}
+
+.da_tu_yu_lan_ka {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 408px;
+  box-sizing: border-box;
+}
+
+.da_tu_yu_lan_tu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 320px;
+  border-radius: 12px;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.tong_hua_an_niu_52 {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 9999px;
+  border-width: 0;
+  transition-property: transform, opacity, background-color;
+  transition-duration: 150ms;
+}
+
+.tong_hua_an_niu_ban_tou { background-color: rgba(255, 255, 255, 0.16); }
+.tong_hua_an_niu_ji_huo { background-color: #59A55D; }
+
+.xiao_xi_cao_zuo_kuang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: fixed;
+  /* 高于 components/zi_ye_ding_lan 的 z-index 50，长按操作框不能被顶栏盖住 */
+  z-index: 55;
+  background-color: #2E3130;
+  border-radius: 12px;
+  padding: 4px;
+  animation: cao_zuo_kuang_tan_chu 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-sizing: border-box;
+}
+
+.xiao_xi_cao_zuo_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-left: 12px;
+  padding-right: 12px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  border-radius: 8px;
+  border-width: 0;
+  background-color: transparent;
+  transition-property: transform, opacity;
+  transition-duration: 140ms;
+}
+
+.xiao_xi_cao_zuo_fen_ge {
+  display: flex;
+  flex-direction: column;
+  width: 1px;
+  height: 18px;
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.quan_ping_tong_hua_ye {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  max-width: 440px;
+  z-index: 45;
+  padding-left: 20px;
+  padding-right: 20px;
+  padding-top: 20px;
+  padding-bottom: 36px;
+  background-color: #161B17;
+  animation: tan_chuang_zhe_zhao_dan_ru 180ms ease-out;
+  box-sizing: border-box;
+}
+
+.tong_hua_ding_bu_jiao_nang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-left: 12px;
+  padding-right: 12px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.tong_hua_tou_xiang_huan {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 104px;
+  height: 104px;
+  border-radius: 9999px;
+  background-color: rgba(138, 217, 139, 0.22);
+  animation: sheng_bo_mai_chong 1800ms ease-in-out infinite;
+}
+
+.shi_pin_wu_tai {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  margin-top: 16px;
+  margin-bottom: 20px;
+  border-radius: 20px;
+  background-color: #232A24;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.shi_pin_hua_zhong_hua {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 84px;
+  height: 112px;
+  border-radius: 14px;
+  background-color: #313A32;
+}
+
+.tong_hua_xuan_fu_yu_yin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: fixed;
+  width: 84px;
+  height: 84px;
+  /* 高于 components/zi_ye_ding_lan 的 z-index 50，通话悬浮窗不能被顶栏盖住 */
+  z-index: 55;
+  border-radius: 20px;
+  background-color: #1F2921;
+  border-width: 1px;
+  border-style: solid;
+  border-color: rgba(138, 217, 139, 0.38);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  box-sizing: border-box;
+  transition-property: transform, opacity;
+  transition-duration: 150ms;
+}
+
+.tong_hua_xuan_fu_shi_pin {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  width: 108px;
+  height: 156px;
+  /* 高于 components/zi_ye_ding_lan 的 z-index 50，通话悬浮窗不能被顶栏盖住 */
+  z-index: 55;
+  border-radius: 18px;
+  overflow: hidden;
+  background-color: #1F2620;
+  border-width: 1px;
+  border-style: solid;
+  border-color: rgba(138, 217, 139, 0.38);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  box-sizing: border-box;
+  transition-property: transform, opacity;
+  transition-duration: 150ms;
+}
+
+.quan_ping_zhuan_zhang_ye {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  max-width: 440px;
+  z-index: 45;
+  background-color: #F8FAF8;
+  animation: tan_chuang_shang_hua 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-sizing: border-box;
+}
+
+.zhuan_zhang_zhu_ti {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.zhuan_zhang_ka_pian {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background-color: #FFFFFF;
+  border-radius: 16px;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.zhuan_zhang_di_bu {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 14px 16px 20px 16px;
+  background-color: #FFFFFF;
+  border-top-width: 1px;
+  border-top-style: solid;
+  border-top-color: #ECEEEC;
+  box-sizing: border-box;
+}
+
+.qing_ti_shi_tiao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  padding-left: 14px;
+  padding-right: 14px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  border-radius: 9999px;
+  background-color: #2E3130;
+  animation: ti_shi_dan_ru 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.an_niu_an_xia {
+  transform: scale(0.95);
+  opacity: 0.85;
+}
+
+.ka_pian_an_xia {
+  transform: scale(0.985);
+  opacity: 0.92;
+}
+
+.wen_ben_zhan_shi_da {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 34px;
+  line-height: 42px;
+  font-weight: 800;
+  letter-spacing: -0.6px;
+}
+
+.wen_ben_biao_ti_xiao {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+
+.wen_ben_biao_qian_da {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.wen_ben_biao_qian_zhong {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.wen_ben_biao_qian_xiao {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.wen_ben_zheng_wen_zhong {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+}
+
+.wen_ben_zheng_wen_xiao {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+}
+
+.wen_ben_biao_qing_ge {
+  font-size: 22px;
+  line-height: 26px;
+}
+
+.yan_se_zhu_wen { color: #191C1B; }
+.yan_se_zhu_wen_ban_cu { color: #191C1B; font-weight: 600; }
+.yan_se_ci_wen { color: #40493E; }
+.yan_se_zhu_se { color: #1F6C2C; }
+.yan_se_zhu_se_ban_cu { color: #1F6C2C; font-weight: 600; }
+.yan_se_zhu_rong_qi { color: #59A55D; }
+.yan_se_bai { color: #FFFFFF; }
+.yan_se_shen_lv { color: #00360D; }
+.yan_se_lan_zi { color: #3B5C81; }
+.yan_se_cheng { color: #ECA23F; }
+.yan_se_shen_cheng { color: #8A5300; }
+.yan_se_jin_shen { color: #FFFFFF; }
+.yan_se_jin_ci { color: #FFF2D6; }
+.yan_se_jin_wan_cheng { color: #6B4A12; }
+.yan_se_zhong_guo_hong { color: #B82118; }
+.yan_se_zhong_guo_jin { color: #FFE8B8; }
+.yan_se_zhong_guo_qian { color: #FFD7D1; }
+.yan_se_hong_wan_cheng { color: #6E3430; }
+.yan_se_hong_wan_cheng_ci { color: #91534E; }
+.yan_se_wei_xian { color: #BA1A1A; }
+.yan_se_ti_shi_wen { color: #EFF1EF; }
+.yan_se_ti_shi_tu_biao { color: #8AD98B; }
+.yan_se_jin_yong { color: #8A9488; }
+.zi_zhong_ban_cu { font-weight: 600; }
+.wen_ben_sheng_lve { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wen_ben_huan_hang { flex-shrink: 1; min-width: 0; }
+.nei_ju_zuo_you_2 { padding-left: 2px; padding-right: 2px; }
+.wai_ju_ling { margin: 0; }
+
+.tu_biao_zi_ti {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  font-family: 'imZhuShouZiTi';
+  font-style: normal;
+  font-weight: normal;
+  text-align: center;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.tu_biao_20 {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+  line-height: 20px;
+}
+
+.gui_dang_heng_fu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  background-color: #ECEEEC;
+  border-top-width: 1px;
+  border-top-style: solid;
+  border-top-color: #E1E3E1;
+  box-sizing: border-box;
+}
+
+.tu_biao_16 {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+}
+
+.tu_biao_14 {
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+  line-height: 14px;
+}
+
+.tu_biao_24 {
+  font-size: 24px;
+  width: 24px;
+  height: 24px;
+  line-height: 24px;
+}
+
+.tu_biao_15 {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+  line-height: 15px;
+}
+
+.tu_biao_18 {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  line-height: 18px;
+}
+
+.yu_yin_gao_1 {
+  height: 6px;
+}
+
+.yu_yin_bo_fang_zhong {
+  animation-name: sheng_bo_tiao_dong;
+  animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  animation-iteration-count: infinite;
+}
+
+.yu_yin_gao_3 {
+  height: 16px;
+}
+
+.yu_yin_gao_5 {
+  height: 18px;
+}
+
+.tu_biao_22 {
+  font-size: 22px;
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+}
+
+.tu_biao_19 {
+  font-size: 19px;
+  width: 19px;
+  height: 19px;
+  line-height: 19px;
+}
+
+.bu_suo_fang {
+  flex-shrink: 0;
+}
+
+.fen_duan_gui_dao {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  min-width: 0;
+  background-color: #F2F4F2;
+  border-radius: 12px;
+  padding: 2px;
+  box-sizing: border-box;
+}
+
+.fen_duan_xuan_xiang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: 10px;
+  border-width: 0;
+  background-color: transparent;
+  transition-property: background-color, transform, opacity;
+  transition-duration: 160ms;
+}
+
+.fen_duan_xuan_xiang_jin_cou {
+  padding-left: 3px;
+  padding-right: 3px;
+}
+
+.qing_kong_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  padding-left: 10px;
+  padding-right: 10px;
+  border-radius: 10px;
+  border-width: 0;
+  background-color: #FCEAEA;
+  flex-shrink: 0;
+  transition-property: transform, opacity;
+  transition-duration: 150ms;
+}
+
+.fen_duan_xuan_xiang_ji_huo {
+  background-color: #FFFFFF;
+}
+
+.qing_kong_an_niu_jin_yong {
+  background-color: #ECEEEC;
+  opacity: 0.55;
+}
+
+.fen_duan_xuan_xiang_jin_yong {
+  opacity: 0.45;
+  background-color: #E6E9E7;
+}
+</style>

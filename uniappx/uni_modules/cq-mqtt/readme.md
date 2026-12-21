@@ -88,24 +88,28 @@ OPFS 只能在 **Worker 线程**里用，而 `"opfs"` / `"opfs-wl"` 还需要服
 uni-app x 的 H5 跑在主线程，HBuilderX 的开发服务器也不带这两个头，
 所以这里用官方的 **kvvfs（localStorage）** 方案：`new sqlite3.oo1.JsStorageDb('local')`。
 
-### Web 端用法（WASM 必须异步加载）
+### 两端统一用法（不需要条件编译）
 
 ```ts
-// #ifdef WEB
 import { 准备SQLite, 打开数据库, 执行SQL, 查询SQL } from '@/uni_modules/cq-mqtt'
 
-await 准备SQLite()                        // 加载 sqlite3.wasm，幂等，可反复调用
-打开数据库({ 数据库名: 'im_renwu.db' })     // 之后所有同步 API 与 Android 完全一致
-// #endif
+await 准备SQLite()                        // Web 加载 sqlite3.wasm；Android 直接返回 true，幂等
+打开数据库({ 数据库名: 'im_renwu.db' })     // 之后所有同步 API 两端完全一致
 ```
 
-没有 `await 准备SQLite()` 就调同步 API，会抛 `[9010014]Web 端 SQLite 尚未就绪`。
+没有 `await 准备SQLite()` 就调同步 API，Web 端会抛 `[9010014]Web 端 SQLite 尚未就绪`。
 所有 `*异步` 版本内部会自动 await，不需要调用方处理。
 
-业务层（common/sqllite.ts）已经按下面的方式接好了，页面直接用即可：
+### 查询返回的行是普通对象
+
+`查询SQL` / `查询单行` 返回的每一行是「列名 -> 值」的普通对象，用 `行['列名']` 取值，不要用 `行.get(列名)`：
+Android 原生层返回的 Map 跨语言桥到业务层之后就是普通对象，没有 `get` 方法，
+所以 Web 端也在插件内部把 Map 转成普通对象，两端对外形态一致。
+
+业务层（common/数据库.ts）已经按下面的方式接好了，页面直接用即可：
 
 ```ts
-await 准备数据库()            // 启动时一次：Android 同步执行；Web 先 await 准备SQLite() 再建库建表
+await 等待数据库就绪()        // 启动时一次：Android 同步执行；Web 先 await 准备SQLite() 再建库建表
 查询会话列表(当前用户编号)      // 之后两端完全相同的同步调用
 ```
 
