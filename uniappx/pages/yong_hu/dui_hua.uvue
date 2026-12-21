@@ -3,7 +3,7 @@ import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from
 import { onLoad } from '@dcloudio/uni-app'
 import { 发送请求, 读取当前用户, 创建编号 } from '../../common/网络'
 import { 订阅实时事件 } from '../../common/实时'
-import { 设置当前打开会话, 清除当前打开会话, 清零会话新消息条数 } from '../../状态/会话列表'
+import { 设置当前打开会话, 清除当前打开会话, 清零会话新消息条数, 更新会话最近消息 } from '../../状态/会话列表'
 import ZhiDingWeiTuoLan from './组件/zhi_ding_wei_tuo_lan.uvue'
 import QunGongGaoKaPian from './组件/qun_gong_gao_ka_pian.uvue'
 import YuYinXiaoXiQiPao from './组件/yu_yin_xiao_xi_qi_pao.uvue'
@@ -18,9 +18,12 @@ import WeiTuoJieSuanKaPian from './组件/wei_tuo_jie_suan_ka_pian.uvue'
 // 没带参数直接打开本页时，下面这些都保持空，页面继续显示设计稿演示数据。
 // 后端只有文本消息，所以真实会话里只会出现「文本」消息块。
 const 真实模式 = ref(false);
-const 真实会话编号 = ref('');   // 好友会话编号；群聊与委托群聊时等于群组编号
+const 真实会话编号 = ref('');   // 好友会话编号；群聊与委托群聊时等于群组编号；微信会话时是微信_会话.会话编号
 const 真实目标编号 = ref('');   // 好友的用户编号：发私聊消息必须用它，后端按好友关系查会话
 const 真实会话名称 = ref('');
+// 微信中转会话：来信由微信自动回复客户端上报，回复提交后由它用 UI 自动化发回微信，
+// 读消息、发消息、实时事件三处都走另一套接口
+const 是微信会话 = ref(false);
 const 我的用户编号 = ref('');
 const 真实消息列表 = ref([]);   // 后端返回的消息原样存一份，消息流每次都从它重建
 const 消息加载错误 = ref('');
@@ -475,6 +478,7 @@ const 当前标题 = computed(() => {
   return '林栖 · Maya';
 });
 const 输入框提示语 = computed(() => {
+  if (是微信会话.value) return '回复微信消息...';
   if (当前聊天类型.value === '委托群聊') return '输入委托群消息...';
   if (当前聊天类型.value === '群聊') return '输入群消息...';
   return '输入消息...';
@@ -1123,6 +1127,30 @@ function 解析时间戳(时间文本) {
   return 值;
 }
 
+// 微信回复要等微信自动回复客户端真的发出去才有结果，状态直接写在气泡下面。
+// 好友/群聊消息没有投递状态，返回空串，模板里就不渲染这一行。
+function 微信投递状态文本(投递状态) {
+  if (投递状态 === '待发送') return '发送中…';
+  if (投递状态 === '已发送') return '已发到微信';
+  if (投递状态 === '发送失败') return '发送失败，请重试';
+  return '';
+}
+
+// 把后端微信中转的消息转成页面统一的消息结构：微信消息没有发送者编号，
+// 来信统一用「微信+昵称」当发送者编号（同一个联系人的消息才会被分到同一组），回复就是自己。
+function 转换微信消息(消息) {
+  const 是我发的 = 消息.方向 === '主人回复';
+  return {
+    消息编号: 消息.消息编号,
+    发送者编号: 是我发的 ? 我的用户编号.value : '微信:' + 消息.发送者,
+    发送者昵称: 消息.发送者,
+    消息正文: 消息.消息正文,
+    创建时间: 消息.创建时间,
+    客户端消息编号: null,
+    投递状态: 消息.投递状态
+  };
+}
+
 // 把后端消息列表转成模板用的消息流：时间条 + 对方消息组 / 我的消息组
 function 构建消息流(消息列表) {
   const 条目列表 = [];
@@ -1157,10 +1185,12 @@ function 构建消息流(消息列表) {
     }
 
     当前组.消息块.push({
-      编号: 消息.消息编号,
+      // 编号带上投递状态：微信回复的状态一变，:key 就变，uni-app x 才会重画这个气泡
+      编号: 消息.消息编号 + '#' + (消息.投递状态 == null ? '' : 消息.投递状态),
       类型: '文本',
       文本段: [{ 文本: 消息.消息正文 }],
-      客户端消息编号: 消息.客户端消息编号
+      客户端消息编号: 消息.客户端消息编号,
+      状态文本: 微信投递状态文本(消息.投递状态)
     });
     // 组的 key 带块数量：往已有组里追加消息时 key 会变，
     // 否则 H5 端父节点 key 不变时，新增的子气泡不会刷新出来
@@ -1204,6 +1234,14 @@ function 追加聊天消息(消息) {
 async function 加载历史消息() {
   消息加载错误.value = '';
   try {
+    if (是微信会话.value) {
+      const 微信列表 = await 发送请求('/wechat/conversations/' + 真实会话编号.value + '/messages?limit=100');
+      真实消息列表.value = Array.isArray(微信列表) ? 微信列表.map(转换微信消息) : [];
+      同步当前消息流();
+      滚动到底部(false);
+      return;
+    }
+
     let 列表;
     if (当前聊天类型.value === '私聊') {
       列表 = await 发送请求('/my/friends/' + 真实目标编号.value + '/messages?limit=50');
@@ -1223,33 +1261,78 @@ async function 发送真实消息(文本) {
   if (发送中.value) return;
   发送中.value = true;
 
-  const 客户端消息编号 = 创建编号();
-  const 路径 = 当前聊天类型.value === '私聊'
-    ? '/my/friends/' + 真实目标编号.value + '/messages'
-    : '/groups/' + 真实会话编号.value + '/messages';
-
-  // 先清空草稿，失败再把原文退回输入框，避免用户重打一遍
-  输入草稿.value = '';
-  引用消息.value = null;
-
   try {
-    const 消息 = await 发送请求(路径, {
-      method: 'POST',
-      data: { 客户端消息编号, 消息正文: 文本 }
-    });
-    追加聊天消息(消息);
-  } catch (原因) {
-    输入草稿.value = 文本;
-    显示轻提示(原因 != null && 原因.message != null ? 原因.message : '发送失败');
+    if (是微信会话.value) {
+      await 发送微信回复(文本);
+      return;
+    }
+
+    const 客户端消息编号 = 创建编号();
+    const 路径 = 当前聊天类型.value === '私聊'
+      ? '/my/friends/' + 真实目标编号.value + '/messages'
+      : '/groups/' + 真实会话编号.value + '/messages';
+
+    // 先清空草稿，失败再把原文退回输入框，避免用户重打一遍
+    输入草稿.value = '';
+    引用消息.value = null;
+
+    try {
+      const 消息 = await 发送请求(路径, {
+        method: 'POST',
+        data: { 客户端消息编号, 消息正文: 文本 }
+      });
+      追加聊天消息(消息);
+    } catch (原因) {
+      输入草稿.value = 文本;
+      显示轻提示(原因 != null && 原因.message != null ? 原因.message : '发送失败');
+    }
   } finally {
     发送中.value = false;
   }
+}
+
+// 微信回复：后端落库后发事件给微信自动回复客户端，由它把文字发回微信并发回执。
+// 客户端消息编号由后端做幂等，前端重发同一条不会生成两个待发送任务。
+async function 发送微信回复(文本) {
+  // 先清空草稿，失败再把原文退回输入框，避免用户重打一遍
+  输入草稿.value = '';
+
+  try {
+    const 新消息 = await 发送请求('/wechat/conversations/' + 真实会话编号.value + '/replies', {
+      method: 'POST',
+      data: { 客户端消息编号: 创建编号(), 消息正文: 文本 }
+    });
+    追加聊天消息(转换微信消息(新消息));
+    // 微信回复事件只发给共生账号，主账号的会话列表不会自动更新摘要，这里自己同步一次
+    更新会话最近消息(真实会话编号.value, 文本, 新消息.创建时间, '', true);
+  } catch (原因) {
+    输入草稿.value = 文本;
+    显示轻提示(原因 != null && 原因.message != null ? 原因.message : '回复提交失败');
+  }
+}
+
+// 回执到达后只改这一条消息的投递状态，整表替换后重建消息流
+function 更新微信投递状态(消息编号, 投递状态) {
+  let 命中 = false;
+  const 新列表 = 真实消息列表.value.map((消息) => {
+    if (消息.消息编号 !== 消息编号) return 消息;
+    命中 = true;
+    return { ...消息, 投递状态 };
+  });
+  if (!命中) return;
+  真实消息列表.value = 新列表;
+  同步当前消息流();
 }
 
 function 处理实时事件(事件) {
   if (!真实模式.value) return;
   const 数据 = 事件.数据;
   if (数据 == null) return;
+
+  if (是微信会话.value) {
+    处理微信实时事件(事件, 数据);
+    return;
+  }
 
   if (事件.事件类型 === '私聊消息已创建') {
     if (数据.会话编号 !== 真实会话编号.value) return;
@@ -1261,6 +1344,34 @@ function 处理实时事件(事件) {
 
   追加聊天消息(数据);
   清零会话新消息条数(真实会话编号.value);
+}
+
+// 微信中转事件发在 w/{用户编号} 上，一个主题里混着所有微信会话的消息，
+// 所以每条都要先核对会话编号，只处理当前打开的这一个。
+function 处理微信实时事件(事件, 数据) {
+  const 事件会话编号 = typeof 数据['会话编号'] === 'string' ? 数据['会话编号'] : '';
+  if (事件会话编号 !== 真实会话编号.value) return;
+
+  if (事件.事件类型 === '微信消息已创建') {
+    const 消息编号 = typeof 数据['消息编号'] === 'string' ? 数据['消息编号'] : '';
+    if (消息编号 === '') return;
+    追加聊天消息(转换微信消息({
+      消息编号,
+      方向: '微信来信',
+      发送者: typeof 数据['发送者'] === 'string' ? 数据['发送者'] : '',
+      消息正文: typeof 数据['消息正文'] === 'string' ? 数据['消息正文'] : '',
+      投递状态: '已送达',
+      创建时间: typeof 数据['创建时间'] === 'string' ? 数据['创建时间'] : new Date().toISOString()
+    }));
+    清零会话新消息条数(真实会话编号.value);
+    return;
+  }
+
+  if (事件.事件类型 === '微信回复状态已更新') {
+    const 消息编号 = typeof 数据['消息编号'] === 'string' ? 数据['消息编号'] : '';
+    const 投递状态 = typeof 数据['投递状态'] === 'string' ? 数据['投递状态'] : '';
+    if (消息编号 !== '' && 投递状态 !== '') 更新微信投递状态(消息编号, 投递状态);
+  }
 }
 
 const 语音提示文案 = computed(() => {
@@ -1925,8 +2036,9 @@ function 挂断通话() {
   显示轻提示('已结束通话');
 }
 
-// 页面参数由各个入口约定：lei_xing 决定会话类型，hui_hua 是会话编号（群聊与委托群聊即群组编号），
-// bian_hao 是好友编号或任务编号，ming_cheng 是标题。参数不全时保持演示数据，不去请求后端。
+// 页面参数由各个入口约定：lei_xing 决定会话类型，hui_hua 是会话编号（群聊与委托群聊即群组编号，
+// 微信会话是 微信_会话.会话编号），bian_hao 是好友编号或任务编号，ming_cheng 是标题。
+// 参数不全时保持演示数据，不去请求后端。
 onLoad((参数) => {
   const 用户 = 读取当前用户();
   if (用户 == null) return;
@@ -1936,10 +2048,10 @@ onLoad((参数) => {
   const 目标编号 = 参数 == null || typeof 参数['bian_hao'] !== 'string' ? '' : 参数['bian_hao'];
   const 名称 = 参数 == null || typeof 参数['ming_cheng'] !== 'string' ? '' : 参数['ming_cheng'];
 
-  if (类型 !== '好友' && 类型 !== '群聊' && 类型 !== '委托') return;
+  if (类型 !== '好友' && 类型 !== '群聊' && 类型 !== '委托' && 类型 !== '微信') return;
   // 私聊两个编号都要：拉历史认会话编号，发消息认好友编号
   if (类型 === '好友' && (会话编号 === '' || 目标编号 === '')) return;
-  // 群聊和委托群聊都只认会话编号（就是群组编号），入口必须带上
+  // 群聊、委托群聊、微信会话都只认会话编号，入口必须带上
   if (类型 !== '好友' && 会话编号 === '') return;
 
   我的用户编号.value = 用户.用户编号;
@@ -1947,7 +2059,8 @@ onLoad((参数) => {
   真实会话名称.value = 名称;
   真实会话编号.value = 会话编号;
   真实目标编号.value = 目标编号;
-  当前聊天类型.value = 类型 === '好友' ? '私聊' : (类型 === '群聊' ? '群聊' : '委托群聊');
+  是微信会话.value = 类型 === '微信';
+  当前聊天类型.value = 类型 === '好友' ? '私聊' : (类型 === '群聊' ? '群聊' : (类型 === '委托' ? '委托群聊' : '微信'));
 
   取消实时订阅 = 订阅实时事件(处理实时事件);
 
@@ -2341,6 +2454,11 @@ onUnmounted(() => {
                 >{{ 片段.文本 }}</text>
               </text>
             </view>
+            <text
+              v-if="消息块.状态文本"
+              class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi jj_t_4"
+              :class="消息块.状态文本 === '发送失败，请重试' ? 'yan_se_wei_xian' : ''"
+            >{{ 消息块.状态文本 }}</text>
 
             <YuYinXiaoXiQiPao
               v-else-if="消息块.类型 === '语音'"

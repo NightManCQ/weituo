@@ -302,11 +302,10 @@
 			return
 		}
 
-		// 微信会话走独立的微信对话页：不复用好友私聊页，
-		// 微信消息没有发送者编号、也没有好友关系，混进去会让两套逻辑互相污染
+		// 微信会话与好友私聊、群聊共用同一个对话页，由 lei_xing=微信 告诉对话页走微信中转接口
 		if (类型 == '微信') {
 			uni.navigateTo({
-				url: `/pages/wei_xin/wei_xin_dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}`,
+				url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(会话名称)}&lei_xing=微信`,
 			})
 		}
 	}
