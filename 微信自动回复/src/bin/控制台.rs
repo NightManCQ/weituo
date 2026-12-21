@@ -732,6 +732,32 @@ fn 自检() -> Result<(), cpui::Error> {
         配置.账号, 配置.接口地址, 配置.MQTT地址
     );
 
+    // 验证写回不丢字段：序列化再反序列化，确认其余字段（Python路径/MCP目录等）都在
+    let 往返文本 = serde_yaml::to_string(&配置).expect("序列化配置失败");
+    let 往返配置: 窗口配置 = serde_yaml::from_str(&往返文本).expect("反序列化配置失败");
+    let 关键字段 = [
+        "MCP目录",
+        "MCP数据目录",
+        "Python路径",
+        "刷新间隔秒",
+        "监听会话",
+        "模拟微信消息",
+    ];
+    let 缺失: Vec<&str> = 关键字段
+        .iter()
+        .filter(|键| {
+            !往返配置
+                .其余
+                .contains_key(serde_yaml::Value::String(键.to_string()))
+        })
+        .copied()
+        .collect();
+    if 缺失.is_empty() {
+        println!("配置往返校验：其余 {} 个字段全部保留", 关键字段.len());
+    } else {
+        println!("配置往返校验失败，丢失字段: {缺失:?}");
+    }
+
     match 读本地联系人(&程序目录) {
         Ok(列表) => {
             let 个人 = 列表.iter().filter(|人| 人.类型 == "个人").count();
