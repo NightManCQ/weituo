@@ -47,6 +47,23 @@
 pip install pycryptodome zstandard
 ```
 
+### Windows 上 `python` 命令的坑
+
+PowerShell 里的 `python` 很可能指向 `C:\Users\cq\AppData\Local\Microsoft\WindowsApps\python.exe`——这是微软商店的**应用执行别名占位符**，不是真 Python。运行它会报 `Python was not found; run without arguments to install from the Microsoft Store`。
+
+确认方法：
+
+```powershell
+Get-Command python -All | Select-Object Source
+```
+
+如果输出是 `WindowsApps\python.exe`，别用它。两种解法：
+
+1. **配置里填完整路径**（本项目采用）：在 `env.yml` 的 `Python路径` 写真实 `python.exe` 的完整路径，绕开 PATH。
+2. **关掉别名**：设置 → 应用 → 高级应用设置 → 应用执行别名，关掉 Python 的两个开关，再把真 Python 加进 PATH。
+
+> bash 里能用 `python` 不代表 PowerShell 能用——WorkBuddy 的 bash 会注入自己的 Python 路径，PowerShell 不会。之前的验证盲区就在这里。
+
 ## 编译
 
 ```bash
@@ -170,7 +187,7 @@ cargo run -- 中转 env.模拟.yml    # 确认链路没断
 | `MQTT地址` | 与后端同一个 broker |
 | `MCP目录` | 微信读取 MCP 目录，必须为本程序同目录，默认 `微信读取mcp` |
 | `MCP数据目录` | 相对 MCP 目录解析，默认 `.mcp_data` |
-| `Python路径` | 命令名走系统 PATH；写路径则按程序目录解析 |
+| `Python路径` | 本机解释器的路径。PowerShell 的 `python` 常是商店占位符，填完整路径最稳 |
 | `刷新间隔秒` | 轮询微信新消息的间隔 |
 | `监听会话` | 留空监听全部私聊；可填 wxid 列表做调试 |
 | `模拟微信消息` | `true` 时不启动 MCP、不碰微信窗口，只造假消息 |
