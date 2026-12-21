@@ -6,6 +6,7 @@ export const 联系人列表 = ref<联系人列表数据>({
   数据: [],
   联系人个数: 0,
   群聊个数: 0,
+  微信联系人数: 0,
 })
 export const 联系人列表正在加载 = ref(false)
 export const 联系人列表加载错误 = ref('')
@@ -18,6 +19,7 @@ export function 刷新联系人列表(): Promise<联系人列表数据> {
       数据: [],
       联系人个数: 0,
       群聊个数: 0,
+      微信联系人数: 0,
     }
     联系人列表加载错误.value = ''
     return Promise.resolve(联系人列表.value)
@@ -32,6 +34,7 @@ export function 刷新联系人列表(): Promise<联系人列表数据> {
         数据: Array.isArray(列表?.数据) ? 列表.数据 : [],
         联系人个数: typeof 列表?.联系人个数 == 'number' ? 列表.联系人个数 : 0,
         群聊个数: typeof 列表?.群聊个数 == 'number' ? 列表.群聊个数 : 0,
+        微信联系人数: typeof 列表?.微信联系人数 == 'number' ? 列表.微信联系人数 : 0,
       }
       联系人列表加载错误.value = ''
       return 列表

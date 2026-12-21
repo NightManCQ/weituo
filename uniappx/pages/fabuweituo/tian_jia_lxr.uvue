@@ -597,7 +597,7 @@
 	flex-direction: column;
 	width: 100%;
 	min-height: 800px;
-	background-color: #0b1326;
+	background-color: #F8FAF8;
 }
 .fb_nei_rong {
 	position: relative;

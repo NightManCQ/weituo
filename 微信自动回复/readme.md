@@ -78,7 +78,60 @@ cargo fmt
 
 `.cargo/config.toml` 把 `target-dir` 设成了纯英文路径 `C:/Users/cq/cargo-target-wechat`。原因是项目路径带中文时，proc-macro2 的构建脚本清理 probe 目录会失败（`目录不是空的`）。换机器或换目录时改这一行，或者删掉该文件改用环境变量 `CARGO_TARGET_DIR`。
 
-编译产物在 `C:/Users/cq/cargo-target-wechat/debug/` 下，主程序是 `微信自动回复.exe`。
+编译产物在 `C:/Users/cq/cargo-target-wechat/debug/` 下，主程序是 `微信自动回复.exe`、图形控制台是 `控制台.exe`。
+
+### 打包成可分发程序
+
+客户机不装 Rust，只拿编译好的 exe。分两步：先在开发机编译，再把运行所需的东西凑成一个目录。
+
+**第一步：编译 release 版**（比 debug 小、快，客户机用这个）
+
+```bash
+cd C:\Users\cq\Documents\gong_zuo\jiaz_kz\renwu_xitong\微信自动回复
+cargo build --release --bins
+```
+
+`--bins` 会把所有 bin 一起编：主程序 `微信自动回复.exe`、`控制台.exe`，以及 `截图.exe` 等辅助程序。产物在 `C:/Users/cq/cargo-target-wechat/release/`。
+
+只想要能跑起来的最小集，就单独编两个：
+
+```bash
+cargo build --release --bin 控制台
+cargo build --release --bin 微信自动回复
+```
+
+**第二步：组装运行目录**
+
+新建一个空目录（比如 `微信自动回复-发布/`），按下表复制。关键是**保持相对位置**——`MCP目录` 和 `MCP数据目录` 都是相对 exe 所在目录解析的。
+
+```
+微信自动回复-发布/
+├── 控制台.exe                        ← release/控制台.exe
+├── 微信自动回复.exe                  ← release/微信自动回复.exe
+├── env.yml                           ← 项目根目录的正式配置
+├── 微信读取mcp/                       ← 整个目录原样复制（含 .mcp_data）
+│   ├── server/mcp_server.py
+│   ├── requirements.txt
+│   └── .mcp_data/                    ← 本机密钥与解密缓存，见下方警告
+└── 微信风控分析与防护指南.md
+```
+
+**必须改对的配置项**（`env.yml`）：
+
+| 字段 | 说明 |
+| --- | --- |
+| `Python路径` | 填客户机**真实** `python.exe` 的完整路径，别写 `python`（见上文商店别名坑） |
+| `接口地址` | 后端 API 根地址，客户机要能访问 |
+| `MQTT地址` | 与后端同一个 broker |
+| `MCP目录` | 默认 `微信读取mcp`，相对 exe 目录解析，别改除非目录名变了 |
+
+**三个坑，别踩**：
+
+1. **`.mcp_data/` 不要复制给客户机**。里面是**开发机微信的密钥和解密缓存**，跟机器绑定，拷过去没用还可能触发风控。客户机首次运行要自己生成（MCP 会扫密钥）。打包时把整个 `.mcp_data/` 排除掉。
+2. **客户机要先装 Python 依赖**：`pip install pycryptodome zstandard`。不装的话 MCP 起不来，中转日志里 `已解锁数据库数` 会是 0。
+3. **中文 exe 名**：`微信自动回复.exe` 在某些杀软下会被误报。release 编译已抑制链接器警告，但分发前最好让客户机加白名单。
+
+**验证包能不能跑**：在客户机上双击 `控制台.exe`，登录页填账号密码和接口地址，点「保存并登录」能进主页就说明 API 通；再跑 `微信自动回复.exe 状态` 确认微信登录态识别正常。
 
 ## 开发运行
 
@@ -135,15 +188,26 @@ cargo run --bin 截图
 一个独立的桌面窗口，负责登录配置、同步微信联系人、管理中转进程启停。**它不跑收发循环**——收发仍是 `cargo run -- 中转 env.yml` 那个独立进程。
 
 ```bash
-# 启动窗口
+# 开发期：启动窗口
 cargo run --bin 控制台
+
+# 直接跑已编译的 exe（推荐，避免每次重新编译）
+C:/Users/cq/cargo-target-wechat/debug/控制台.exe
+
+# 后台启动（PowerShell，不占用当前终端）
+Start-Process -FilePath "C:/Users/cq/cargo-target-wechat/debug/控制台.exe" `
+  -WorkingDirectory "C:/Users/cq/Documents/gong_zuo/jiaz_kz/renwu_xitong/微信自动回复"
 
 # 自检：不启动窗口，只验证 env.yml 读取与联系人缓存库读取
 cargo run --bin 控制台 -- --检查
+C:/Users/cq/cargo-target-wechat/debug/控制台.exe --检查
 
 # 联调自检：跑一遍 登录→读联系人→同步一条→复核，验证同步链路
 cargo run --bin 控制台 -- --联调
+C:/Users/cq/cargo-target-wechat/debug/控制台.exe --联调
 ```
+
+> **改完代码必须 `cargo build --bin 控制台`**。只跑 `cargo check` 不会更新 exe，双击开的还是旧程序——这一步踩过坑，别再猜"改了怎么没生效"。
 
 窗口功能：
 
@@ -174,7 +238,18 @@ cargo run -- 中转 env.模拟.yml    # 确认链路没断
 
 ### 单实例限制
 
-中转模式有单实例锁。开发时如果上一个 `cargo run -- 中转` 没停干净就再起一个，新进程会直接退出并报实例冲突。停掉旧进程再起，别以为是代码坏了。
+**中转和控制台都有单实例锁，但行为相反**：
+
+| 程序 | 锁实现 | 检测到已有实例时 |
+| --- | --- | --- |
+| 中转（`微信自动回复.exe`） | `src/实例.rs` | 新进程直接退出并报实例冲突 |
+| 控制台（`控制台.exe`） | `控制台.rs` 内的命名 Mutex（CreateMutexW） | 新进程激活旧窗口后自己退出 |
+
+所以重复双击 `控制台.exe` 不会开出第二个窗口，只会把已开那个提到前台。命令行自检（`--检查` / `--联调`）不受锁影响，随时能跑。
+
+开发时如果上一个 `cargo run -- 中转` 没停干净就再起一个，新进程会直接退出——停掉旧进程再起，别以为是代码坏了。控制台要重启就得先 `Stop-Process` 旧 PID，单实例锁会挡住第二个。
+
+> 单实例锁依赖 `Win32_Security` + `Win32_System_Threading` 两个 feature，已在 `Cargo.toml` 里启用。改这两个 feature 前先想清楚。
 
 ## 命令用法
 

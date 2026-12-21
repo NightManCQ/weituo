@@ -14,6 +14,46 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS};
+use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::UI::WindowsAndMessaging::{
+    FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE,
+};
+
+/// 控制台全局唯一标识。命名互斥体由内核持有，进程退出自动释放，
+/// 比「枚举同名进程再杀掉」更可靠，也不会误杀其它程序。
+const 单实例互斥体名: &str = "Local\\WechatAutoReplyConsole_SingleInstance";
+
+/// 抢单实例锁。抢不到说明已有控制台在跑：激活它的窗口并返回 false，
+/// 调用方应当直接退出，避免开出第二个窗口。
+/// 返回的 Mutex 句柄必须一直持有到进程结束，所以由 main 保管。
+unsafe fn 抢单实例锁() -> Result<Option<windows::Win32::Foundation::HANDLE>, String> {
+    let 名称: Vec<u16> = 单实例互斥体名.encode_utf16().chain(std::iter::once(0)).collect();
+    let 句柄 = CreateMutexW(None, true, windows::core::PCWSTR(名称.as_ptr()))
+        .map_err(|e| format!("创建单实例互斥体失败: {e}"))?;
+    let 已存在 = windows::Win32::Foundation::GetLastError() == ERROR_ALREADY_EXISTS;
+    if 已存在 {
+        let _ = CloseHandle(句柄);
+        激活已有控制台窗口();
+        Ok(None)
+    } else {
+        Ok(Some(句柄))
+    }
+}
+
+/// 把已经存在的控制台窗口切到前台，方便用户找到它。
+fn 激活已有控制台窗口() {
+    unsafe {
+        let 标题: Vec<u16> = "微信自动回复控制台".encode_utf16().chain(std::iter::once(0)).collect();
+        let 句柄 = FindWindowW(None, windows::core::PCWSTR(标题.as_ptr()));
+        if let Ok(h) = 句柄 {
+            if !h.is_invalid() {
+                let _ = ShowWindow(h, SW_RESTORE);
+                let _ = SetForegroundWindow(h);
+            }
+        }
+    }
+}
 
 // ============================================================
 // 配置：窗口可读写的 env.yml 结构
@@ -105,7 +145,11 @@ fn 读本地联系人(程序目录: &Path) -> Result<Vec<联系人>, String> {
         .map_err(|e| format!("打开联系人缓存库失败: {e}"))?;
 
     let mut 语句 = 连接
-        .prepare("SELECT username, nick_name, remark, alias, big_head_url, small_head_url FROM contact WHERE delete_flag = 0")
+        // local_type=1 且 verify_flag=0 才是微信「朋友」；local_type=3 是群聊成员，
+        // 数量能到 4000+，早期只按 delete_flag 过滤会把它们全当个人显示出来。
+        .prepare("SELECT username, nick_name, remark, alias, big_head_url, small_head_url \
+                  FROM contact WHERE delete_flag = 0 AND local_type = 1 AND verify_flag = 0 \
+                  AND username NOT LIKE '%@chatroom' AND username NOT LIKE 'gh_%'")
         .map_err(|e| format!("查询联系人失败: {e}"))?;
     let 行集 = 语句
         .query_map([], |行| {
@@ -124,6 +168,11 @@ fn 读本地联系人(程序目录: &Path) -> Result<Vec<联系人>, String> {
     for 行 in 行集 {
         let (用户名, 昵称, 备注, 微信号, 大图, 小图) =
             行.map_err(|e| format!("解析联系人失败: {e}"))?;
+        // 微信内置系统号（文件传输助手、漂流瓶、QQ 邮箱提醒等）不是真人好友，
+        // 它们的 local_type 也是 1，但不会出现在微信「朋友」列表里。
+        if 是系统号(&用户名) {
+            continue;
+        }
         let 类型 = 判断类型(&用户名);
         let 显示名 = if !备注.is_empty() {
             备注.clone()
@@ -161,11 +210,30 @@ fn 判断类型(用户名: &str) -> String {
         "群聊".to_owned()
     } else if 用户名.starts_with("gh_") {
         "公众号".to_owned()
-    } else if 用户名.starts_with('@') || 用户名 == "notifymessage" {
+    } else if 用户名.starts_with('@') || 是系统号(用户名) {
         "系统号".to_owned()
     } else {
         "个人".to_owned()
     }
+}
+
+/// 微信内置系统号的 wxid。这些账号 local_type=1、verify_flag=0，
+/// 会和真人好友混在 contact 表里，但微信「朋友」列表里看不到。
+fn 是系统号(用户名: &str) -> bool {
+    matches!(
+        用户名,
+        "filehelper"
+            | "medianote"
+            | "floatbottle"
+            | "qqmail"
+            | "qmessage"
+            | "notifymessage"
+            | "weixin"
+            | "tmessage"
+            | "messageapp"
+            | "wxid_backup"
+            | "fmessage"
+    )
 }
 
 // ============================================================
@@ -365,6 +433,10 @@ struct 控制台 {
     输入MQTT: String,
     提示: String,
 
+    // 同步结果弹窗：后台完成后置文本，下一帧开一次弹窗
+    同步结果: String,
+    待弹出同步结果: bool,
+
     // 会话
     令牌: Option<String>,
 
@@ -420,6 +492,8 @@ impl 控制台 {
             输入接口,
             输入MQTT,
             提示: String::new(),
+            同步结果: String::new(),
+            待弹出同步结果: false,
             令牌: None,
             联系人列表: Vec::new(),
             勾选: Vec::new(),
@@ -472,6 +546,8 @@ impl 控制台 {
                 }
                 后台消息::同步完成(Ok(条数)) => {
                     self.提示 = format!("同步成功 {条数} 条");
+                    self.同步结果 = format!("同步成功，已上传 {条数} 条联系人。");
+                    self.待弹出同步结果 = true;
                     self.加载中 = false;
                     // 同步后把勾中的标记为已同步
                     for (i, 选中) in self.勾选.iter().enumerate() {
@@ -482,6 +558,8 @@ impl 控制台 {
                 }
                 后台消息::同步完成(Err(错误)) => {
                     self.提示 = format!("同步失败: {错误}");
+                    self.同步结果 = format!("同步失败：{错误}");
+                    self.待弹出同步结果 = true;
                     self.加载中 = false;
                 }
             }
@@ -537,7 +615,8 @@ impl 控制台 {
 
     fn 触发同步(&mut self) {
         let Some(令牌) = self.令牌.clone() else {
-            self.提示 = "请先登录".to_owned();
+            self.同步结果 = "请先登录后再同步".to_owned();
+            self.待弹出同步结果 = true;
             return;
         };
         let 接口 = self.输入接口.trim().trim_end_matches('/').to_owned();
@@ -557,7 +636,8 @@ impl 控制台 {
             })
             .collect();
         if 待同步.is_empty() {
-            self.提示 = "请先勾选要同步的联系人".to_owned();
+            self.同步结果 = "请先勾选要同步的联系人".to_owned();
+            self.待弹出同步结果 = true;
             return;
         }
         self.加载中 = true;
@@ -580,6 +660,16 @@ impl App for 控制台 {
                 页面::登录 => self.画登录页(ui),
                 页面::主页 => self.画主页(ui),
             });
+
+        // 结果到达那一帧开一次弹窗；之后弹窗自己保持，直到用户确认/Esc。
+        // 不能每帧都 open_dialog——那样会把用户刚关掉的弹窗又顶回来。
+        if self.待弹出同步结果 {
+            ui.open_dialog("同步结果");
+            self.待弹出同步结果 = false;
+        }
+        ui.alert_dialog("同步结果", "同步结果")
+            .description(self.同步结果.clone())
+            .confirm("知道了");
     }
 }
 
@@ -659,6 +749,7 @@ impl 控制台 {
             ));
             ui.container(Style::row().gap(8)).children(|ui| {
                 ui.text_input(&mut self.搜索词)
+                    .w(180)
                     .placeholder("搜索备注/昵称/wxid");
                 if ui.button("确认同步选中").clicked() {
                     self.触发同步();
@@ -666,25 +757,40 @@ impl 控制台 {
             });
         }
 
-        let 总数 = self.联系人列表.len();
+        // 虚拟列表的「行数」必须等于真正要显示的行数。搜索不能靠 if 跳过绘制——
+        // 那样行高、滚动位置仍按全部 535 行算，匹配项落在可视区外时就一行都看不到，
+        // 表现成「搜索失效」。正确做法：先过滤出命中项的原始下标，用命中数当列表行数。
+        let 词 = self.搜索词.trim();
+        let 命中下标: Vec<usize> = self
+            .联系人列表
+            .iter()
+            .enumerate()
+            .filter(|(_, 人)| {
+                词.is_empty()
+                    || 人.展示名().contains(词)
+                    || 人.微信标识.contains(词)
+                    || 人.昵称.contains(词)
+                    || 人.备注.contains(词)
+            })
+            .map(|(序, _)| 序)
+            .collect();
+        let 总数 = 命中下标.len();
         if 总数 > 0 {
-            ui.list(总数).row_height(28).show(|ui, 行| {
-                let 人 = &self.联系人列表[行];
-                let 搜索匹配 = self.搜索词.is_empty()
-                    || 人.展示名().contains(&self.搜索词)
-                    || 人.微信标识.contains(&self.搜索词);
-                if 搜索匹配 {
-                    let 状态 = if 人.已同步 {
-                        "已同步"
-                    } else {
-                        "未同步"
-                    };
-                    ui.checkbox(
-                        &mut self.勾选[行],
-                        format_args!("{}  [{}]  {}", 人.展示名(), 状态, 人.类型),
-                    );
-                }
+            // 虚拟列表必须有自己的高度约束，否则每行算出来是 0 高，
+            // 标题和按钮都画出来了但一行都不显示（勾选自然点不到）。
+            // 父容器是自适应高度，用 .fill()/.percent() 都会拿到 0，只能写固定值。
+            // 窗口 960x640，列表占一半约 320；上方还有标题/中转/按钮，取 300 稳。
+            ui.list(总数).row_height(28).h(300).show(|ui, 行| {
+                let 原序 = 命中下标[行];
+                let 人 = &self.联系人列表[原序];
+                let 状态 = if 人.已同步 { "已同步" } else { "未同步" };
+                ui.checkbox(
+                    &mut self.勾选[原序],
+                    format_args!("{}  [{}]  {}", 人.展示名(), 状态, 人.类型),
+                );
             });
+        } else if !self.联系人列表.is_empty() {
+            ui.text("没有匹配的联系人");
         }
 
         if !self.提示.is_empty() {
@@ -702,6 +808,20 @@ fn main() -> Result<(), cpui::Error> {
     if std::env::args().any(|参数| 参数 == "--联调") {
         return 联调自检();
     }
+
+    // 单实例：已有控制台在跑就激活它并退出自己，绝不开第二个窗口。
+    // 句柄保存在 _锁 里直到 main 结束，中途不能 drop，否则锁会提前释放。
+    let _锁 = match unsafe { 抢单实例锁() } {
+        Ok(Some(句柄)) => 句柄,
+        Ok(None) => {
+            println!("控制台已在运行，已激活已有窗口。");
+            return Ok(());
+        }
+        Err(错误) => {
+            eprintln!("单实例检查失败: {错误}");
+            return Ok(());
+        }
+    };
 
     let 控制台 = match 控制台::新建() {
         Ok(控制台) => 控制台,

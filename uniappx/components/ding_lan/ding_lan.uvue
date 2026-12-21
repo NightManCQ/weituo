@@ -93,9 +93,9 @@ const 属性 = defineProps({
 }
 /* 会话列表沿用设计稿的半透明底；委托详情 App 端不支持 backdrop-blur，用不透明底 */
 .dl_ding_lan_hui { background-color: rgba(11, 19, 38, 0.86); }
-.dl_ding_lan_wei { background-color: #0b1326; }
+.dl_ding_lan_wei { background-color: #F8FAF8; }
 /* 我的委托设计稿顶栏：bg-surface/80 + backdrop-blur-xl + 阴影，App 端无模糊用不透明底 */
-.dl_ding_lan_wd { background-color: #0b1326; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.15); }
+.dl_ding_lan_wd { background-color: #F8FAF8; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.15); }
 .dl_wd_biao_ti_lan { display: flex; flex-direction: row; align-items: center; }
 .dl_wd_biao_ti {
 	color: #dae2fd;

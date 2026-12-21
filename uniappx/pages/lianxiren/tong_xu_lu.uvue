@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
-import type { 好友联系人, 群聊联系人, 用户 } from '../../common/类型'
+import type { 好友联系人, 群聊联系人, 微信联系人, 用户 } from '../../common/类型'
 import { 读取当前用户 } from '../../common/网络'
 import { 会话列表 as 真实会话列表 } from '../../状态/会话列表'
 import { 格式化会话时间 } from '../xiaoxi/时间'
@@ -183,6 +183,41 @@ function 转换群聊(项: 群聊联系人): 联系人 {
 	}
 }
 
+/** 微信联系人：优先显示备注/显示名，副标题标注微信号或昵称；头像走本地文字头像，不用微信公网链接 */
+function 转换微信联系人(项: 微信联系人): 联系人 {
+	const 名称 = 项.显示名
+	const 序 = 色序(名称)
+	const 徽章列表: 徽章[] = []
+	徽章列表.push(徽('微信', 'hui'))
+
+	const 副列表: 片段[] = []
+	const 账号 = 项.微信账号
+	const 昵称 = 项.昵称
+	if (账号 != '') 副列表.push(段('微信号 ' + 账号))
+	else if (昵称 != '' && 昵称 != 名称) 副列表.push(段('昵称 ' + 昵称))
+	else if (项.备注 != '' && 项.备注 != 名称) 副列表.push(段('备注 ' + 项.备注))
+	else 副列表.push(段('微信联系人'))
+
+	// 键里带会话编号：点进去时直接用它进微信对话页（没有会话时置空）
+	const 后缀 = 项.会话编号 != null ? 项.会话编号 : ''
+	return {
+		键: '微信:' + 项.微信标识 + ':' + 后缀,
+		名称: 名称,
+		项目类型: '微信联系人',
+		首字: 名称.length > 0 ? 名称.slice(0, 1) : '微',
+		排序: 项.拼英,
+		搜索: 搜索串(项.拼英, 名称, 项.微信账号 + ' ' + 昵称 + ' ' + 项.备注 + ' ' + 项.微信标识),
+		头像: '',
+		图标: '',
+		图标底色: 头像底色池[序 % 头像底色池.length],
+		在线: '',
+		徽章: 徽章列表,
+		副: 副列表,
+		右文: '',
+		右样: 'zi_hui',
+	}
+}
+
 function 入桶(桶表: 桶[], 项: 联系人) {
 	const 字母 = 取首字母(项.排序, 项.名称)
 	for (let i = 0; i < 桶表.length; i++) {
@@ -204,9 +239,11 @@ const 全部分组 = computed<分组[]>(() => {
 	const 数据 = 真实联系人列表.value.数据
 	const 好友行: 联系人[] = []
 	const 群聊原始: 群聊联系人[] = []
+	const 微信行: 联系人[] = []
 	for (let i = 0; i < 数据.length; i++) {
 		const 条目 = 数据[i]
 		if (条目.项目类型 == '好友') 好友行.push(转换好友(条目 as 好友联系人))
+		else if (条目.项目类型 == '微信联系人') 微信行.push(转换微信联系人(条目 as 微信联系人))
 		else 群聊原始.push(条目 as 群聊联系人)
 	}
 
@@ -223,10 +260,11 @@ const 全部分组 = computed<分组[]>(() => {
 		结果.push({ 键: 'pinned', 字母: '最近联系 · Pinned', 计数: String(最近.length) + ' 项', 置顶: true, 列表: 最近 })
 	}
 
-	// 首字母分桶（好友与群聊混排，与设计稿一致）
+	// 首字母分桶（好友、群聊、微信联系人混排，与设计稿一致）
 	const 桶表: 桶[] = []
 	for (let i = 0; i < 好友行.length; i++) 入桶(桶表, 好友行[i])
 	for (let i = 0; i < 其余群聊.length; i++) 入桶(桶表, 其余群聊[i])
+	for (let i = 0; i < 微信行.length; i++) 入桶(桶表, 微信行[i])
 	桶表.sort((甲: 桶, 乙: 桶): number => 甲.字母.localeCompare(乙.字母))
 
 	// A-Z 在前，# 组（没有拼音的名字）固定排在最后
@@ -259,6 +297,7 @@ const 可见分组 = computed<分组[]>(() => {
 			const 项 = 组.列表[j]
 			if (类 == 'friends' && 项.项目类型 != '好友') continue
 			if (类 == 'groups' && 项.项目类型 != '群聊') continue
+			if (类 == 'wechat' && 项.项目类型 != '微信联系人') continue
 			if (词 != '' && 项.搜索.indexOf(词) < 0) continue
 			行.push(项)
 		}
@@ -276,6 +315,7 @@ const 可见行数 = computed<number>(() => {
 
 const 好友数 = computed<number>(() => 真实联系人列表.value.联系人个数)
 const 群聊数 = computed<number>(() => 真实联系人列表.value.群聊个数)
+const 微信数 = computed<number>(() => 真实联系人列表.value.微信联系人数)
 const 最近联系数 = computed<number>(() => {
 	let 数 = 0
 	const 数据 = 真实联系人列表.value.数据
@@ -300,7 +340,7 @@ const 申请数 = computed<number>(() => {
 const 筛选表 = computed<筛选项[]>(() => {
 	const 表: 筛选项[] = []
 	表.push({
-		键: 'all', 名称: '全部联系人', 数: String(好友数.value + 群聊数.value),
+		键: 'all', 名称: '全部联系人', 数: String(好友数.value + 群聊数.value + 微信数.value),
 		图标: 图标目录 + 'groups_2_variant.svg', 激活图标: 图标目录 + 'groups_2_deep.svg',
 	})
 	表.push({
@@ -310,6 +350,10 @@ const 筛选表 = computed<筛选项[]>(() => {
 	表.push({
 		键: 'groups', 名称: '群聊', 数: String(群聊数.value),
 		图标: 图标目录 + 'diversity_3.svg', 激活图标: 图标目录 + 'diversity_3_deep.svg',
+	})
+	表.push({
+		键: 'wechat', 名称: '微信', 数: String(微信数.value),
+		图标: 图标目录 + 'contacts.svg', 激活图标: 图标目录 + 'contacts_deep.svg',
 	})
 	表.push({
 		键: 'recent', 名称: '最近', 数: String(最近联系数.value),
@@ -371,6 +415,21 @@ function 点联系人(事件参数: any) {
 				})
 				return
 			}
+		} else if (条目.项目类型 == '微信联系人') {
+			const 微信 = 条目 as 微信联系人
+			if (键.indexOf('微信:' + 微信.微信标识 + ':') == 0) {
+				// 点击微信联系人：有会话编号就直接进微信对话页；
+				// 没有会话（还没收发过消息）时提示去消息页发起，避免带着空编号进对话页空白。
+				const 会话编号 = 微信.会话编号
+				if (会话编号 != null && 会话编号 != '') {
+					uni.navigateTo({
+						url: `/pages/yong_hu/dui_hua?hui_hua=${encodeURIComponent(会话编号)}&ming_cheng=${encodeURIComponent(微信.显示名)}&lei_xing=微信`,
+					})
+				} else {
+					提示('该联系人还没有微信会话，请先在消息页发起聊天')
+				}
+				return
+			}
 		} else {
 			const 群 = 条目 as 群聊联系人
 			if ('群聊:' + 群.群组编号 == 键) {
@@ -420,33 +479,33 @@ const 空态标题 = computed<string>(() => {
 	if (当前用户.value == null) return '登录后查看联系人与群聊'
 	if (列表加载错误.value != '') return '联系人加载失败'
 	if (列表正在加载.value) return '正在同步联系人…'
-	if (好友数.value + 群聊数.value == 0) return '还没有好友或群聊'
+	if (好友数.value + 群聊数.value + 微信数.value == 0) return '还没有好友或群聊'
 	return '未找到相关联系人或群组'
 })
 const 空态说明 = computed<string>(() => {
 	if (当前用户.value == null) return '登录后即可查看好友与群聊，并在通讯录里直接发起聊天。'
 	if (列表加载错误.value != '') return 列表加载错误.value
 	if (列表正在加载.value) return '正在从服务器拉取你的好友与群聊列表。'
-	if (好友数.value + 群聊数.value == 0) return '先添加好友，或创建一个群聊，就能在这里看到他们。'
+	if (好友数.value + 群聊数.value + 微信数.value == 0) return '先添加好友，或创建一个群聊，就能在这里看到他们。'
 	return '可以尝试搜索昵称、群名或拼音首字母，或切换筛选标签。'
 })
 const 空态按钮 = computed<string>(() => {
 	if (当前用户.value == null) return '前往登录'
 	if (列表加载错误.value != '') return '重新加载'
-	if (好友数.value + 群聊数.value == 0) return '添加好友'
+	if (好友数.value + 群聊数.value + 微信数.value == 0) return '添加好友'
 	if (可见行数.value == 0) return '显示全部联系人'
 	return ''
 })
 function 空态点击() {
 	if (当前用户.value == null) { 前往登录(); return }
 	if (列表加载错误.value != '') { void 刷新联系人(); return }
-	if (好友数.value + 群聊数.value == 0) { 去添加好友(); return }
+	if (好友数.value + 群聊数.value + 微信数.value == 0) { 去添加好友(); return }
 	重置筛选()
 }
 
 const 概览文案 = computed<string>(() => {
 	if (当前用户.value == null) return '未登录'
-	return '共 ' + String(好友数.value) + ' 位好友'
+	return '共 ' + String(好友数.value + 微信数.value) + ' 位联系人'
 })
 const 申请文案 = computed<string>(() => {
 	if (申请数.value <= 0) return '查看'
@@ -458,7 +517,7 @@ const 申请说明 = computed<string>(() => {
 })
 const 群聊说明 = computed<string>(() => String(群聊数.value) + ' 个已加入的群聊')
 const 统计说明 = computed<string>(() => {
-	return '共 ' + String(好友数.value) + ' 位好友 · ' + String(群聊数.value) + ' 个协作群聊 · 信用凭证受智能网络保障'
+	return '共 ' + String(好友数.value + 微信数.value) + ' 位联系人 · ' + String(群聊数.value) + ' 个协作群聊 · 信用凭证受智能网络保障'
 })
 
 /* ---------------- 字母索引：HUD 气泡 + 滚动定位 ---------------- */

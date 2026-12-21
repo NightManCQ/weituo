@@ -63,17 +63,17 @@
     {
       "path": "pages/woderenwu/woderenwu",
       "style": {
-        "backgroundColorContent": "#0b1326",
+        "backgroundColorContent": "#F8FAF8",
         "navigationStyle": "custom",
-        "backgroundColor": "#0b1326"
+        "backgroundColor": "#F8FAF8"
       }
     },
     {
       "path": "pages/fabuweituo/tian_jia_lxr",
       "style": {
-        "backgroundColorContent": "#0b1326",
+        "backgroundColorContent": "#F8FAF8",
         "navigationStyle": "custom",
-        "backgroundColor": "#0b1326"
+        "backgroundColor": "#F8FAF8"
       }
     },
     {

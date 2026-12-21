@@ -996,7 +996,7 @@
 		width: 100%;
 		/* 页面级滚动：不锁死高度，让内容撑开页面；min-height 保证内容不足一屏时背景铺满 */
 		min-height: 800px; /* uni-app x 不支持百分比，固定值近似一屏，保证背景铺满 */
-		background-color: #0b1326;
+		background-color: #F8FAF8;
 	}
 	.wt_nei_rong {
 		display: flex;

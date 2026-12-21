@@ -179,10 +179,24 @@ export type 群聊联系人 = {
   最近消息时间: string | null
 }
 
+/** GET /my/contacts 返回的微信联系人项：由窗口控制台从本机同步上来，归属微信链路 */
+export type 微信联系人 = {
+  项目类型: '微信联系人'
+  拼英: string
+  微信标识: string
+  显示名: string
+  昵称: string
+  备注: string
+  微信账号: string
+  类型: string
+  会话编号: string | null
+}
+
 export type 联系人列表数据 = {
-  数据: (好友联系人 | 群聊联系人)[]
+  数据: (好友联系人 | 群聊联系人 | 微信联系人)[]
   联系人个数: number
   群聊个数: number
+  微信联系人数: number
 }
 
 export type 群邀请 = {
