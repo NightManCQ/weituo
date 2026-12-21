@@ -1,0 +1,13 @@
+# 项目路径里带中文时，proc-macro2 的构建脚本清理 probe 目录会失败
+# （Failed to clean up ... out\probe: 目录不是空的），产物目录必须放在纯英文路径下。
+#
+# 注意：相对路径不行 —— cargo 拼出来的路径里仍然带着中文目录名，一样会失败，
+# 所以这里只能写绝对路径。换机器或换目录时改这一行，或者直接删掉本文件
+# 改用环境变量 CARGO_TARGET_DIR。
+[build]
+target-dir = "C:/Users/cq/cargo-target-wechat"
+
+# 可执行文件名是中文（批量发送.ps1 依赖它），MSVC 链接器会报 LNK4232。
+# 这个警告只影响非 936 代码页系统上的 DLL 加载提示，本项目固定中文环境，直接忽略。
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/ignore:4232"]

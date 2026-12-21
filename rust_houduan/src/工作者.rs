@@ -198,6 +198,9 @@ pub(crate) async fn 连接消息代理() -> Result<消息发布器> {
                     "q/+".to_owned(),
                     "u/+".to_owned(),
                     "c/+".to_owned(),
+                    // 微信中转主题。缺这一条时 broker 仍会回 PUBACK，但消息被 ACL 静默丢弃，
+                    // 发件箱会标记「已投递」而客户端永远收不到微信消息。
+                    "w/+".to_owned(),
                 ],
                 订阅权限: Vec::new(),
             },

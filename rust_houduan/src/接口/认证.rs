@@ -117,7 +117,7 @@ fn 签发访问令牌(
 
 /// 用 Argon2 生成密码摘要。每次调用都使用新的随机盐值，
 /// 因此主账号与共生账号密码相同，库里的摘要也不会相同。
-fn 生成密码摘要(密码: &str) -> Result<String, 应用错误> {
+pub(super) fn 生成密码摘要(密码: &str) -> Result<String, 应用错误> {
     let 盐值 = SaltString::generate(&mut OsRng);
     Argon2::default()
         .hash_password(密码.as_bytes(), &盐值)
@@ -156,6 +156,20 @@ async fn 查询用户消息主题(
         .collect::<Vec<_>>();
     主题列表.extend(会话编号列表.into_iter().map(构造会话消息主题));
     主题列表.push(构造用户通知主题(用户编号));
+    // 微信中转主题只发给链路两端：主账号用它收微信消息，共生账号用它收回复指令。
+    // 普通用户没有链路，拿不到这个主题，也就订阅不到任何人的微信消息。
+    let 在微信链路中: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM "微信_链路"
+               WHERE ("主账号编号" = $1 OR "共生账号编号" = $1)
+                 AND "链路状态" = '正常')"#,
+    )
+    .bind(用户编号)
+    .fetch_one(数据库)
+    .await?;
+    if 在微信链路中 {
+        主题列表.push(构造微信中转主题(用户编号));
+    }
     Ok(主题列表)
 }
 
@@ -187,6 +201,92 @@ pub(super) async fn 刷新消息令牌(
     }))
 }
 
+/// 创建共生账号并完成它的全部初始化：账号本体、普通用户角色、积分账户、
+/// 微信链路（主账号↔共生账号），以及两个账号之间的好友关系与好友会话。
+///
+/// 注册接口和「补建共生账号」接口共用这一份逻辑，保证存量老账号补出来的共生账号
+/// 与新注册出来的完全一致，不会出现「只建了账号、没建角色/积分/链路」的半初始化状态。
+/// 调用方负责开启与提交事务。
+pub(super) async fn 创建共生账号(
+    事务: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    主账号编号: Uuid,
+    主账号登录名: &str,
+    主账号昵称: &str,
+    密码: &str,
+) -> Result<Uuid, 应用错误> {
+    // 共生账号登录名为主账号登录名加 `_im`（changqing -> changqing_im），密码与主账号完全一致。
+    let 共生登录名 = format!("{主账号登录名}_im");
+    let 共生昵称 = format!("{主账号昵称}_im");
+    let 共生密码摘要 = 生成密码摘要(密码)?;
+    let 共生编号 = Uuid::new_v4();
+
+    sqlx::query(
+        r#"INSERT INTO "系统_用户" ("用户编号", "登录名", "密码摘要", "昵称")
+           VALUES ($1, $2, $3, $4)"#,
+    )
+    .bind(共生编号)
+    .bind(&共生登录名)
+    .bind(&共生密码摘要)
+    .bind(&共生昵称)
+    .execute(&mut **事务)
+    .await
+    .map_err(|err| {
+        if err
+            .as_database_error()
+            .is_some_and(|数据库| 数据库.code().as_deref() == Some("23505"))
+        {
+            应用错误::冲突("共生账号登录名已被使用".into())
+        } else {
+            应用错误::内部错误(err.into())
+        }
+    })?;
+
+    sqlx::query(
+        r#"INSERT INTO "系统用户角色" ("用户编号", "角色编号")
+           SELECT $1, "角色编号" FROM "系统_角色" WHERE "角色名称" = '普通用户'"#,
+    )
+    .bind(共生编号)
+    .execute(&mut **事务)
+    .await?;
+    crate::接口::积分::确保用户积分账户(&mut *事务, 共生编号).await?;
+
+    // 微信链路：后端靠它判断「谁有资格上报微信消息、谁该收到微信消息」。
+    // 缺这条记录，共生账号既拿不到 w/ 主题，也过不了微信接口的权限校验。
+    sqlx::query(
+        r#"INSERT INTO "微信_链路" ("链路编号", "主账号编号", "共生账号编号")
+           VALUES ($1, $2, $3)"#,
+    )
+    .bind(Uuid::new_v4())
+    .bind(主账号编号)
+    .bind(共生编号)
+    .execute(&mut **事务)
+    .await?;
+
+    // 共生账号是 AI 的载体，会主动给主人发消息，所以默认结为好友并建好会话，
+    // 主账号的会话列表里能直接看到它。
+    let (用户甲, 用户乙) = crate::接口::好友::好友编号对(主账号编号, 共生编号);
+    sqlx::query(
+        r#"INSERT INTO "好友_关系" ("用户甲编号", "用户乙编号")
+           VALUES ($1, $2) ON CONFLICT DO NOTHING"#,
+    )
+    .bind(用户甲)
+    .bind(用户乙)
+    .execute(&mut **事务)
+    .await?;
+    sqlx::query(
+        r#"INSERT INTO "好友_会话" ("会话编号", "用户甲编号", "用户乙编号")
+           VALUES ($1, $2, $3)
+           ON CONFLICT ("用户甲编号", "用户乙编号") DO NOTHING"#,
+    )
+    .bind(Uuid::new_v4())
+    .bind(用户甲)
+    .bind(用户乙)
+    .execute(&mut **事务)
+    .await?;
+
+    Ok(共生编号)
+}
+
 pub(super) async fn 注册用户(
     State(状态): State<应用状态>,
     Json(事件内容): Json<注册请求>,
@@ -203,13 +303,7 @@ pub(super) async fn 注册用户(
         ));
     }
     let 密码摘要 = 生成密码摘要(&事件内容.密码)?;
-    // 共生账号与主账号共用同一事务：任一方入库失败都整体回滚，不会出现只注册了一半的账号。
-    // 共生账号登录名为主账号登录名加 `_im`（cqq -> cqq_im），密码与主账号完全一致。
-    let 共生登录名 = format!("{登录用户}_im");
-    let 共生昵称 = format!("{昵称}_im");
-    let 共生密码摘要 = 生成密码摘要(&事件内容.密码)?;
     let 编号 = Uuid::new_v4();
-    let 共生编号 = Uuid::new_v4();
     let mut 事务 = 状态.数据库.begin().await?;
     let 记录 = sqlx::query(
         r#"INSERT INTO "系统_用户" ("用户编号", "登录名", "密码摘要", "昵称")
@@ -241,35 +335,8 @@ pub(super) async fn 注册用户(
     .await?;
     crate::接口::积分::确保用户积分账户(&mut 事务, 编号).await?;
 
-    // 共生账号：登录名加 `_im`、密码与主账号相同，同样授予普通用户角色与积分账户。
-    sqlx::query(
-        r#"INSERT INTO "系统_用户" ("用户编号", "登录名", "密码摘要", "昵称")
-           VALUES ($1, $2, $3, $4)"#,
-    )
-    .bind(共生编号)
-    .bind(&共生登录名)
-    .bind(&共生密码摘要)
-    .bind(&共生昵称)
-    .execute(&mut *事务)
-    .await
-    .map_err(|err| {
-        if err
-            .as_database_error()
-            .is_some_and(|数据库| 数据库.code().as_deref() == Some("23505"))
-        {
-            应用错误::冲突("共生账号登录名已被使用".into())
-        } else {
-            应用错误::内部错误(err.into())
-        }
-    })?;
-    sqlx::query(
-        r#"INSERT INTO "系统用户角色" ("用户编号", "角色编号")
-           SELECT $1, "角色编号" FROM "系统_角色" WHERE "角色名称" = '普通用户'"#,
-    )
-    .bind(共生编号)
-    .execute(&mut *事务)
-    .await?;
-    crate::接口::积分::确保用户积分账户(&mut 事务, 共生编号).await?;
+    // 共生账号与主账号共用同一事务：任一方入库失败都整体回滚，不会出现只注册了一半的账号。
+    创建共生账号(&mut 事务, 编号, 登录用户, 昵称, &事件内容.密码).await?;
 
     事务.commit().await?;
     let 用户 = 用户视图 {

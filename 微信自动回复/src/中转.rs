@@ -1,0 +1,756 @@
+//! 中转模式：把本机微信消息经由共生账号送到后端，再把主账号的回复送回微信。
+//!
+//! 线程分工：
+//!   - 异步运行时（本文件）：登录、订阅 MQTT、轮询微信读取 MCP、上报消息、回报发送结果
+//!   - 主线程（主程序.rs）：串行执行 UI 自动化发送
+//!
+//! 两者之间只走两条通道。UI 自动化必须只有一个线程在跑，
+//! 因为它要独占微信窗口焦点，并发发送会互相抢剪贴板和焦点。
+
+// 局部名字里带 MQTT 这类缩写，混排时会被 snake_case 检查拦下，这里按模块放行
+#![allow(non_snake_case)]
+
+use std::collections::{HashMap, HashSet};
+use std::sync::mpsc as 标准通道;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use rumqttc::{AsyncClient, Event, MqttOptions, Packet, QoS};
+use serde_json::{json, Value};
+
+use crate::微信读取::微信读取;
+use crate::配置::{self, 运行配置};
+
+/// 交给主线程发送的一条回复
+pub struct 回复任务 {
+    pub 回复编号: String,
+    pub 微信会话标识: String,
+    pub 微信会话名称: String,
+    pub 消息正文: String,
+}
+
+/// 主线程发完一条回复后的结果
+pub struct 发送结果 {
+    pub 回复编号: String,
+    pub 微信会话标识: String,
+    pub 消息正文: String,
+    pub 成功: bool,
+    pub 失败原因: Option<String>,
+}
+
+/// 每个微信会话的本地游标：上次看过的会话时间戳，以及后端已接收的最大 local_id
+struct 会话游标 {
+    上次时间戳: i64,
+    最大序号: i64,
+}
+
+/// 本程序自己发出的消息，用来在下一轮轮询里识别回声
+struct 已发出记录 {
+    微信会话标识: String,
+    消息正文: String,
+    发出时刻秒: u64,
+}
+
+/// 后端连接状态。令牌是长期有效的，但仍保留重新登录能力，接口返回 401 时用它自愈。
+struct 后端连接 {
+    客户端: reqwest::Client,
+    接口地址: String,
+    账号: String,
+    密码: String,
+    访问令牌: String,
+    用户编号: String,
+}
+
+impl 后端连接 {
+    fn 新建(运行配置: &运行配置) -> Result<Self, String> {
+        let 客户端 = reqwest::Client::builder()
+            .timeout(Duration::from_secs(20))
+            .build()
+            .map_err(|错误| format!("创建 HTTP 客户端失败: {错误}"))?;
+        Ok(后端连接 {
+            客户端,
+            接口地址: 运行配置.接口地址.trim_end_matches('/').to_owned(),
+            账号: 运行配置.账号.trim().to_owned(),
+            密码: 运行配置.密码.clone(),
+            访问令牌: String::new(),
+            用户编号: String::new(),
+        })
+    }
+
+    fn 授权头(&self) -> String {
+        format!("Bearer {}", self.访问令牌)
+    }
+
+    /// 登录并记下访问令牌与本账号编号。
+    async fn 登录(&mut self) -> Result<(), String> {
+        let 响应 = self
+            .客户端
+            .post(format!("{}/auth/login", self.接口地址))
+            .json(&json!({"login_name": self.账号, "password": self.密码}))
+            .send()
+            .await
+            .map_err(|错误| format!("登录请求失败: {错误}"))?;
+        let 状态码 = 响应.status();
+        let 文本 = 响应
+            .text()
+            .await
+            .map_err(|错误| format!("读取登录响应失败: {错误}"))?;
+        if !状态码.is_success() {
+            return Err(format!("登录失败（{状态码}）: {文本}"));
+        }
+        let 报文: Value =
+            serde_json::from_str(&文本).map_err(|错误| format!("解析登录响应失败: {错误}"))?;
+        self.访问令牌 = 报文["数据"]["访问令牌"]
+            .as_str()
+            .ok_or_else(|| "登录响应里没有访问令牌".to_owned())?
+            .to_owned();
+        self.用户编号 = 报文["数据"]["用户"]["用户编号"]
+            .as_str()
+            .ok_or_else(|| "登录响应里没有用户编号".to_owned())?
+            .to_owned();
+        println!("[后端] 登录成功，账号={} 编号={}", self.账号, self.用户编号);
+        Ok(())
+    }
+
+    /// 换取 MQTT 专用令牌。普通访问令牌里的订阅主题是签发那一刻的快照，
+    /// 微信会话随时会新增，所以必须用刷新出来的令牌连接 broker。
+    async fn 刷新消息令牌(&self) -> Result<String, String> {
+        let 响应 = self
+            .客户端
+            .post(format!("{}/auth/mqtt-token", self.接口地址))
+            .header("Authorization", self.授权头())
+            .send()
+            .await
+            .map_err(|错误| format!("换取 MQTT 令牌失败: {错误}"))?;
+        let 状态码 = 响应.status();
+        let 文本 = 响应
+            .text()
+            .await
+            .map_err(|错误| format!("读取 MQTT 令牌响应失败: {错误}"))?;
+        if !状态码.is_success() {
+            return Err(format!("换取 MQTT 令牌失败（{状态码}）: {文本}"));
+        }
+        let 报文: Value = serde_json::from_str(&文本)
+            .map_err(|错误| format!("解析 MQTT 令牌响应失败: {错误}"))?;
+        报文["数据"]["访问令牌"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| "MQTT 令牌响应里没有访问令牌".to_owned())
+    }
+}
+
+fn 当前秒() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|时长| 时长.as_secs())
+        .unwrap_or(0)
+}
+
+/// 这条消息是不是本程序刚发出去的（十分钟内、同会话、同正文）。
+fn 是本程序刚发出的(标识: &str, 正文: &str, 已发出: &[已发出记录]) -> bool {
+    let 现在 = 当前秒();
+    已发出.iter().any(|记录| {
+        记录.微信会话标识 == 标识
+            && 记录.消息正文 == 正文
+            && 现在.saturating_sub(记录.发出时刻秒) <= 600
+    })
+}
+
+/// 上游要先从运行中的微信派生密钥才能读库。
+/// 首次运行、或微信重新登录后都要刷新一次，否则读会话会报「Cannot access session.db」。
+async fn 刷新微信密钥(读取: &mut 微信读取) -> Result<(), String> {
+    读取
+        .调用工具("wechat_status", json!({"refresh_keys": true}))
+        .await
+        .map(|_| ())
+}
+
+/// 一轮采集的结果：待上报的会话消息，以及这一轮看过哪些会话的哪个时间戳。
+/// 时间戳要等上报成功后才推进，否则上报失败时这些消息就被漏掉了。
+struct 一轮采集 {
+    待上报: Vec<Value>,
+    本轮时间戳: Vec<(String, i64)>,
+}
+
+/// 模拟模式的假数据状态：两个假联系人轮流产生新消息，累计到上限后停止，
+/// 免得联调时无限往数据库里灌消息。
+struct 模拟状态 {
+    已生成条数: i64,
+    条数上限: i64,
+}
+
+/// 模拟一轮微信读取：不碰微信，直接造一条新消息。
+/// 字段与微信读取 MCP 的 wechat_get_messages 一致，所以上报链路完全复用。
+fn 采集模拟一轮(模拟状态: &mut 模拟状态) -> 一轮采集 {
+    if 模拟状态.已生成条数 >= 模拟状态.条数上限 {
+        return 一轮采集 {
+            待上报: Vec::new(),
+            本轮时间戳: Vec::new(),
+        };
+    }
+
+    const 假联系人: [(&str, &str); 2] = [
+        ("wxid_moni_jia", "模拟联系人甲"),
+        ("wxid_moni_yi", "模拟联系人乙"),
+    ];
+    let 轮次 = 模拟状态.已生成条数;
+    模拟状态.已生成条数 += 1;
+    let (标识, 名称) = 假联系人[(轮次 % 2) as usize];
+    // 序号从 90 万起，不会和真实微信的 local_id 撞上
+    let 序号 = 900_000 + 轮次;
+    println!("[模拟] 产生第 {轮次} 条消息，来自「{名称}」");
+
+    一轮采集 {
+        待上报: vec![json!({
+            "chat_id": 标识,
+            "chat_name": 名称,
+            "is_group": false,
+            "messages": [{
+                "local_id": 序号,
+                "sender": 名称,
+                "type": "text",
+                "text": format!("模拟消息 {轮次}：你好，这是第 {轮次} 条模拟微信消息"),
+                "timestamp": 当前秒() as i64
+            }]
+        })],
+        本轮时间戳: Vec::new(),
+    }
+}
+
+/// 从微信读取 MCP 采集一轮：先列会话，只对有变化的会话读消息。
+///
+/// 稳态下每轮只有一次列会话调用，只有真的来了消息才会去解密读取，
+/// 这样监听全部会话也不会把成本放大到会话数量级。
+async fn 采集微信一轮(
+    读取: &mut 微信读取,
+    运行配置: &运行配置,
+    游标表: &mut HashMap<String, 会话游标>,
+    已发出: &[已发出记录],
+    不可读会话: &mut HashSet<String>,
+) -> Result<一轮采集, String> {
+    let 会话列表 = 读取
+        .调用工具("wechat_list_sessions", json!({"limit": 100}))
+        .await?;
+    let 会话数组 = 会话列表["sessions"].as_array().cloned().unwrap_or_default();
+
+    let mut 待上报 = Vec::new();
+    let mut 本轮时间戳 = Vec::new();
+
+    for 会话 in &会话数组 {
+        let 标识 = 会话["chat_id"].as_str().unwrap_or("").to_owned();
+        if 标识.is_empty() {
+            continue;
+        }
+        // 群聊先不做，只处理私聊
+        if 会话["is_group"].as_bool().unwrap_or(false) {
+            continue;
+        }
+        if !运行配置.监听会话.is_empty() && !运行配置.监听会话.contains(&标识) {
+            continue;
+        }
+
+        // 上游会把公众号占位会话列出来，但读它的消息会报 Chat not found。
+        // 这类会话记一次就不再碰，否则一个坏会话会拖垮整轮采集。
+        if 不可读会话.contains(&标识) {
+            continue;
+        }
+
+        let 最后时间戳 = 会话["last_timestamp"].as_i64().unwrap_or(0);
+        if let Some(游标) = 游标表.get(&标识) {
+            // 会话没有新动静就不读，避免每轮都去解密
+            if 游标.上次时间戳 >= 最后时间戳 {
+                continue;
+            }
+        }
+
+        let 消息结果 = match 读取
+            .调用工具(
+                "wechat_get_messages",
+                json!({"chat": 标识, "limit": 20, "include_media": false}),
+            )
+            .await
+        {
+            Ok(值) => 值,
+            Err(错误) => {
+                不可读会话.insert(标识.clone());
+                eprintln!("[轮询] 会话 {标识} 不可读，已跳过: {错误}");
+                continue;
+            }
+        };
+        let 消息数组 = 消息结果["messages"].as_array().cloned().unwrap_or_default();
+        let 已接收最大序号 = 游标表.get(&标识).map(|游标| 游标.最大序号).unwrap_or(0);
+
+        let mut 新消息 = Vec::new();
+        for 消息 in &消息数组 {
+            let 序号 = 消息["local_id"].as_i64().unwrap_or(0);
+            if 序号 <= 已接收最大序号 {
+                continue;
+            }
+            // 目前只做文本，先把流程跑通
+            if 消息["type"].as_str().unwrap_or("") != "text" {
+                continue;
+            }
+            let 正文 = 消息["text"].as_str().unwrap_or("").trim().to_owned();
+            if 正文.is_empty() {
+                continue;
+            }
+            // 上游把自己发的消息显示成「我」，不回灌，否则回复发出去后
+            // 下一轮又被当成新消息，形成回声循环
+            if 消息["sender"].as_str().unwrap_or("") == "我" {
+                continue;
+            }
+            if 是本程序刚发出的(&标识, &正文, 已发出) {
+                continue;
+            }
+            新消息.push(json!({
+                "local_id": 序号,
+                "sender": 消息["sender"].as_str().unwrap_or(""),
+                "type": "text",
+                "text": 正文,
+                "timestamp": 消息["timestamp"].as_i64()
+            }));
+        }
+
+        本轮时间戳.push((标识.clone(), 最后时间戳));
+        if 新消息.is_empty() {
+            continue;
+        }
+        待上报.push(json!({
+            "chat_id": 标识,
+            "chat_name": 会话["name"].as_str().unwrap_or(""),
+            "is_group": false,
+            "messages": 新消息
+        }));
+    }
+
+    Ok(一轮采集 {
+        待上报, 本轮时间戳
+    })
+}
+
+/// 上报这一轮采到的消息，成功后才推进游标。
+async fn 上报并推进游标(
+    后端: &mut 后端连接,
+    采集: 一轮采集,
+    游标表: &mut HashMap<String, 会话游标>,
+    已发出: &mut Vec<已发出记录>,
+) -> Result<(), String> {
+    if !采集.待上报.is_empty() {
+        let 响应 = 后端
+            .客户端
+            .post(format!("{}/wechat/messages", 后端.接口地址))
+            .header("Authorization", 后端.授权头())
+            .json(&json!({"conversations": 采集.待上报}))
+            .send()
+            .await
+            .map_err(|错误| format!("上报微信消息失败: {错误}"))?;
+        let 状态码 = 响应.status();
+        let 文本 = 响应
+            .text()
+            .await
+            .map_err(|错误| format!("读取上报响应失败: {错误}"))?;
+        if 状态码.as_u16() == 401 {
+            后端.登录().await?;
+            return Err("访问令牌已失效，已重新登录，下一轮重试".to_owned());
+        }
+        if !状态码.is_success() {
+            return Err(format!("上报微信消息失败（{状态码}）: {文本}"));
+        }
+        let 报文: Value =
+            serde_json::from_str(&文本).map_err(|错误| format!("解析上报响应失败: {错误}"))?;
+        println!("[上报] 新增 {} 条", 报文["数据"]["新增条数"]);
+        // 游标以后端返回的真实最大值为准：这一批全是重复消息时也能继续往前推
+        for 游标 in 报文["数据"]["会话游标"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+        {
+            let 标识 = 游标["微信会话标识"].as_str().unwrap_or("").to_owned();
+            if 标识.is_empty() {
+                continue;
+            }
+            let 条目 = 游标表.entry(标识).or_insert(会话游标 {
+                上次时间戳: 0,
+                最大序号: 0,
+            });
+            条目.最大序号 = 条目
+                .最大序号
+                .max(游标["已接收最大序号"].as_i64().unwrap_or(0));
+        }
+    }
+
+    // 上报成功后才推进时间戳：失败时下一轮要重读，不能把消息漏掉
+    for (标识, 时间戳) in 采集.本轮时间戳 {
+        let 条目 = 游标表.entry(标识).or_insert(会话游标 {
+            上次时间戳: 0,
+            最大序号: 0,
+        });
+        条目.上次时间戳 = 时间戳;
+    }
+
+    // 过期记录及时清掉，避免无限增长
+    let 现在 = 当前秒();
+    已发出.retain(|记录| 现在.saturating_sub(记录.发出时刻秒) <= 600);
+    Ok(())
+}
+
+/// 把主线程的发送结果回报给后端。发送失败必须回报，
+/// 否则「点了回复但微信没发出去」会被主人当成成功。
+async fn 上报回执(后端: &后端连接, 结果: &发送结果) -> Result<(), String> {
+    let 响应 = 后端
+        .客户端
+        .post(format!(
+            "{}/wechat/replies/{}/result",
+            后端.接口地址, 结果.回复编号
+        ))
+        .header("Authorization", 后端.授权头())
+        .json(&json!({"success": 结果.成功, "error": 结果.失败原因}))
+        .send()
+        .await
+        .map_err(|错误| format!("回报发送结果失败: {错误}"))?;
+    if !响应.status().is_success() {
+        let 状态码 = 响应.status();
+        let 文本 = 响应.text().await.unwrap_or_default();
+        return Err(format!("回报发送结果失败（{状态码}）: {文本}"));
+    }
+    Ok(())
+}
+
+/// 拉取待发送的回复。MQTT 期间漏掉的事件靠它补上：
+/// 后端发件箱收到 PUBACK 就算投递成功，客户端不在线时不会重投。
+async fn 拉取待发回复(后端: &后端连接) -> Result<Vec<回复任务>, String> {
+    let 响应 = 后端
+        .客户端
+        .get(format!("{}/wechat/pending-replies", 后端.接口地址))
+        .header("Authorization", 后端.授权头())
+        .send()
+        .await
+        .map_err(|错误| format!("拉取待发回复失败: {错误}"))?;
+    let 状态码 = 响应.status();
+    let 文本 = 响应
+        .text()
+        .await
+        .map_err(|错误| format!("读取待发回复失败: {错误}"))?;
+    if !状态码.is_success() {
+        return Err(format!("拉取待发回复失败（{状态码}）: {文本}"));
+    }
+    let 报文: Value =
+        serde_json::from_str(&文本).map_err(|错误| format!("解析待发回复失败: {错误}"))?;
+
+    let mut 任务列表 = Vec::new();
+    for 条目 in 报文["数据"].as_array().cloned().unwrap_or_default() {
+        let 回复编号 = 条目["回复编号"].as_str().unwrap_or("").to_owned();
+        if 回复编号.is_empty() {
+            continue;
+        }
+        任务列表.push(回复任务 {
+            回复编号,
+            微信会话标识: 条目["微信会话标识"].as_str().unwrap_or("").to_owned(),
+            微信会话名称: 条目["微信会话名称"].as_str().unwrap_or("").to_owned(),
+            消息正文: 条目["消息正文"].as_str().unwrap_or("").to_owned(),
+        });
+    }
+    Ok(任务列表)
+}
+
+/// 把一条回复交给主线程。同一条回复可能既从 MQTT 到达、又出现在兜底拉取里，
+/// 这里按回复编号去重，避免同一条回复在微信里发两遍。
+fn 分发回复任务(
+    任务: 回复任务,
+    已分发编号: &mut HashSet<String>,
+    回复发送端: &标准通道::Sender<回复任务>,
+) {
+    if 任务.回复编号.is_empty() {
+        return;
+    }
+    if !已分发编号.insert(任务.回复编号.clone()) {
+        println!("[回复] {} 已分发过，跳过", 任务.回复编号);
+        return;
+    }
+    // 集合只用于短期去重，涨到一定规模就清空一次（那时的条目早已回报完成）
+    if 已分发编号.len() > 2000 {
+        已分发编号.clear();
+    }
+    if 回复发送端.send(任务).is_err() {
+        eprintln!("[回复] 主线程已退出，回复无法发送");
+    }
+}
+
+/// 解析 MQTT 地址，形如 mqtt://192.168.1.103:1883
+fn 解析MQTT地址(地址: &str) -> Result<(String, u16), String> {
+    let 去掉协议 = 地址.rsplit("://").next().unwrap_or(地址);
+    let mut 片段 = 去掉协议.split(':');
+    let 主机 = 片段.next().unwrap_or("").trim().to_owned();
+    let 端口 = 片段
+        .next()
+        .and_then(|值| 值.trim().parse::<u16>().ok())
+        .unwrap_or(1883);
+    if 主机.is_empty() {
+        return Err(format!("MQTT地址 无法解析: {地址}"));
+    }
+    Ok((主机, 端口))
+}
+
+/// 中转主循环。返回即表示中转停止。
+pub async fn 启动中转(
+    运行配置: 运行配置,
+    回复发送端: 标准通道::Sender<回复任务>,
+    结果接收端: 标准通道::Receiver<发送结果>,
+) -> Result<(), String> {
+    let mcp目录 = 配置::解析相对路径(&运行配置.MCP目录)
+        .to_string_lossy()
+        .to_string();
+    // Python 解释器同样按程序目录/工作目录解析，分发后不依赖当前工作目录
+    let python路径 = 配置::解析相对路径(&运行配置.Python路径)
+        .to_string_lossy()
+        .to_string();
+    // 数据目录相对 MCP 目录解析：它可能还不存在（首次运行由 MCP 自己创建），
+    // 所以不能走「先看存不存在」的路径推断，否则会被错判成程序目录
+    let mcp数据目录 = match &运行配置.MCP数据目录 {
+        Some(值) if std::path::Path::new(值).is_absolute() => 值.clone(),
+        Some(值) => std::path::Path::new(&mcp目录)
+            .join(值)
+            .to_string_lossy()
+            .to_string(),
+        None => std::path::Path::new(&mcp目录)
+            .join(".mcp_data")
+            .to_string_lossy()
+            .to_string(),
+    };
+
+    let mut 后端 = 后端连接::新建(&运行配置)?;
+    后端.登录().await?;
+    let MQTT令牌 = 后端.刷新消息令牌().await?;
+
+    // 模拟模式不启动微信读取 MCP，也不碰微信窗口，只造假消息
+    // 微信进程编号：上游自己看不到微信进程时，本程序用窗口枚举找到并通过 --pid 指定
+    let mut 微信进程编号: Option<u32> = None;
+    let mut 读取 = if 运行配置.模拟微信消息 {
+        println!("[模拟] 已开启模拟微信消息：不启动微信读取 MCP，改用假消息");
+        None
+    } else {
+        // 先按上游默认方式启动（它自己用 tasklist 找微信进程）
+        let mut 新读取 =
+            微信读取::启动(&python路径, &mcp目录, Some(mcp数据目录.as_str()), None).await?;
+        println!("[MCP] 微信读取已启动，目录={mcp目录}");
+
+        // 自检：上游能不能看到微信进程、数据库解锁了没有
+        let 状态 = 新读取.调用工具("wechat_status", json!({})).await;
+        let (可见进程数, 已解锁库数) = match &状态 {
+            Ok(值) => (
+                值["running_wechat_pids"]
+                    .as_array()
+                    .map(|数组| 数组.len())
+                    .unwrap_or(0),
+                值["databases_unlocked"].as_u64().unwrap_or(0),
+            ),
+            Err(错误) => {
+                eprintln!("[MCP] 查询状态失败: {错误}");
+                (0, 0)
+            }
+        };
+        println!("[MCP] 上游看到的微信进程数={可见进程数} 已解锁数据库数={已解锁库数}");
+
+        // 上游看不到微信进程时，用本程序自己的窗口枚举找到微信主窗进程，
+        // 带上 --pid 重启上游，让它跳过 tasklist 直接扫这个进程
+        if 可见进程数 == 0 {
+            match crate::查找微信主进程编号() {
+                Some(进程编号) => {
+                    println!("[MCP] 上游看不到微信进程，改用本机检测到的主窗进程 {进程编号} 重启");
+                    let 带编号 = 微信读取::启动(
+                        &python路径,
+                        &mcp目录,
+                        Some(mcp数据目录.as_str()),
+                        Some(进程编号),
+                    )
+                    .await?;
+                    新读取.关闭().await;
+                    新读取 = 带编号;
+                    微信进程编号 = Some(进程编号);
+                }
+                None => eprintln!("[MCP] 本机也没找到微信主窗口，微信可能没启动或没登录"),
+            }
+        }
+
+        // 数据库已经解锁就不要再动密钥：强制刷新反而可能把能用的状态弄坏
+        if 已解锁库数 > 0 {
+            println!("[MCP] 数据库已解锁，无需重新派生密钥");
+        } else {
+            // 启动时先刷一次密钥：微信刚登录、或换了账号时都必须派生一次
+            match 刷新微信密钥(&mut 新读取).await {
+                Ok(_) => println!("[MCP] 微信密钥已就绪"),
+                Err(错误) => eprintln!(
+                    "[MCP] 初始化微信密钥失败（稍后轮询会重试）: {错误}\n       \
+                     如果这里一直失败，多半是微信以管理员身份运行，本程序读不到它的内存，请用管理员终端启动"
+                ),
+            }
+        }
+        Some(新读取)
+    };
+    // 读会话报「Cannot access session.db」时按需再刷，60 秒内不重复刷
+    let mut 上次刷新密钥时刻 = 当前秒();
+    let mut 模拟状态 = 模拟状态 {
+        已生成条数: 0,
+        条数上限: 20,
+    };
+
+    // 订阅 w/{用户编号}：下行回复走这个主题，载荷里带会话编号，
+    // 所以一个主题足够，不需要按微信会话拆主题
+    let (主机, 端口) = 解析MQTT地址(&运行配置.MQTT地址)?;
+    let mut 选项 = MqttOptions::new(format!("微信自动回复-{}", 后端.用户编号), 主机, 端口);
+    选项.set_credentials(后端.用户编号.clone(), MQTT令牌);
+    选项.set_keep_alive(Duration::from_secs(30));
+    选项.set_clean_session(true);
+    let (MQTT客户端, mut 事件循环) = AsyncClient::new(选项, 10);
+
+    let (回复任务发送端, mut 回复任务接收端) = tokio::sync::mpsc::unbounded_channel::<回复任务>();
+    tokio::spawn(async move {
+        loop {
+            match 事件循环.poll().await {
+                Ok(事件) => {
+                    let Event::Incoming(Packet::Publish(发布)) = 事件 else {
+                        // 打印连接、订阅、断开等生命周期事件，方便排查「连不上 / 被踢下线」这类问题
+                        eprintln!("[MQTT事件] {事件:?}");
+                        continue;
+                    };
+                    let 文本 = String::from_utf8_lossy(&发布.payload).to_string();
+                    let Ok(报文) = serde_json::from_str::<Value>(&文本) else {
+                        continue;
+                    };
+                    if 报文["事件类型"] != "微信回复已创建" {
+                        continue;
+                    }
+                    let 数据 = &报文["数据"];
+                    let 任务 = 回复任务 {
+                        回复编号: 数据["回复编号"].as_str().unwrap_or("").to_owned(),
+                        微信会话标识: 数据["微信会话标识"].as_str().unwrap_or("").to_owned(),
+                        微信会话名称: 数据["微信会话名称"].as_str().unwrap_or("").to_owned(),
+                        消息正文: 数据["消息正文"].as_str().unwrap_or("").to_owned(),
+                    };
+                    if 任务.回复编号.is_empty() {
+                        continue;
+                    }
+                    let _ = 回复任务发送端.send(任务);
+                }
+                Err(错误) => {
+                    eprintln!("[MQTT] 连接异常，5 秒后重试: {错误}");
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
+            }
+        }
+    });
+
+    let 微信中转主题 = format!("w/{}", 后端.用户编号);
+    MQTT客户端
+        .subscribe(&微信中转主题, QoS::AtLeastOnce)
+        .await
+        .map_err(|错误| format!("订阅 {微信中转主题} 失败: {错误}"))?;
+    println!("[MQTT] 已订阅 {微信中转主题}");
+
+    // 主线程的发送结果走标准通道，这里用阻塞任务转成异步通道再参与 select
+    let (异步结果发送端, mut 异步结果接收端) = tokio::sync::mpsc::unbounded_channel::<发送结果>();
+    tokio::task::spawn_blocking(move || {
+        while let Ok(结果) = 结果接收端.recv() {
+            if 异步结果发送端.send(结果).is_err() {
+                break;
+            }
+        }
+    });
+
+    let mut 游标表: HashMap<String, 会话游标> = HashMap::new();
+    let mut 已发出: Vec<已发出记录> = Vec::new();
+    let mut 已分发编号: HashSet<String> = HashSet::new();
+    let mut 不可读会话: HashSet<String> = HashSet::new();
+
+    // 启动时先补一次待发回复，覆盖「程序停机期间主人回复过」的情况
+    match 拉取待发回复(&后端).await {
+        Ok(任务列表) => {
+            for 任务 in 任务列表 {
+                分发回复任务(任务, &mut 已分发编号, &回复发送端);
+            }
+        }
+        Err(错误) => eprintln!("[兜底] {错误}"),
+    }
+
+    let mut 轮询计时 = tokio::time::interval(Duration::from_secs(运行配置.刷新间隔秒));
+    let mut 兜底计时 = tokio::time::interval(Duration::from_secs(60));
+    loop {
+        tokio::select! {
+            _ = 轮询计时.tick() => {
+                let 采集结果 = if 运行配置.模拟微信消息 {
+                    Ok(采集模拟一轮(&mut 模拟状态))
+                } else if let Some(读取实例) = 读取.as_mut() {
+                    采集微信一轮(读取实例, &运行配置, &mut 游标表, &已发出, &mut 不可读会话)
+                        .await
+                } else {
+                    Err("微信读取未启动".to_owned())
+                };
+
+                match 采集结果 {
+                    Ok(采集) => {
+                        if let Err(错误) = 上报并推进游标(&mut 后端, 采集, &mut 游标表, &mut 已发出).await {
+                            eprintln!("[上报] {错误}");
+                        }
+                    }
+                    Err(错误) => {
+                        eprintln!("[轮询] {错误}");
+                        if 错误.contains("进程已退出") {
+                            // 子进程没了就重启一个，否则后面每一轮都会失败
+                            match 微信读取::启动(
+                                &python路径,
+                                &mcp目录,
+                                Some(mcp数据目录.as_str()),
+                                微信进程编号,
+                            )
+                            .await
+                            {
+                                Ok(新读取) => {
+                                    if let Some(旧读取) = 读取.replace(新读取) {
+                                        旧读取.关闭().await;
+                                    }
+                                    println!("[MCP] 已重启");
+                                }
+                                Err(重启错误) => eprintln!("[MCP] 重启失败: {重启错误}"),
+                            }
+                        } else if 错误.contains("Cannot access session.db")
+                            && 当前秒().saturating_sub(上次刷新密钥时刻) > 60
+                        {
+                            // 微信重新登录过，密钥失效了，刷新一次再继续
+                            上次刷新密钥时刻 = 当前秒();
+                            if let Some(读取实例) = 读取.as_mut() {
+                                match 刷新微信密钥(读取实例).await {
+                                    Ok(_) => println!("[MCP] 微信密钥已刷新"),
+                                    Err(刷新错误) => eprintln!("[MCP] 刷新微信密钥失败: {刷新错误}"),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Some(任务) = 回复任务接收端.recv() => {
+                分发回复任务(任务, &mut 已分发编号, &回复发送端);
+            }
+            Some(结果) = 异步结果接收端.recv() => {
+                if 结果.成功 {
+                    已发出.push(已发出记录 {
+                        微信会话标识: 结果.微信会话标识.clone(),
+                        消息正文: 结果.消息正文.clone(),
+                        发出时刻秒: 当前秒(),
+                    });
+                }
+                if let Err(错误) = 上报回执(&后端, &结果).await {
+                    eprintln!("[回执] {错误}");
+                }
+            }
+            _ = 兜底计时.tick() => {
+                match 拉取待发回复(&后端).await {
+                    Ok(任务列表) => {
+                        for 任务 in 任务列表 {
+                            分发回复任务(任务, &mut 已分发编号, &回复发送端);
+                        }
+                    }
+                    Err(错误) => eprintln!("[兜底] {错误}"),
+                }
+            }
+        }
+    }
+}

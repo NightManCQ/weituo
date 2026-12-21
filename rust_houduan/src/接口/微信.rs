@@ -1,0 +1,735 @@
+use argon2::{
+    Argon2,
+    password_hash::{PasswordHash, PasswordVerifier},
+};
+use axum::{
+    Json,
+    extract::{Extension, Path, Query, State},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{PgPool, Row};
+use uuid::Uuid;
+
+use crate::共享::*;
+
+// ============================================================
+// 请求与响应结构
+// ============================================================
+
+/// 共生账号批量上报微信消息。一次请求可以带多个会话、每个会话多条消息，
+/// 这样一轮轮询只需要一次 HTTP 调用。
+#[derive(Deserialize)]
+pub(super) struct 上报微信消息请求 {
+    #[serde(rename = "会话列表", alias = "conversations")]
+    pub(super) 会话列表: Vec<上报会话>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct 上报会话 {
+    /// 微信侧会话标识：私聊是 wxid_xxx，群聊是 xxx@chatroom
+    #[serde(rename = "微信会话标识", alias = "chat_id")]
+    pub(super) 微信会话标识: String,
+    /// 微信侧显示名，回复时靠它搜索切会话
+    #[serde(rename = "微信会话名称", alias = "chat_name")]
+    pub(super) 微信会话名称: String,
+    #[serde(rename = "是否群聊", alias = "is_group", default)]
+    pub(super) 是否群聊: bool,
+    #[serde(rename = "消息列表", alias = "messages")]
+    pub(super) 消息列表: Vec<上报消息>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct 上报消息 {
+    /// 微信 local_id，单调递增，用作幂等键
+    #[serde(rename = "微信消息序号", alias = "local_id")]
+    pub(super) 微信消息序号: i64,
+    #[serde(rename = "发送者", alias = "sender", default)]
+    pub(super) 发送者: String,
+    #[serde(rename = "消息类型", alias = "type", default = "默认消息类型")]
+    pub(super) 消息类型: String,
+    #[serde(rename = "消息正文", alias = "text")]
+    pub(super) 消息正文: String,
+    /// 微信消息原始时间戳（秒）。缺省时用服务端接收时间。
+    #[serde(rename = "消息时间戳", alias = "timestamp", default)]
+    pub(super) 消息时间戳: Option<i64>,
+}
+
+fn 默认消息类型() -> String {
+    "text".to_owned()
+}
+
+#[derive(Serialize)]
+pub(super) struct 会话游标视图 {
+    pub(super) 微信会话标识: String,
+    /// 后端已落库的最大 local_id，客户端据此推进本地游标
+    pub(super) 已接收最大序号: i64,
+}
+
+#[derive(Serialize)]
+pub(super) struct 上报结果视图 {
+    pub(super) 新增条数: usize,
+    pub(super) 会话游标: Vec<会话游标视图>,
+}
+
+#[derive(Serialize)]
+pub(super) struct 微信消息视图 {
+    pub(super) 消息编号: Uuid,
+    pub(super) 会话编号: Uuid,
+    pub(super) 方向: String,
+    pub(super) 微信消息序号: Option<i64>,
+    pub(super) 发送者: String,
+    pub(super) 消息类型: String,
+    pub(super) 消息正文: String,
+    pub(super) 投递状态: String,
+    pub(super) 创建时间: DateTime<Utc>,
+}
+
+/// 共生账号待发送的回复。微信自动回复重连后靠它补发 MQTT 期间漏掉的事件。
+#[derive(Serialize)]
+pub(super) struct 待发回复视图 {
+    pub(super) 回复编号: Uuid,
+    pub(super) 会话编号: Uuid,
+    pub(super) 微信会话标识: String,
+    pub(super) 微信会话名称: String,
+    pub(super) 消息正文: String,
+    pub(super) 创建时间: DateTime<Utc>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct 微信消息查询条件 {
+    #[serde(rename = "limit")]
+    pub(super) 数量上限: Option<i64>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct 微信回复请求 {
+    #[serde(rename = "客户端消息编号", alias = "client_message_id")]
+    pub(super) 客户端消息编号: String,
+    #[serde(rename = "消息正文", alias = "content")]
+    pub(super) 消息正文: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct 回复回执请求 {
+    #[serde(rename = "成功", alias = "success")]
+    pub(super) 成功: bool,
+    #[serde(rename = "失败原因", alias = "error", default)]
+    pub(super) 失败原因: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct 补建共生账号请求 {
+    /// 主账号密码。共生账号密码必须与主账号一致，所以补建时要用主账号密码来生成摘要。
+    #[serde(rename = "密码", alias = "password")]
+    pub(super) 密码: String,
+}
+
+#[derive(Serialize)]
+pub(super) struct 补建共生账号响应 {
+    pub(super) 共生账号编号: Uuid,
+    pub(super) 共生登录名: String,
+}
+
+// ============================================================
+// 公共查询
+// ============================================================
+
+fn 当前用户编号(用户: Option<Extension<当前用户>>) -> Result<Uuid, 应用错误> {
+    用户
+        .map(|Extension(用户)| 用户.编号)
+        .ok_or_else(|| 应用错误::未授权("请先登录".into()))
+}
+
+/// 按共生账号查链路，返回 (链路编号, 主账号编号)。
+/// 只有链路里的共生账号才有资格上报微信消息。
+async fn 查询共生链路(
+    数据库: &PgPool, 共生编号: Uuid
+) -> Result<(Uuid, Uuid), 应用错误> {
+    let 记录 = sqlx::query(
+        r#"SELECT "链路编号", "主账号编号" FROM "微信_链路"
+           WHERE "共生账号编号" = $1 AND "链路状态" = '正常'"#,
+    )
+    .bind(共生编号)
+    .fetch_optional(数据库)
+    .await?
+    .ok_or_else(|| 应用错误::禁止访问("当前账号没有绑定微信链路".into()))?;
+    Ok((记录.get("链路编号"), 记录.get("主账号编号")))
+}
+
+/// 按主账号查链路，返回 (链路编号, 共生账号编号)。
+async fn 查询主账号链路(
+    数据库: &PgPool,
+    主账号编号: Uuid,
+) -> Result<(Uuid, Uuid), 应用错误> {
+    let 记录 = sqlx::query(
+        r#"SELECT "链路编号", "共生账号编号" FROM "微信_链路"
+           WHERE "主账号编号" = $1 AND "链路状态" = '正常'"#,
+    )
+    .bind(主账号编号)
+    .fetch_optional(数据库)
+    .await?
+    .ok_or_else(|| 应用错误::禁止访问("当前账号没有绑定微信链路".into()))?;
+    Ok((记录.get("链路编号"), 记录.get("共生账号编号")))
+}
+
+/// 校验会话属于指定链路，返回该会话的微信侧标识与名称。
+async fn 查询链路内会话(
+    数据库: &PgPool,
+    链路编号: Uuid,
+    会话编号: Uuid,
+) -> Result<(String, String), 应用错误> {
+    let 记录 = sqlx::query(
+        r#"SELECT "微信会话标识", "微信会话名称" FROM "微信_会话"
+           WHERE "会话编号" = $1 AND "链路编号" = $2"#,
+    )
+    .bind(会话编号)
+    .bind(链路编号)
+    .fetch_optional(数据库)
+    .await?
+    .ok_or_else(|| 应用错误::未找到("微信会话不存在".into()))?;
+    Ok((记录.get("微信会话标识"), 记录.get("微信会话名称")))
+}
+
+/// 把一条记录转成前端要的消息视图。
+fn 组装消息视图(记录: &sqlx::postgres::PgRow) -> 微信消息视图 {
+    微信消息视图 {
+        消息编号: 记录.get("消息编号"),
+        会话编号: 记录.get("会话编号"),
+        方向: 记录.get("方向"),
+        微信消息序号: 记录.get("微信消息序号"),
+        发送者: 记录.get("发送者"),
+        消息类型: 记录.get("消息类型"),
+        消息正文: 记录.get("消息正文"),
+        投递状态: 记录.get("投递状态"),
+        创建时间: 记录.get("创建时间"),
+    }
+}
+
+/// 事务提交后立刻投递一次，worker 只负责兜底重试。
+/// 与好友私聊、群聊保持同一套做法，避免消息要等下一个扫描节拍才到。
+fn 立即投递事件(状态: &应用状态, 事件编号列表: Vec<Uuid>) {
+    for 事件编号 in 事件编号列表 {
+        let 数据库 = 状态.数据库.clone();
+        let 消息代理 = 状态.消息代理.clone();
+        tokio::spawn(async move {
+            if let Err(错误) =
+                crate::工作者::发布单个发件箱事件(&数据库, &消息代理, 事件编号).await
+            {
+                tracing::error!(%事件编号, error = %错误, "微信中转事件立即投递失败");
+            }
+        });
+    }
+}
+
+// ============================================================
+// 上行：共生账号上报微信消息
+// ============================================================
+
+pub(super) async fn 上报微信消息(
+    State(状态): State<应用状态>,
+    用户: Option<Extension<当前用户>>,
+    Json(内容): Json<上报微信消息请求>,
+) -> Result<Json<上报结果视图>, 应用错误> {
+    let 共生编号 = 当前用户编号(用户)?;
+    let (链路编号, 主账号编号) = 查询共生链路(&状态.数据库, 共生编号).await?;
+
+    let mut 事务 = 状态.数据库.begin().await?;
+    let mut 新增条数 = 0usize;
+    let mut 会话游标 = Vec::new();
+    let mut 待投递事件 = Vec::new();
+
+    for 会话 in &内容.会话列表 {
+        let 标识 = 会话.微信会话标识.trim();
+        let 名称 = 会话.微信会话名称.trim();
+        if 标识.is_empty() || 名称.is_empty() {
+            continue;
+        }
+
+        // 会话按 (链路, 微信会话标识) 唯一：微信侧改了备注名时这里顺手更新名称，
+        // 回复时才能搜到正确的会话。
+        let 会话编号: Uuid = sqlx::query(
+            r#"INSERT INTO "微信_会话"
+               ("会话编号", "链路编号", "微信会话标识", "微信会话名称", "是否群聊")
+               VALUES ($1, $2, $3, $4, $5)
+               ON CONFLICT ("链路编号", "微信会话标识")
+               DO UPDATE SET "微信会话名称" = EXCLUDED."微信会话名称",
+                             "是否群聊" = EXCLUDED."是否群聊"
+               RETURNING "会话编号""#,
+        )
+        .bind(Uuid::new_v4())
+        .bind(链路编号)
+        .bind(标识)
+        .bind(名称)
+        .bind(会话.是否群聊)
+        .fetch_one(&mut *事务)
+        .await?
+        .get("会话编号");
+
+        let mut 本会话新增 = 0usize;
+        for 消息 in &会话.消息列表 {
+            let 正文 = 消息.消息正文.trim();
+            // 只处理文本；空正文（图片、语音等）先跳过，后续再接媒体解析
+            if 正文.is_empty() || 正文.chars().count() > 4000 {
+                continue;
+            }
+            let 发送者 = 消息.发送者.trim();
+            let 消息类型 = 消息.消息类型.trim();
+            let 创建时间 = 消息
+                .消息时间戳
+                .and_then(|秒| DateTime::<Utc>::from_timestamp(秒, 0))
+                .unwrap_or_else(Utc::now);
+
+            // local_id 唯一：重复上报命中冲突后不产生新记录，也就不会重复发事件
+            let 记录 = sqlx::query(
+                r#"INSERT INTO "微信_消息"
+                   ("消息编号", "会话编号", "方向", "微信消息序号", "发送者",
+                    "消息类型", "消息正文", "投递状态", "创建时间")
+                   VALUES ($1, $2, '微信来信', $3, $4, $5, $6, '已送达', $7)
+                   ON CONFLICT ("会话编号", "微信消息序号") DO NOTHING
+                   RETURNING "消息编号""#,
+            )
+            .bind(Uuid::new_v4())
+            .bind(会话编号)
+            .bind(消息.微信消息序号)
+            .bind(发送者)
+            .bind(消息类型)
+            .bind(正文)
+            .bind(创建时间)
+            .fetch_optional(&mut *事务)
+            .await?;
+            let Some(记录) = 记录 else {
+                continue;
+            };
+            let 消息编号: Uuid = 记录.get("消息编号");
+            本会话新增 += 1;
+            新增条数 += 1;
+
+            let 事件编号 = Uuid::new_v4();
+            let 事件 = serde_json::json!({
+                "事件编号": 事件编号,
+                "事件类型": "微信消息已创建",
+                "结构版本": 1,
+                "发生时间": Utc::now(),
+                "会话编号": 会话编号,
+                "数据": {
+                    "会话编号": 会话编号,
+                    "消息编号": 消息编号,
+                    "微信会话标识": 标识,
+                    "微信消息序号": 消息.微信消息序号,
+                    "发送者": 发送者,
+                    "消息类型": 消息类型,
+                    "消息正文": 正文,
+                    "创建时间": 创建时间
+                }
+            });
+            sqlx::query(
+                r#"INSERT INTO "事务发件箱" ("事件编号", "事件类型", "主题", "事件内容")
+                   VALUES ($1, '微信消息已创建', $2, $3)"#,
+            )
+            .bind(事件编号)
+            .bind(构造微信中转主题(主账号编号))
+            .bind(事件)
+            .execute(&mut *事务)
+            .await?;
+            待投递事件.push(事件编号);
+        }
+
+        if 本会话新增 > 0 {
+            // 会话摘要直接取库里最新一条，避免并发上报时摘要被旧消息盖回去
+            sqlx::query(
+                r#"UPDATE "微信_会话" c
+                   SET "最近消息" = 最新."消息正文", "最近消息时间" = 最新."创建时间"
+                   FROM (
+                       SELECT "消息正文", "创建时间" FROM "微信_消息"
+                       WHERE "会话编号" = $1
+                       ORDER BY "创建时间" DESC, "消息编号" DESC
+                       LIMIT 1
+                   ) 最新
+                   WHERE c."会话编号" = $1"#,
+            )
+            .bind(会话编号)
+            .execute(&mut *事务)
+            .await?;
+        }
+
+        // 游标取库里真实最大值：这一批全是重复消息时也能让客户端继续往前推
+        let 已接收最大序号: i64 = sqlx::query_scalar(
+            r#"SELECT COALESCE(MAX("微信消息序号"), 0) FROM "微信_消息"
+               WHERE "会话编号" = $1"#,
+        )
+        .bind(会话编号)
+        .fetch_one(&mut *事务)
+        .await?;
+        会话游标.push(会话游标视图 {
+            微信会话标识: 标识.to_owned(),
+            已接收最大序号,
+        });
+    }
+
+    事务.commit().await?;
+    立即投递事件(&状态, 待投递事件);
+
+    Ok(Json(上报结果视图 {
+        新增条数, 会话游标
+    }))
+}
+
+// ============================================================
+// 主账号侧：读消息、提交回复
+// ============================================================
+
+pub(super) async fn 查询微信会话消息(
+    State(状态): State<应用状态>,
+    Path(会话编号): Path<Uuid>,
+    Query(条件): Query<微信消息查询条件>,
+    用户: Option<Extension<当前用户>>,
+) -> Result<Json<Vec<微信消息视图>>, 应用错误> {
+    let 主账号编号 = 当前用户编号(用户)?;
+    let (链路编号, _) = 查询主账号链路(&状态.数据库, 主账号编号).await?;
+    查询链路内会话(&状态.数据库, 链路编号, 会话编号).await?;
+
+    let 限制 = 条件.数量上限.unwrap_or(100).clamp(1, 200);
+    let 记录集 = sqlx::query(
+        r#"SELECT m."消息编号", m."会话编号", m."方向", m."微信消息序号",
+                  m."发送者", m."消息类型", m."消息正文", m."投递状态", m."创建时间"
+           FROM (
+               SELECT * FROM "微信_消息"
+               WHERE "会话编号" = $1
+               ORDER BY "创建时间" DESC, "消息编号" DESC
+               LIMIT $2
+           ) m
+           ORDER BY m."创建时间", m."消息编号""#,
+    )
+    .bind(会话编号)
+    .bind(限制)
+    .fetch_all(&状态.数据库)
+    .await?;
+
+    Ok(Json(记录集.iter().map(组装消息视图).collect()))
+}
+
+pub(super) async fn 提交微信回复(
+    State(状态): State<应用状态>,
+    Path(会话编号): Path<Uuid>,
+    用户: Option<Extension<当前用户>>,
+    Json(内容): Json<微信回复请求>,
+) -> Result<Json<微信消息视图>, 应用错误> {
+    let 主账号编号 = 当前用户编号(用户)?;
+    let (链路编号, 共生账号编号) = 查询主账号链路(&状态.数据库, 主账号编号).await?;
+    let (微信会话标识, 微信会话名称) = 查询链路内会话(&状态.数据库, 链路编号, 会话编号).await?;
+
+    let 正文 = 内容.消息正文.trim();
+    let 客户端消息编号 = 内容.客户端消息编号.trim();
+    if !(1..=4000).contains(&正文.chars().count())
+        || 客户端消息编号.is_empty()
+        || 客户端消息编号.len() > 100
+    {
+        return Err(应用错误::请求错误(
+            "消息内容不能为空且最多 4000 个字符，客户端消息编号最多 100 字节".into(),
+        ));
+    }
+
+    let 主账号昵称: String =
+        sqlx::query_scalar(r#"SELECT "昵称" FROM "系统_用户" WHERE "用户编号" = $1"#)
+            .bind(主账号编号)
+            .fetch_one(&状态.数据库)
+            .await?;
+
+    let 新消息编号 = Uuid::new_v4();
+    let mut 事务 = 状态.数据库.begin().await?;
+    // 客户端消息编号唯一：前端重发同一条回复时命中冲突，不会重复生成待发送任务
+    let 记录 = sqlx::query(
+        r#"INSERT INTO "微信_消息"
+           ("消息编号", "会话编号", "方向", "发送者", "消息类型",
+            "消息正文", "客户端消息编号", "投递状态")
+           VALUES ($1, $2, '主人回复', $3, 'text', $4, $5, '待发送')
+           ON CONFLICT ("会话编号", "客户端消息编号")
+           DO UPDATE SET "客户端消息编号" = EXCLUDED."客户端消息编号"
+           RETURNING "消息编号", "会话编号", "方向", "微信消息序号",
+                     "发送者", "消息类型", "消息正文", "投递状态", "创建时间""#,
+    )
+    .bind(新消息编号)
+    .bind(会话编号)
+    .bind(&主账号昵称)
+    .bind(正文)
+    .bind(客户端消息编号)
+    .fetch_one(&mut *事务)
+    .await?;
+
+    let mut 待投递事件 = Vec::new();
+    if 记录.get::<Uuid, _>("消息编号") == 新消息编号 {
+        sqlx::query(
+            r#"UPDATE "微信_会话"
+               SET "最近消息" = $2, "最近消息时间" = $3
+               WHERE "会话编号" = $1"#,
+        )
+        .bind(会话编号)
+        .bind(正文)
+        .bind(记录.get::<DateTime<Utc>, _>("创建时间"))
+        .execute(&mut *事务)
+        .await?;
+
+        let 事件编号 = Uuid::new_v4();
+        let 事件 = serde_json::json!({
+            "事件编号": 事件编号,
+            "事件类型": "微信回复已创建",
+            "结构版本": 1,
+            "发生时间": Utc::now(),
+            "会话编号": 会话编号,
+            "数据": {
+                "回复编号": 新消息编号,
+                "会话编号": 会话编号,
+                "微信会话标识": 微信会话标识,
+                "微信会话名称": 微信会话名称,
+                "消息正文": 正文,
+                "创建时间": 记录.get::<DateTime<Utc>, _>("创建时间")
+            }
+        });
+        sqlx::query(
+            r#"INSERT INTO "事务发件箱" ("事件编号", "事件类型", "主题", "事件内容")
+               VALUES ($1, '微信回复已创建', $2, $3)"#,
+        )
+        .bind(事件编号)
+        .bind(构造微信中转主题(共生账号编号))
+        .bind(事件)
+        .execute(&mut *事务)
+        .await?;
+        待投递事件.push(事件编号);
+    }
+
+    事务.commit().await?;
+    立即投递事件(&状态, 待投递事件);
+
+    Ok(Json(组装消息视图(&记录)))
+}
+
+// ============================================================
+// 共生账号侧：拉待发回复、回执
+// ============================================================
+
+pub(super) async fn 查询待发回复(
+    State(状态): State<应用状态>,
+    Query(条件): Query<微信消息查询条件>,
+    用户: Option<Extension<当前用户>>,
+) -> Result<Json<Vec<待发回复视图>>, 应用错误> {
+    let 共生编号 = 当前用户编号(用户)?;
+    查询共生链路(&状态.数据库, 共生编号).await?;
+
+    let 限制 = 条件.数量上限.unwrap_or(50).clamp(1, 200);
+    let 记录集 = sqlx::query(
+        r#"SELECT m."消息编号", m."会话编号", c."微信会话标识", c."微信会话名称",
+                  m."消息正文", m."创建时间"
+           FROM "微信_消息" m
+           JOIN "微信_会话" c ON c."会话编号" = m."会话编号"
+           JOIN "微信_链路" l ON l."链路编号" = c."链路编号"
+           WHERE l."共生账号编号" = $1 AND l."链路状态" = '正常'
+             AND m."方向" = '主人回复' AND m."投递状态" = '待发送'
+           ORDER BY m."创建时间"
+           LIMIT $2"#,
+    )
+    .bind(共生编号)
+    .bind(限制)
+    .fetch_all(&状态.数据库)
+    .await?;
+
+    Ok(Json(
+        记录集
+            .iter()
+            .map(|记录| 待发回复视图 {
+                回复编号: 记录.get("消息编号"),
+                会话编号: 记录.get("会话编号"),
+                微信会话标识: 记录.get("微信会话标识"),
+                微信会话名称: 记录.get("微信会话名称"),
+                消息正文: 记录.get("消息正文"),
+                创建时间: 记录.get("创建时间"),
+            })
+            .collect(),
+    ))
+}
+
+pub(super) async fn 提交回复回执(
+    State(状态): State<应用状态>,
+    Path(回复编号): Path<Uuid>,
+    用户: Option<Extension<当前用户>>,
+    Json(内容): Json<回复回执请求>,
+) -> Result<Json<serde_json::Value>, 应用错误> {
+    let 共生编号 = 当前用户编号(用户)?;
+    let (_, 主账号编号) = 查询共生链路(&状态.数据库, 共生编号).await?;
+
+    // 先确认这条回复确实属于当前共生账号的链路，再改状态
+    let 归属 = sqlx::query(
+        r#"SELECT m."会话编号" FROM "微信_消息" m
+           JOIN "微信_会话" c ON c."会话编号" = m."会话编号"
+           JOIN "微信_链路" l ON l."链路编号" = c."链路编号"
+           WHERE m."消息编号" = $1 AND m."方向" = '主人回复'
+             AND l."共生账号编号" = $2"#,
+    )
+    .bind(回复编号)
+    .bind(共生编号)
+    .fetch_optional(&状态.数据库)
+    .await?
+    .ok_or_else(|| 应用错误::未找到("回复不存在".into()))?;
+    let 会话编号: Uuid = 归属.get("会话编号");
+
+    let 投递状态 = if 内容.成功 {
+        "已发送"
+    } else {
+        "发送失败"
+    };
+    let 失败原因 = 内容
+        .失败原因
+        .as_deref()
+        .map(str::trim)
+        .filter(|原因| !原因.is_empty());
+    sqlx::query(
+        r#"UPDATE "微信_消息" SET "投递状态" = $2, "失败原因" = $3
+           WHERE "消息编号" = $1"#,
+    )
+    .bind(回复编号)
+    .bind(投递状态)
+    .bind(失败原因)
+    .execute(&状态.数据库)
+    .await?;
+
+    // 发送失败必须让主人看见，否则「点了回复但微信没发出去」会被当成成功
+    let 事件编号 = Uuid::new_v4();
+    let 事件 = serde_json::json!({
+        "事件编号": 事件编号,
+        "事件类型": "微信回复状态已更新",
+        "结构版本": 1,
+        "发生时间": Utc::now(),
+        "会话编号": 会话编号,
+        "数据": {
+            "消息编号": 回复编号,
+            "会话编号": 会话编号,
+            "投递状态": 投递状态,
+            "失败原因": 失败原因
+        }
+    });
+    sqlx::query(
+        r#"INSERT INTO "事务发件箱" ("事件编号", "事件类型", "主题", "事件内容")
+           VALUES ($1, '微信回复状态已更新', $2, $3)"#,
+    )
+    .bind(事件编号)
+    .bind(构造微信中转主题(主账号编号))
+    .bind(事件)
+    .execute(&状态.数据库)
+    .await?;
+    立即投递事件(&状态, vec![事件编号]);
+
+    Ok(Json(serde_json::json!({"消息": "回执已记录"})))
+}
+
+// ============================================================
+// 补建共生账号（存量老账号用）
+// ============================================================
+
+pub(super) async fn 补建共生账号(
+    State(状态): State<应用状态>,
+    用户: Option<Extension<当前用户>>,
+    Json(内容): Json<补建共生账号请求>,
+) -> Result<Json<补建共生账号响应>, 应用错误> {
+    let 主账号编号 = 当前用户编号(用户)?;
+    if 内容.密码.is_empty() || 内容.密码.len() > 128 {
+        return Err(应用错误::请求错误(
+            "密码不能为空且不超过 128 字节".into(),
+        ));
+    }
+
+    // 已有链路就不重复建，避免出现两个共生账号
+    let 已有链路: bool =
+        sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM "微信_链路" WHERE "主账号编号" = $1)"#)
+            .bind(主账号编号)
+            .fetch_one(&状态.数据库)
+            .await?;
+    if 已有链路 {
+        return Err(应用错误::冲突("共生账号已存在".into()));
+    }
+
+    let 主账号 = sqlx::query(
+        r#"SELECT "登录名", "昵称", "密码摘要" FROM "系统_用户"
+           WHERE "用户编号" = $1 AND "账号状态" = '正常'"#,
+    )
+    .bind(主账号编号)
+    .fetch_optional(&状态.数据库)
+    .await?
+    .ok_or_else(|| 应用错误::未找到("账号不存在或已停用".into()))?;
+    let 登录名: String = 主账号.get("登录名");
+    let 昵称: String = 主账号.get("昵称");
+    let 密码摘要: String = 主账号.get("密码摘要");
+
+    // 共生账号密码必须与主账号一致，所以先验主账号密码，验不过就不建
+    let 已解析摘要 = PasswordHash::new(&密码摘要)
+        .map_err(|e| 应用错误::内部错误(anyhow::anyhow!(e.to_string())))?;
+    if Argon2::default()
+        .verify_password(内容.密码.as_bytes(), &已解析摘要)
+        .is_err()
+    {
+        return Err(应用错误::未授权("密码不正确".into()));
+    }
+
+    let mut 事务 = 状态.数据库.begin().await?;
+    let 共生编号 = crate::接口::认证::创建共生账号(
+        &mut 事务,
+        主账号编号,
+        &登录名,
+        &昵称,
+        &内容.密码,
+    )
+    .await?;
+    事务.commit().await?;
+
+    Ok(Json(补建共生账号响应 {
+        共生账号编号: 共生编号,
+        共生登录名: format!("{登录名}_im"),
+    }))
+}
+
+#[cfg(test)]
+mod 微信请求测试 {
+    use super::{上报微信消息请求, 微信回复请求};
+
+    #[test]
+    fn 上报请求同时接受中文字段与英文别名() {
+        let 中文 = r#"{"会话列表":[{"微信会话标识":"wxid_a","微信会话名称":"张三","是否群聊":false,
+            "消息列表":[{"微信消息序号":12,"发送者":"张三","消息类型":"text","消息正文":"在吗","消息时间戳":1760000000}]}]}"#;
+        let 英文 = r#"{"conversations":[{"chat_id":"wxid_a","chat_name":"张三","is_group":false,
+            "messages":[{"local_id":12,"sender":"张三","type":"text","text":"在吗","timestamp":1760000000}]}]}"#;
+
+        for 原文 in [中文, 英文] {
+            let 请求: 上报微信消息请求 = serde_json::from_str(原文).expect("上报请求应能解析");
+            assert_eq!(请求.会话列表.len(), 1);
+            let 会话 = &请求.会话列表[0];
+            assert_eq!(会话.微信会话标识, "wxid_a");
+            assert_eq!(会话.微信会话名称, "张三");
+            assert!(!会话.是否群聊);
+            assert_eq!(会话.消息列表[0].微信消息序号, 12);
+            assert_eq!(会话.消息列表[0].消息正文, "在吗");
+            assert_eq!(会话.消息列表[0].消息时间戳, Some(1760000000));
+        }
+    }
+
+    #[test]
+    fn 上报请求缺省消息类型与时间戳时仍可解析() {
+        let 原文 = r#"{"会话列表":[{"微信会话标识":"wxid_a","微信会话名称":"张三",
+            "消息列表":[{"微信消息序号":1,"消息正文":"你好"}]}]}"#;
+        let 请求: 上报微信消息请求 = serde_json::from_str(原文).expect("上报请求应能解析");
+        let 消息 = &请求.会话列表[0].消息列表[0];
+        assert_eq!(消息.消息类型, "text");
+        assert_eq!(消息.消息时间戳, None);
+        assert_eq!(消息.发送者, "");
+    }
+
+    #[test]
+    fn 回复请求同时接受中文字段与英文别名() {
+        let 中文: 微信回复请求 =
+            serde_json::from_str(r#"{"客户端消息编号":"c-1","消息正文":"收到"}"#)
+                .expect("中文回复请求应能解析");
+        let 英文: 微信回复请求 =
+            serde_json::from_str(r#"{"client_message_id":"c-1","content":"收到"}"#)
+                .expect("英文回复请求应能解析");
+        assert_eq!(中文.客户端消息编号, 英文.客户端消息编号);
+        assert_eq!(中文.消息正文, 英文.消息正文);
+    }
+}

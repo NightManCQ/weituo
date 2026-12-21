@@ -106,7 +106,7 @@ export type 任务投标 = {
 }
 
 export type 消息会话 = {
-  会话类型: '委托' | '好友' | '群聊' | '群邀请' | '好友验证'
+  会话类型: '委托' | '好友' | '群聊' | '群邀请' | '好友验证' | '微信'
   会话编号: string
   关联编号: string
   任务编号?: string | null
@@ -123,6 +123,23 @@ export type 消息会话 = {
   申请附言?: string | null
   新消息条数?: number
   MQTT主题?: string
+}
+
+/**
+ * 微信中转会话里的一条消息。
+ * 方向为「微信来信」表示对方发来的消息，「主人回复」表示主人在本应用里回复的消息；
+ * 投递状态只有回复才有意义：待发送 / 已发送 / 发送失败。
+ */
+export type 微信消息 = {
+  消息编号: string
+  会话编号: string
+  方向: string
+  微信消息序号: number | null
+  发送者: string
+  消息类型: string
+  消息正文: string
+  投递状态: string
+  创建时间: string
 }
 
 export type 好友联系人 = {

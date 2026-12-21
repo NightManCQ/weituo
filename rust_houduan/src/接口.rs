@@ -4,6 +4,8 @@ mod 任务;
 mod 地图;
 #[path = "接口/好友.rs"]
 mod 好友;
+#[path = "接口/微信.rs"]
+mod 微信;
 #[path = "接口/消息.rs"]
 mod 消息;
 #[path = "接口/积分.rs"]
@@ -48,6 +50,22 @@ pub(crate) async fn 启动(状态: 应用状态, 配置: 运行配置) -> Result
         .route("/api/v1/auth/register", post(认证::注册用户))
         .route("/api/v1/auth/login", post(认证::登录用户))
         .route("/api/v1/auth/mqtt-token", post(认证::刷新消息令牌))
+        // 微信中转：上行由共生账号上报，下行由主账号回复；补建接口给存量老账号用
+        .route("/api/v1/wechat/companion", post(微信::补建共生账号))
+        .route("/api/v1/wechat/messages", post(微信::上报微信消息))
+        .route(
+            "/api/v1/wechat/conversations/{conversation_id}/messages",
+            get(微信::查询微信会话消息),
+        )
+        .route(
+            "/api/v1/wechat/conversations/{conversation_id}/replies",
+            post(微信::提交微信回复),
+        )
+        .route("/api/v1/wechat/pending-replies", get(微信::查询待发回复))
+        .route(
+            "/api/v1/wechat/replies/{reply_id}/result",
+            post(微信::提交回复回执),
+        )
         .route("/api/v1/map/reverse-geocode", get(地图::逆向地理编码))
         .route("/api/v1/map/nearby-addresses", get(地图::周边地址))
         .route("/api/v1/groups", post(群聊::创建群组))

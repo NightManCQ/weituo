@@ -2,6 +2,8 @@
 name = "微信自动回复"
 version = "0.1.0"
 edition = "2021"
+# 项目里有多个可执行文件，指定默认跑主程序，这样 `cargo run -- 中转 env.yml` 不用再写 --bin
+default-run = "微信自动回复"
 
 [[bin]]
 name = "微信自动回复"
@@ -21,3 +23,10 @@ windows = { version = "0.58", features = [
     "Win32_System_Com",
     "Win32_Graphics_Gdi",
 ] }
+# 中转模式需要的依赖：读 env.yml、登录后端、订阅 MQTT、长驻微信读取 MCP 子进程
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rumqttc = "0.25"
