@@ -301,9 +301,12 @@ async fn 采集微信一轮(
             if 是本程序刚发出的(&标识, &正文, 已发出) {
                 continue;
             }
+            // 私聊场景发送者就是对方本人，chat_id 即对方 wxid，终身不变。
+            // 上游的 sender 是显示名（备注/昵称），改个名字就断链，不能用。
+            // 只处理私聊（群聊在上面跳过），所以这里直接用标识当发送者身份。
             新消息.push(json!({
                 "local_id": 序号,
-                "sender": 消息["sender"].as_str().unwrap_or(""),
+                "sender": 标识,
                 "type": "text",
                 "text": 正文,
                 "timestamp": 消息["timestamp"].as_i64()

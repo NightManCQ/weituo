@@ -78,7 +78,10 @@ pub(super) struct 微信消息视图 {
     pub(super) 会话编号: Uuid,
     pub(super) 方向: String,
     pub(super) 微信消息序号: Option<i64>,
+    /// 发送者身份标识：微信来信是 wxid，主人回复是主账号昵称
     pub(super) 发送者: String,
+    /// 展示用昵称：微信来信从联系人表 join 出来，查不到时为空，前端回退到发送者
+    pub(super) 发送者显示名: String,
     pub(super) 消息类型: String,
     pub(super) 消息正文: String,
     pub(super) 投递状态: String,
@@ -238,12 +241,15 @@ async fn 查询链路内会话(
 
 /// 把一条记录转成前端要的消息视图。
 fn 组装消息视图(记录: &sqlx::postgres::PgRow) -> 微信消息视图 {
+    // 查询消息时 join 出显示名；提交回复的 INSERT RETURNING 没有这一列，回退空串
+    let 发送者显示名: String = 记录.try_get("发送者显示名").unwrap_or_default();
     微信消息视图 {
         消息编号: 记录.get("消息编号"),
         会话编号: 记录.get("会话编号"),
         方向: 记录.get("方向"),
         微信消息序号: 记录.get("微信消息序号"),
         发送者: 记录.get("发送者"),
+        发送者显示名,
         消息类型: 记录.get("消息类型"),
         消息正文: 记录.get("消息正文"),
         投递状态: 记录.get("投递状态"),
@@ -437,17 +443,21 @@ pub(super) async fn 查询微信会话消息(
     let 限制 = 条件.数量上限.unwrap_or(100).clamp(1, 200);
     let 记录集 = sqlx::query(
         r#"SELECT m."消息编号", m."会话编号", m."方向", m."微信消息序号",
-                  m."发送者", m."消息类型", m."消息正文", m."投递状态", m."创建时间"
+                  m."发送者", m."消息类型", m."消息正文", m."投递状态", m."创建时间",
+                  COALESCE(c."显示名", '') AS "发送者显示名"
            FROM (
                SELECT * FROM "微信_消息"
                WHERE "会话编号" = $1
                ORDER BY "创建时间" DESC, "消息编号" DESC
                LIMIT $2
            ) m
+           LEFT JOIN "微信_联系人" c
+             ON c."链路编号" = $3 AND c."微信标识" = m."发送者"
            ORDER BY m."创建时间", m."消息编号""#,
     )
     .bind(会话编号)
     .bind(限制)
+    .bind(链路编号)
     .fetch_all(&状态.数据库)
     .await?;
 
