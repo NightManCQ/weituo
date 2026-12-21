@@ -40,6 +40,10 @@ pub struct 运行配置 {
     /// 回复也不会用 UI 自动化发到微信，直接回报成功。
     #[serde(default)]
     pub 模拟微信消息: bool,
+    /// 启动时跳过历史消息：先静默读一遍每个会话，把当前最大 local_id 作为游标，
+    /// 只上报此后新来的消息。默认 true；设 false 可恢复全量上报（首次接入或清库后重建用）。
+    #[serde(default = "默认启动时跳过历史")]
+    pub 启动时跳过历史: bool,
 }
 
 fn 默认MQTT地址() -> String {
@@ -56,6 +60,10 @@ fn 默认Python路径() -> String {
 
 fn 默认刷新间隔秒() -> u64 {
     5
+}
+
+fn 默认启动时跳过历史() -> bool {
+    true
 }
 
 /// 读取并校验 env.yml。

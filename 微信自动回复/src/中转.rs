@@ -217,6 +217,68 @@ fn 采集模拟一轮(模拟状态: &mut 模拟状态) -> 一轮采集 {
 }
 
 /// 从微信读取 MCP 采集一轮：先列会话，只对有变化的会话读消息。
+/// 启动时静默建立游标：读一遍每个会话，把当前最大 local_id 和最后时间戳写进游标表，
+/// 但不产生任何上报。这样启动后只上报「此后新来的消息」，不会把微信本地历史全量灌进后端。
+///
+/// 为什么需要：后端游标取自 `微信_消息.MAX(local_id)`，库被清空后游标归零；
+/// 若中转启动时游标表也是空的，第一轮采集会把所有历史消息当成新消息全量上报。
+/// 本函数在进入轮询前把游标顶到当前值，从源头掐断这个行为。
+async fn 跳过历史建立游标(
+    读取: &mut 微信读取,
+    运行配置: &运行配置,
+    游标表: &mut HashMap<String, 会话游标>,
+    不可读会话: &mut HashSet<String>,
+) -> Result<usize, String> {
+    let 会话列表 = 读取
+        .调用工具("wechat_list_sessions", json!({"limit": 100}))
+        .await?;
+    let 会话数组 = 会话列表["sessions"].as_array().cloned().unwrap_or_default();
+    let mut 会话数 = 0;
+
+    for 会话 in &会话数组 {
+        let 标识 = 会话["chat_id"].as_str().unwrap_or("").to_owned();
+        if 标识.is_empty() || 会话["is_group"].as_bool().unwrap_or(false) {
+            continue;
+        }
+        if !运行配置.监听会话.is_empty() && !运行配置.监听会话.contains(&标识) {
+            continue;
+        }
+
+        let 消息结果 = match 读取
+            .调用工具(
+                "wechat_get_messages",
+                json!({"chat": 标识, "limit": 20, "include_media": false}),
+            )
+            .await
+        {
+            Ok(值) => 值,
+            Err(错误) => {
+                // 占位会话（公众号/折叠群）读不了，记一次后不再碰，跟采集逻辑一致
+                不可读会话.insert(标识.clone());
+                eprintln!("[启动跳过历史] 会话 {标识} 不可读，已跳过: {错误}");
+                continue;
+            }
+        };
+        let 消息数组 = 消息结果["messages"].as_array().cloned().unwrap_or_default();
+        let 最大序号 = 消息数组
+            .iter()
+            .filter_map(|消息| 消息["local_id"].as_i64())
+            .max()
+            .unwrap_or(0);
+        let 最后时间戳 = 会话["last_timestamp"].as_i64().unwrap_or(0);
+
+        游标表.insert(
+            标识,
+            会话游标 {
+                上次时间戳: 最后时间戳,
+                最大序号,
+            },
+        );
+        会话数 += 1;
+    }
+    Ok(会话数)
+}
+
 ///
 /// 稳态下每轮只有一次列会话调用，只有真的来了消息才会去解密读取，
 /// 这样监听全部会话也不会把成本放大到会话数量级。
@@ -398,24 +460,69 @@ async fn 上报并推进游标(
 
 /// 把主线程的发送结果回报给后端。发送失败必须回报，
 /// 否则「点了回复但微信没发出去」会被主人当成成功。
-async fn 上报回执(后端: &后端连接, 结果: &发送结果) -> Result<(), String> {
-    let 响应 = 后端
-        .客户端
-        .post(format!(
-            "{}/wechat/replies/{}/result",
-            后端.接口地址, 结果.回复编号
-        ))
-        .header("Authorization", 后端.授权头())
+///
+/// 这是独立任务：自己建连接、自己登录、自己上报，绝不能放进主 select 循环。
+/// 微信有焦点时 MCP 读库会变慢，`采集微信一轮` 会长时间占住 select 的轮询分支；
+/// 回执若也在 select 里 await，就会被饿死——消息发出去了，状态却一直卡「待发送」，
+/// 直到微信失焦、轮询分支让出才补报。独立任务不受轮询阻塞影响。
+async fn 独立上报回执(接口地址: String, 账号: String, 密码: String, 结果: 发送结果) {
+    let 客户端 = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+    {
+        Ok(客户端) => 客户端,
+        Err(错误) => {
+            eprintln!("[回执] 创建客户端失败: {错误}");
+            return;
+        }
+    };
+    let 接口地址 = 接口地址.trim_end_matches('/').to_owned();
+
+    // 回执令牌独立管理：主循环的令牌会随 401 重登变化，这里自己登录一次即可。
+    let 登录响应 = 客户端
+        .post(format!("{接口地址}/auth/login"))
+        .json(&json!({"login_name": 账号, "password": 密码}))
+        .send()
+        .await;
+    let 登录响应 = match 登录响应 {
+        Ok(响应) => 响应,
+        Err(错误) => {
+            eprintln!("[回执] 登录失败: {错误}");
+            return;
+        }
+    };
+    let 登录报文: Value = match 登录响应.json().await {
+        Ok(报文) => 报文,
+        Err(错误) => {
+            eprintln!("[回执] 解析登录响应失败: {错误}");
+            return;
+        }
+    };
+    let 令牌 = match 登录报文["数据"]["访问令牌"].as_str() {
+        Some(令牌) => 令牌.to_owned(),
+        None => {
+            eprintln!("[回执] 登录响应里没有访问令牌");
+            return;
+        }
+    };
+
+    let 响应 = 客户端
+        .post(format!("{接口地址}/wechat/replies/{}/result", 结果.回复编号))
+        .header("Authorization", format!("Bearer {令牌}"))
         .json(&json!({"success": 结果.成功, "error": 结果.失败原因}))
         .send()
-        .await
-        .map_err(|错误| format!("回报发送结果失败: {错误}"))?;
-    if !响应.status().is_success() {
-        let 状态码 = 响应.status();
-        let 文本 = 响应.text().await.unwrap_or_default();
-        return Err(format!("回报发送结果失败（{状态码}）: {文本}"));
+        .await;
+    match 响应 {
+        Ok(响应) if 响应.status().is_success() => {
+            println!("[回执] 已上报 {}（成功={}）", 结果.回复编号, 结果.成功);
+        }
+        Ok(响应) => {
+            let 状态码 = 响应.status();
+            let 文本 = 响应.text().await.unwrap_or_default();
+            eprintln!("[回执] 上报失败（{状态码}）: {文本}");
+        }
+        Err(错误) => eprintln!("[回执] 上报失败: {错误}"),
     }
-    Ok(())
 }
 
 /// 拉取待发送的回复。MQTT 期间漏掉的事件靠它补上：
@@ -671,6 +778,19 @@ pub async fn 启动中转(
     let mut 已分发编号: HashSet<String> = HashSet::new();
     let mut 不可读会话: HashSet<String> = HashSet::new();
 
+    // 启动跳过历史：先把游标顶到各会话当前值，避免把微信本地历史全量上报。
+    // 只在真实模式调用；模拟模式没有历史概念，且 MCP 未启动。
+    if 运行配置.启动时跳过历史 && !运行配置.模拟微信消息 {
+        if let Some(读取实例) = 读取.as_mut() {
+            match 跳过历史建立游标(读取实例, &运行配置, &mut 游标表, &mut 不可读会话).await {
+                Ok(会话数) => println!("[启动] 已跳过 {会话数} 个会话的历史消息，只上报此后新消息"),
+                Err(错误) => eprintln!("[启动] 跳过历史失败（可能全量上报）: {错误}"),
+            }
+        }
+    } else if !运行配置.启动时跳过历史 {
+        println!("[启动] 已关闭「启动时跳过历史」，将上报全部历史消息");
+    }
+
     // 启动时先补一次待发回复，覆盖「程序停机期间主人回复过」的情况
     match 拉取待发回复(&后端).await {
         Ok(任务列表) => {
@@ -747,9 +867,15 @@ pub async fn 启动中转(
                         发出时刻秒: 当前秒(),
                     });
                 }
-                if let Err(错误) = 上报回执(&后端, &结果).await {
-                    eprintln!("[回执] {错误}");
-                }
+                // 回执上报交给独立任务，不占 select 循环。
+                // 否则微信有焦点时 MCP 读库慢，轮询分支会长时间占住 select，
+                // 回执被饿死，前端状态卡在「发送中」直到微信失焦才补报。
+                tokio::spawn(独立上报回执(
+                    运行配置.接口地址.clone(),
+                    运行配置.账号.clone(),
+                    运行配置.密码.clone(),
+                    结果,
+                ));
             }
             _ = 兜底计时.tick() => {
                 match 拉取待发回复(&后端).await {

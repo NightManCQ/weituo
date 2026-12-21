@@ -18,8 +18,8 @@
      * 设计稿端「uni-app x 运行环境」样式重置（模拟层，不是业务样式）
      * ----------------------------------------------------------------------------
      * 用途：设计稿 HTML 在浏览器里跑布局时先套这一层，让布局语义贴近 uniappx 真机
-     *      运行时，把"文本不收缩被裁 / 数字不等宽 / view 不伸不缩 / 超框被切"这类
-     *      差异提前暴露在设计稿阶段，而不是等编译到 App 才发现。
+     *      运行时，把"文本不收缩被裁 / view 不伸不缩 / 超框被切"这类差异提前暴露在
+     *      设计稿阶段，而不是等编译到 App 才发现。
      * ========================================================================== */
     html, body {
       margin: 0;
@@ -39,16 +39,13 @@
       text-align: left;
       letter-spacing: 0px;
     }
-    view,
-    text {
-      font-variant-numeric: normal !important;
-    }
     textarea {
       resize: none;
     }
   </style>
   <style>
-    /* uni-app x (App 蒸汽模式 / HBuilderX 5.39) ucss 与模板限制：
+    /* 目标生产环境：uni-app x + Vue 3 + <script setup>（App 蒸汽模式 / HBuilderX 5.39），页面代码直接面向生产编写。
+     * ucss 与模板限制：
      * 1. 仅单 class 选择器（[A-Za-z0-9_-]），禁 tag/#id/[attr]/伪类/伪元素/后代/>/+/~，规则勿漏点号 .。
      * 2. 仅 Flex 布局与定位：uni-app x 编译到 Web 和小程序时默认布局已重置为 flex 且默认方向为竖向（flex-direction: column），编写 flex 容器时须默认显式声明 flex-direction: column（横向才写 row）；display 仅支持 flex | none（禁 block/inline-block 等）；禁止 gap / row-gap，改用 jj_t_* / jj_l_* 外边距；position 仅支持 relative | absolute | fixed，严禁使用 position: sticky（吸顶改 fixed + 等高空占位）。
      * 3. 样式不继承、文本换行与单位限制：文本字号/颜色/字重/行高直接写在文本元素自身 class；框架 text 默认 flex-shrink: 0 且不加 display: block，确实需要换行或省略号截断的长文本须显式写 flex-shrink: 1; min-width: 0;；uvue-css 不支持 font-variant-numeric（编译报 WARNING），严禁书写 tabular-nums，不可依赖等宽数字对齐；letter-spacing 仅支持 number | pixel（禁 em/rem）；动态 :class 仅返回单类名，v-for 数字索引在真机不可信，循环项事件改用 :data-key + 无参 handler 或稳定数据键。
@@ -58,10 +55,11 @@
      * 7. 图标与字体规范：允许引入外部在线 .ttf 字体图标库外链（便于下载或转 base64），外链引入的文件（如外部脚本与 .ttf 字体文件）须在 <head> 顶部先行引入与声明，严禁等到业务 CSS 用到时才在样式表中间引入；@font-face 仅支持 font-family 与 src 属性，禁用 font-weight、font-style 等其他属性；禁用内联 <svg> 图标；图标字体统一为 .ttf 格式（字体名称建议特殊命名如 imZhuShouZiTi），通过 @font-face 引入后只能使用 <text> 标签配合 Unicode 字符直显，禁止使用伪元素（::before / ::after）+ content。正文文字使用系统默认无衬线字体。
      * 8. 禁用 <img> 与外部/本地图片资源，头像与图片展示统一使用纯色块 <view> 占位。
      *
-     * 编码要求（强制工作要求）：
+     * 编码要求（强制工作要求 · 面向生产）：
      * 1. 命名规范：CSS 类名统一采用小写拼音加下划线 _ 分隔（如 .ying_yong_gen）；JS 中的所有属性名、响应式变量、计算属性、方法名及组件 props 传参统一使用中文命名（如 当前聊天类型、切换模式、发送消息），禁止使用拼音命名。
-     * 2. 开发调试组件隔离与 F12 触控防穿透规范：开发调试面板须独立封装为 <kai-fa-tiao-shi>（可拖动悬浮按钮 + 弹窗），零侵入正式页面；调试组件 CSS 必须单独使用独立的 <style> 标签包裹，调试 JS 逻辑与选项配置必须完整封装在开发调试组件内部，禁止混入正式页面逻辑。悬浮球禁止使用 @touchstart.prevent，须在 @touchmove 位移超过 6px 后再阻止默认滚动；打开动作统一走 打开弹窗()（记录 弹窗打开时间 = Date.now()），遮罩层使用 点击遮罩() 做 400ms 防幽灵点击保护，避免 F12 移动端模拟下 touchend 后浏览器补发兼容 click 瞬间关闭刚打开的弹窗；同时监听 resize 校准浮球位置并在 onUnmounted 全量回收。
-     * 3. 一键删除说明：移除开发调试功能时，按注释整块删除以下三处即可，正式页面零残留且不受任何影响：① 独立的调试 <style> 块；② 模板中的 <kai-fa-tiao-shi> 标签；③ 脚本中的 const 开发调试 = ... 组件定义及注册。
+     * 2. 生产数据与测试数据彻底隔离（核心原则）：默认生产状态就是空状态——正式页面 setup() 中仅定义空响应式变量与默认生产初始态（如 ref([])），不预设任何示例数据，空消息列表保持纯净空白（不渲染"暂无聊天消息"、"消息列表已清空"等空态提示与占位图标）；所有测试/示例数据（如示例消息流、群成员、投票选项等）必须全部保存在 <kai-fa-tiao-shi> 开发调试组件内部，并在调试组件挂载时通过事件注入正式页面变量，确保删除调试组件后即为零测试数据污染的完整生产环境代码。
+     * 3. 开发调试组件隔离与 F12 触控防穿透规范：开发调试面板须独立封装为 <kai-fa-tiao-shi>（可拖动悬浮按钮 + 弹窗），零侵入正式页面；调试弹窗内必须包含「运行环境：生产 / 开发」两种状态切换（独立一行）：切换为「生产」时清空测试数据并恢复默认空状态，切换为「开发」时向正式页面变量注入完整测试数据。调试组件 CSS 必须单独使用独立的 <style> 标签包裹，调试 JS 逻辑与选项配置必须完整封装在开发调试组件内部，禁止混入正式页面逻辑。悬浮球禁止使用 @touchstart.prevent，须在 @touchmove 位移超过 6px 后再阻止默认滚动；打开动作统一走 打开弹窗()（记录 弹窗打开时间 = Date.now()），遮罩层使用 点击遮罩() 做 400ms 防幽灵点击保护，避免 F12 移动端模拟下 touchend 后浏览器补发兼容 click 瞬间关闭刚打开的弹窗；同时监听 resize 校准浮球位置并在 onUnmounted 全量回收。
+     * 4. 一键删除说明：移除开发调试功能时，按注释整块删除以下三处即可，正式页面零残留且可直接用于生产上线：① 独立的调试 <style> 块；② 模板中的 <kai-fa-tiao-shi> 标签；③ 脚本中的 const 开发调试 = ... 组件定义及注册。
      *
      * 最高交互与设计 KPI（强制工作要求）：
      * 1. 性能与抗重绘：输入/拖拽按帧合并（rAF）并缓存命中矩形；列表稳定 :key 复用节点，动画仅作用于 transform / opacity；尽可能减少页面大面积重绘，若局部改动易引发大面积跳动或闪烁，须从设计与交互锚点上优化（如顶部锚定、共享节点复用），消除闪烁感；定时器与事件监听全量回收。
@@ -111,6 +109,23 @@
     @keyframes wei_tuo_xiang_qing_dan_ru {
       0% { opacity: 0; transform: translateY(-6px); }
       100% { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fa_song_zhuan_quan {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    @keyframes man_wang_qi_pao_hu_xi {
+      0% { opacity: 0.72; transform: scale(0.992); }
+      50% { opacity: 0.96; transform: scale(1); }
+      100% { opacity: 0.72; transform: scale(0.992); }
+    }
+
+    @keyframes shi_bai_ti_shi_tan_ru {
+      0% { opacity: 0; transform: scale(0.65); }
+      70% { opacity: 1; transform: scale(1.08); }
+      100% { opacity: 1; transform: scale(1); }
     }
 
     .ying_yong_gen {
@@ -576,43 +591,6 @@
       box-sizing: border-box;
     }
 
-    .kong_xiao_xi_zhan_wei {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      flex: 1;
-      min-height: 180px;
-      padding: 24px 16px;
-      box-sizing: border-box;
-    }
-
-    .kong_xiao_xi_tu_biao_he {
-      display: flex;
-      flex-direction: row;
-      align-items: center;
-      justify-content: center;
-      width: 52px;
-      height: 52px;
-      border-radius: 9999px;
-      background-color: #ECEEEC;
-    }
-
-    .hui_fu_shi_li_an_niu {
-      display: flex;
-      flex-direction: row;
-      align-items: center;
-      justify-content: center;
-      margin-top: 14px;
-      padding-left: 14px;
-      padding-right: 14px;
-      padding-top: 7px;
-      padding-bottom: 7px;
-      border-radius: 9999px;
-      border-width: 0;
-      background-color: #E8F3E8;
-    }
-
     .xi_tong_jiao_nang {
       display: flex;
       flex-direction: row;
@@ -760,6 +738,56 @@
       padding-bottom: 10px;
       border-radius: 16px;
       box-sizing: border-box;
+    }
+
+    .wo_de_xiao_xi_hang {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: flex-end;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .hui_hua_qi_pao_fa_song_zhong {
+      animation: man_wang_qi_pao_hu_xi 1400ms ease-in-out infinite;
+    }
+
+    .xiao_xi_fa_song_zhong_he {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      margin-right: 8px;
+      flex-shrink: 0;
+    }
+
+    .fa_song_zhong_tu_biao {
+      animation: fa_song_zhuan_quan 950ms linear infinite;
+    }
+
+    .xiao_xi_shi_bai_an_niu {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      margin-right: 8px;
+      border-radius: 9999px;
+      background-color: #FFDAD6;
+      flex-shrink: 0;
+      animation: shi_bai_ti_shi_tan_ru 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition-property: transform, opacity, background-color;
+      transition-duration: 140ms;
+    }
+
+    .xiao_xi_shi_bai_an_xia {
+      transform: scale(0.86);
+      opacity: 0.78;
+      background-color: #F6C3BE;
     }
 
     .yu_yin_qi_pao {
@@ -2614,28 +2642,6 @@
       background-color: #E6E9E7;
     }
 
-    .qing_kong_an_niu {
-      display: flex;
-      flex-direction: row;
-      align-items: center;
-      justify-content: center;
-      padding-top: 6px;
-      padding-bottom: 6px;
-      padding-left: 10px;
-      padding-right: 10px;
-      border-radius: 10px;
-      border-width: 0;
-      background-color: #FCEAEA;
-      flex-shrink: 0;
-      transition-property: transform, opacity;
-      transition-duration: 150ms;
-    }
-
-    .qing_kong_an_niu_jin_yong {
-      background-color: #ECEEEC;
-      opacity: 0.55;
-    }
-
     .tiao_shi_an_niu_an_xia {
       transform: scale(0.95);
       opacity: 0.85;
@@ -2750,28 +2756,6 @@
     <view class="ding_bu_zhan_wei" :style="{ height: 顶部栏高度 + 'px' }"></view>
 
     <view ref="消息流容器" class="xiao_xi_liu_zhu_ti" @scroll="关闭消息操作框">
-      <view v-if="当前消息流.length === 0" class="kong_xiao_xi_zhan_wei">
-        <view class="kong_xiao_xi_tu_biao_he">
-          <zi-ti-tu-biao class="tu_biao_24 yan_se_jin_yong" 名称="chat_bubble_outline"></zi-ti-tu-biao>
-        </view>
-        <text class="wen_ben_biao_qian_da yan_se_ci_wen jj_t_8">暂无聊天消息</text>
-        <text class="wen_ben_zheng_wen_xiao yan_se_jin_yong jj_t_8">消息列表已清空，可在下方输入发送新消息</text>
-        <view
-          class="hui_fu_shi_li_an_niu jj_t_8"
-          :class="按压元素 === '恢复示例' ? 'an_niu_an_xia' : ''"
-          @mousedown="按下元素('恢复示例')"
-          @mouseup="松开元素"
-          @mouseleave="松开元素"
-          @touchstart="按下元素('恢复示例')"
-          @touchend="松开元素"
-          @touchcancel="松开元素"
-          @click="恢复示例消息"
-        >
-          <zi-ti-tu-biao class="tu_biao_16 yan_se_zhu_se" 名称="refresh"></zi-ti-tu-biao>
-          <text class="wen_ben_biao_qian_xiao yan_se_zhu_se jj_l_6">恢复示例消息</text>
-        </view>
-      </view>
-
       <template v-for="条目 in 当前消息流" :key="条目.编号">
 
         <view v-if="条目.类型 === '系统'" class="heng_pai ju_zhong" :class="条目 !== 当前消息流[0] ? 'jj_t_22' : ''">
@@ -2989,24 +2973,46 @@
               </view>
               <view
                 v-if="消息块.类型 === '文本'"
-                class="hui_hua_qi_pao_wo"
-                :class="[获取队列圆角类(条目.消息块, 消息块, true), 消息块.引用 ? 'jj_t_4' : (消息块 !== 条目.消息块[0] ? 'jj_t_10' : '')]"
-                @mousedown="消息长按开始($event, '我', 消息块, true)"
-                @mouseup="消息长按取消"
-                @mouseleave="消息长按取消"
-                @touchstart="消息长按开始($event, '我', 消息块, true)"
-                @touchend="消息长按取消"
-                @touchmove="消息长按取消"
-                @contextmenu.prevent="打开消息操作框($event, '我', 消息块, true)"
+                class="wo_de_xiao_xi_hang"
+                :class="消息块.引用 ? 'jj_t_4' : (消息块 !== 条目.消息块[0] ? 'jj_t_10' : '')"
               >
-                <text class="wen_ben_zheng_wen_zhong yan_se_shen_lv wai_ju_ling">
-                  <text
-                    v-for="(片段, 片段索引) in 消息块.文本段"
-                    :key="片段索引"
-                    class="wen_ben_zheng_wen_zhong yan_se_shen_lv"
-                    :class="片段.提及 ? 'zi_zhong_ban_cu' : ''"
-                  >{{ 片段.文本 }}</text>
-                </text>
+                <view v-if="消息块.发送状态 === '发送中'" class="xiao_xi_fa_song_zhong_he">
+                  <zi-ti-tu-biao class="tu_biao_18 yan_se_zhu_se fa_song_zhong_tu_biao" 名称="loader_4"></zi-ti-tu-biao>
+                </view>
+                <view
+                  v-else-if="消息块.发送状态 === '发送失败'"
+                  class="xiao_xi_shi_bai_an_niu"
+                  :class="按压元素 === '重发-' + 消息块.编号 ? 'xiao_xi_shi_bai_an_xia' : ''"
+                  @mousedown="按下元素('重发-' + 消息块.编号)"
+                  @mouseup="松开元素"
+                  @mouseleave="松开元素"
+                  @touchstart="按下元素('重发-' + 消息块.编号)"
+                  @touchend="松开元素"
+                  @touchcancel="松开元素"
+                  @click="重发消息(消息块)"
+                >
+                  <zi-ti-tu-biao class="tu_biao_16 yan_se_wei_xian" 名称="error_warning"></zi-ti-tu-biao>
+                </view>
+                <view
+                  class="hui_hua_qi_pao_wo"
+                  :class="[获取队列圆角类(条目.消息块, 消息块, true), 消息块.发送状态 === '发送中' ? 'hui_hua_qi_pao_fa_song_zhong' : '']"
+                  @mousedown="消息长按开始($event, '我', 消息块, true)"
+                  @mouseup="消息长按取消"
+                  @mouseleave="消息长按取消"
+                  @touchstart="消息长按开始($event, '我', 消息块, true)"
+                  @touchend="消息长按取消"
+                  @touchmove="消息长按取消"
+                  @contextmenu.prevent="打开消息操作框($event, '我', 消息块, true)"
+                >
+                  <text class="wen_ben_zheng_wen_zhong yan_se_shen_lv wai_ju_ling">
+                    <text
+                      v-for="(片段, 片段索引) in 消息块.文本段"
+                      :key="片段索引"
+                      class="wen_ben_zheng_wen_zhong yan_se_shen_lv"
+                      :class="片段.提及 ? 'zi_zhong_ban_cu' : ''"
+                    >{{ 片段.文本 }}</text>
+                  </text>
+                </view>
               </view>
 
               <yu-yin-xiao-xi-qi-pao
@@ -3356,7 +3362,9 @@
       v-model:聊天类型="当前聊天类型"
       v-model:用户类型="当前用户类型"
       v-model:归档状态="群聊归档状态"
+      v-model:网络状态="网络状态"
       :是否空消息="当前消息流.length === 0"
+      @注入测试数据="注入调试测试数据"
       @清空消息="清空消息"
       @提示="显示轻提示"
     ></kai-fa-tiao-shi>
@@ -4141,6 +4149,7 @@
       delete_sweep: '\uec2a',
       drafts: '\ueefa',
       edit_note: '\uec80',
+      error_warning: '\ueca0',
       expand_less: '\uea78',
       folder_zip: '\ued88',
       format_quote: '\uec51',
@@ -4152,6 +4161,7 @@
       inventory_2: '\uea48',
       keyboard: '\uee75',
       keyboard_hide: '\uee73',
+      loader_4: '\ueec6',
       lock: '\ueece',
       mic: '\uef50',
       mic_off: '\uef52',
@@ -4851,12 +4861,15 @@
         聊天类型: { type: String, required: true },
         用户类型: { type: String, required: true },
         归档状态: { type: String, required: true },
+        网络状态: { type: String, default: '正常' },
         是否空消息: { type: Boolean, default: false }
       },
       emits: [
         'update:聊天类型',
         'update:用户类型',
         'update:归档状态',
+        'update:网络状态',
+        '注入测试数据',
         '清空消息',
         '提示'
       ],
@@ -4870,6 +4883,12 @@
         const 群聊归档选项 = [
           { 值: '进行中', 标签: '进行中' },
           { 值: '已归档', 标签: '已归档' }
+        ];
+
+        const 网络状态选项 = [
+          { 值: '正常', 标签: '正常' },
+          { 值: '卡顿', 标签: '很卡(4s)' },
+          { 值: '失败', 标签: '发送失败' }
         ];
 
         const 页面角色映射 = {
@@ -4934,6 +4953,16 @@
           if (!是否委托群聊.value) return;
           触发('update:归档状态', 状态);
           触发('提示', 状态 === '已归档' ? '已切换至已归档只读记录' : '已切换至进行中群聊');
+        }
+
+        function 点击网络状态(状态) {
+          触发('update:网络状态', 状态);
+          const 文案映射 = {
+            正常: '网络已切换为正常',
+            卡顿: '已模拟网络很卡（发送需 4 秒）',
+            失败: '已模拟发送失败（点击红色感叹号可重发）'
+          };
+          触发('提示', 文案映射[状态] || '已切换网络状态');
         }
 
         const 弹窗打开 = ref(false);
@@ -5046,7 +5075,398 @@
           打开弹窗();
         }
 
+        function 构建测试数据() {
+          const 核心群成员 = [
+            { 名称: '林栖 · Maya', 分工: '主创', 色块类: 'se_kuai_lv' },
+            { 名称: '张晓宇', 分工: '动效', 色块类: 'se_kuai_lan' },
+            { 名称: '李明轩', 分工: '配色', 色块类: 'se_kuai_cheng' },
+            { 名称: '周屿', 分工: '监修', 色块类: 'se_kuai_hui' }
+          ];
+          const 姓氏表 = ['陈', '林', '黄', '周', '吴', '徐', '孙', '胡', '朱', '高', '何', '郭', '马', '罗', '梁', '宋', '郑', '谢'];
+          const 名字表 = ['知夏', '予安', '清禾', '星野', '若溪', '景行', '望舒', '云深', '青梧', '明远', '思齐', '嘉树', '安然', '南风'];
+          const 分工表 = ['插画师', '动效师', 'UI 设计', '角色设定', '后期合成', '音效设计', '测试验收', '文案策划'];
+          const 全部群成员 = [
+            ...核心群成员,
+            ...Array.from({ length: 124 }, (_, 索引) => {
+              const 姓 = 姓氏表[索引 % 姓氏表.length];
+              const 名 = 名字表[(索引 * 5 + Math.floor(索引 / 姓氏表.length)) % 名字表.length];
+              const 编号尾缀 = 索引 >= 56 ? ' · ' + String(索引 + 5).padStart(3, '0') : '';
+              return {
+                名称: 姓 + 名 + 编号尾缀,
+                分工: 分工表[索引 % 分工表.length],
+                头像: ''
+              };
+            })
+          ];
+
+          const 私聊消息流 = [
+            {
+              编号: '私聊-系统-0',
+              类型: '系统',
+              文本段: [{ 文本: '已开启端到端加密聊天，' }, { 文本: '积分转账与通话', 色调: '主色' }, { 文本: '受平台安全保障。' }]
+            },
+            { 编号: '私聊-时间-0', 类型: '时间', 文本: '今天 10:15' },
+            {
+              编号: '私聊-对方-1',
+              类型: '对方消息组',
+              发送者: '林栖 · Maya',
+              头像色块: 'se_kuai_lv',
+              头像字色: 'yan_se_zhu_se',
+              时间: '10:18',
+              消息块: [
+                { 编号: '私对1', 类型: '文本', 文本段: [{ 文本: '你好呀！昨晚你发我的猫咪草图我看过啦。' }] },
+                { 编号: '私对2', 类型: '文本', 文本段: [{ 文本: '整体神态很可爱，我想先确认一下贴纸尺寸，按 512×512 输出可以吗？' }] },
+                { 编号: '私对3', 类型: '文本', 文本段: [{ 文本: '另外背景需要完全透明底，还是带一点微弱的描边？' }] },
+                { 编号: '私对语音1', 类型: '语音', 时长: 4, 未读: true }
+              ]
+            },
+            {
+              编号: '私聊-我-1',
+              类型: '我的消息组',
+              时间: '10:20',
+              消息块: [
+                {
+                  编号: '私我1',
+                  类型: '文本',
+                  引用: { 发送者: '林栖 · Maya', 文本: '整体神态很可爱，我想先确认一下贴纸尺寸，按 512×512 输出可以吗？' },
+                  文本段: [{ 文本: '可以的，就按 512×512 透明底输出！' }]
+                },
+                { 编号: '私我2', 类型: '文本', 文本段: [{ 文本: '记得保留英短戴小绿叶围巾的细节，配色尽量明快清爽一点。' }] },
+                { 编号: '私我3', 类型: '文本', 文本段: [{ 文本: '外圈加一圈 2px 白色描边会更百搭，深色背景也看得清。' }] },
+                { 编号: '私我语音1', 类型: '语音', 时长: 18, 未读: false }
+              ]
+            },
+            { 编号: '私聊-时间-1', 类型: '时间', 文本: '14:15' },
+            {
+              编号: '私聊-对方-2',
+              类型: '对方消息组',
+              宽版: true,
+              发送者: '林栖 · Maya',
+              头像色块: 'se_kuai_lv',
+              头像字色: 'yan_se_zhu_se',
+              时间: '14:15',
+              消息块: [
+                {
+                  编号: '私对4',
+                  类型: '文本',
+                  引用: { 发送者: '我', 文本: '外圈加一圈 2px 白色描边会更百搭，深色背景也看得清。' },
+                  文本段: [{ 文本: '初稿已经画好啦！白描边和透明底都处理好了。' }]
+                },
+                { 编号: '私对5', 类型: '文本', 文本段: [{ 文本: '打包了透明底 PNG 和矢量源文件，先发预览图给你看看效果~' }] },
+                { 编号: '私对文件1', 类型: '文件', 文件名: 'CyberCat_Stickers_v1.zip', 文件大小: '28.4 MB' },
+                {
+                  编号: '私对图集1',
+                  类型: '图集',
+                  图片列表: [
+                    { 色块类: 'se_kuai_lv', 描述: '猫咪表情包初稿全览', 角标: '初稿全览 512px' },
+                    { 色块类: 'se_kuai_lan', 描述: '角色草图线稿', 角标: '角色设定' },
+                    { 色块类: 'se_kuai_cheng', 描述: '立体质感渲染', 角标: '立体彩蛋' }
+                  ]
+                },
+                {
+                  编号: '私对单图1',
+                  类型: '图集',
+                  图片列表: [
+                    { 色块类: 'se_kuai_cheng', 描述: '单张贴纸细节预览', 角标: '1:1 原图' }
+                  ]
+                },
+                {
+                  编号: '私对视频1',
+                  类型: '图集',
+                  图片列表: [
+                    { 媒体类型: '视频', 色块类: 'se_kuai_lan', 描述: '猫咪眨眼动态预览', 时长: '00:12', 角标: '动态视频' }
+                  ]
+                },
+                { 编号: '私对转账1', 类型: '转账', 金额: 88, 备注: '附赠两张表情草图授权', 状态: '待收款' },
+                { 编号: '私对红包1', 类型: '红包', 金额: 15, 备注: '合作愉快，发个小红包~', 状态: '待领取' },
+                { 编号: '私对通话1', 类型: '通话', 模式: 'voice', 状态: '已接通', 时长文本: '03:24' },
+                { 编号: '私对通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' }
+              ]
+            },
+            {
+              编号: '私聊-我-2',
+              类型: '我的消息组',
+              时间: '14:18',
+              消息块: [
+                { 编号: '私我4', 类型: '文本', 文本段: [{ 文本: '收到！这几只小猫的表情太灵了，围巾质感也很干净。' }] },
+                { 编号: '私我5', 类型: '文本', 文本段: [{ 文本: '我先下载压缩包放大检查一下边缘细节，稍后再细聊~' }] },
+                { 编号: '私我文件1', 类型: '文件', 文件名: 'Sticker_Feedback_v2.pdf', 文件大小: '4.2 MB' },
+                {
+                  编号: '私我图集1',
+                  类型: '图集',
+                  图片列表: [
+                    { 色块类: 'se_kuai_lv', 描述: '参考配色方案', 角标: '配色参考' },
+                    { 色块类: 'se_kuai_lan', 描述: '圆角规范', 角标: '圆角规范' },
+                    { 色块类: 'se_kuai_cheng', 描述: '阴影参数', 角标: '阴影参考' }
+                  ]
+                },
+                {
+                  编号: '私我单图1',
+                  类型: '图集',
+                  图片列表: [
+                    { 色块类: 'se_kuai_lv', 描述: '修改后的围巾配色图', 角标: '1:1 原图' }
+                  ]
+                },
+                {
+                  编号: '私我视频1',
+                  类型: '图集',
+                  图片列表: [
+                    { 媒体类型: '视频', 色块类: 'se_kuai_cheng', 描述: '动效节奏参考视频', 时长: '00:08', 角标: '参考视频' }
+                  ]
+                },
+                { 编号: '私我转账1', 类型: '转账', 金额: 50, 备注: '动态眨眼帧额外奖励', 状态: '待收款' },
+                { 编号: '私我转账2', 类型: '转账', 金额: 100, 备注: '猫咪贴纸首期打赏', 状态: '已收款' },
+                { 编号: '私我红包1', 类型: '红包', 金额: 20, 备注: '辛苦啦，发个小红包庆功！', 状态: '待领取' },
+                { 编号: '私我通话1', 类型: '通话', 模式: 'voice', 状态: '无应答', 时长文本: '' },
+                { 编号: '私我通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' },
+                { 编号: '私我失败1', 类型: '文本', 发送状态: '发送失败', 文本段: [{ 文本: '另外请帮我确认一下最终交付的透明底切片命名规范~' }] }
+              ]
+            }
+          ];
+
+          const 群聊消息流 = [
+            {
+              编号: '群聊-公告-0',
+              类型: '群公告',
+              发布者: '林栖 · Maya',
+              时间: '10:12',
+              内容: '欢迎来到猫咪表情包交流群！大家可以在群里分享日常草图、配色灵感与表情包素材包。'
+            },
+            {
+              编号: '群聊-系统-0',
+              类型: '系统',
+              文本段: [{ 文本: '周屿 分享了最新色卡素材，群内成员可' }, { 文本: '自由下载参考', 色调: '主色' }, { 文本: '。' }]
+            },
+            {
+              编号: '群聊-对方-1',
+              类型: '对方消息组',
+              发送者: '林栖 · Maya',
+              角色名称: '群主',
+              角色标签类: 'jiao_se_biao_qian_lv',
+              角色文字类: 'yan_se_zhu_se',
+              头像色块: 'se_kuai_lv',
+              头像字色: 'yan_se_zhu_se',
+              时间: '10:18',
+              消息块: [
+                { 编号: '群对1', 类型: '文本', 文本段: [{ 文本: '早安大家！今天画了几张英短戴绿叶围巾的新表情草图，发出来一起聊聊~' }] },
+                { 编号: '群对2', 类型: '文本', 文本段: [{ 文本: '感觉薄荷绿配浅米白底色特别清爽，你们觉得呢？' }] }
+              ]
+            },
+            {
+              编号: '群聊-对方-2',
+              类型: '对方消息组',
+              发送者: '张晓宇',
+              角色名称: '动效',
+              角色标签类: 'jiao_se_biao_qian_lan',
+              角色文字类: 'yan_se_lan_zi',
+              头像色块: 'se_kuai_lan',
+              头像字色: 'yan_se_lan_zi',
+              时间: '10:19',
+              消息块: [
+                { 编号: '群对3', 类型: '文本', 文本段: [{ 文本: '超赞！我顺手试了一版 24fps 眨眼动效，看着特别灵动。' }] },
+                { 编号: '群对语音1', 类型: '语音', 时长: 12, 未读: true }
+              ]
+            },
+            {
+              编号: '群聊-我-1',
+              类型: '我的消息组',
+              时间: '10:22',
+              消息块: [
+                {
+                  编号: '群我1',
+                  类型: '文本',
+                  引用: { 发送者: '林栖 · Maya', 文本: '感觉薄荷绿配浅米白底色特别清爽，你们觉得呢？' },
+                  文本段: [{ 文本: '这个配色很耐看！我也收藏一版做桌面壁纸参考。' }]
+                },
+                { 编号: '群我语音1', 类型: '语音', 时长: 9, 未读: false }
+              ]
+            },
+            { 编号: '群聊-时间-1', 类型: '时间', 文本: '14:15' },
+            {
+              编号: '群聊-对方-3',
+              类型: '对方消息组',
+              宽版: true,
+              发送者: '林栖 · Maya',
+              角色名称: '群主',
+              角色标签类: 'jiao_se_biao_qian_lv',
+              角色文字类: 'yan_se_zhu_se',
+              头像色块: 'se_kuai_lv',
+              头像字色: 'yan_se_zhu_se',
+              时间: '14:15',
+              消息块: [
+                { 编号: '群对文件1', 类型: '文件', 文件名: 'CyberCat_Daily_Pack.zip', 文件大小: '18.6 MB' },
+                {
+                  编号: '群对图集1',
+                  类型: '图集',
+                  图片列表: [
+                    { 色块类: 'se_kuai_lv', 描述: '猫咪表情包日常分享', 角标: '日常合集' },
+                    { 色块类: 'se_kuai_lan', 描述: '角色草图线稿', 角标: '线稿参考' },
+                    { 色块类: 'se_kuai_cheng', 描述: '立体质感渲染', 角标: '立体彩蛋' }
+                  ]
+                }
+              ]
+            },
+            {
+              编号: '群聊-我-2',
+              类型: '我的消息组',
+              时间: '14:20',
+              消息块: [
+                { 编号: '群我转账1', 类型: '转账', 收款人: '张晓宇', 金额: 60, 备注: '日常动效分享小打赏', 状态: '待收款' },
+                { 编号: '群我转账2', 类型: '转账', 收款人: '林栖 · Maya', 金额: 30, 备注: '表情包素材茶水费', 状态: '已收款' },
+                { 编号: '群我红包1', 类型: '红包', 红包类型: '拼手气', 个数: 3, 金额: 50, 备注: '群友们下午茶愉快，拼手气领红包！', 状态: '待领取' },
+                { 编号: '群我通话1', 类型: '通话', 模式: 'voice', 状态: '无应答', 时长文本: '' },
+                { 编号: '群我通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' }
+              ]
+            }
+          ];
+
+          const 委托群聊消息流 = [
+            {
+              编号: '委托-公告-0',
+              类型: '群公告',
+              发布者: '林栖 · Maya',
+              时间: '10:12',
+              内容: '请各位协作伙伴统一按 512×512 透明底 PNG 规格输出，终稿汇总至群内后进入验收结算。'
+            },
+            {
+              编号: '委托-系统-0',
+              类型: '系统',
+              文本段: [{ 文本: '委托群聊已建立，' }, { 文本: '500 PTS 托管赏金', 色调: '主色' }, { 文本: '已锁定，验收后按分工释放。' }]
+            },
+            {
+              编号: '委托-派发-0',
+              类型: '派发卡片',
+              来源标签: '群主派发委托',
+              赏金: '500 PTS',
+              标题: '赛博像素猫咪表情包（12 枚动态贴纸）',
+              摘要: '512×512 透明底 PNG + 24fps 眨眼动效，汇总后群内直接验收结算。',
+              编号展示: '#QK-8821',
+              接单模式: '直接承接'
+            },
+            {
+              编号: '委托-对方-1',
+              类型: '对方消息组',
+              发送者: '林栖 · Maya',
+              角色名称: '主创',
+              角色标签类: 'jiao_se_biao_qian_lv',
+              角色文字类: 'yan_se_zhu_se',
+              头像色块: 'se_kuai_lv',
+              头像字色: 'yan_se_zhu_se',
+              时间: '10:18',
+              消息块: [
+                { 编号: '委对1', 类型: '文本', 文本段: [{ 文本: '我负责主形象与静态贴纸，第一版已经开始上色啦。' }] },
+                { 编号: '委对2', 类型: '文本', 文本段: [{ 文本: '色板已经同步到图层命名里，动效可以直接按分组取用。' }] }
+              ]
+            },
+            {
+              编号: '委托-对方-2',
+              类型: '对方消息组',
+              发送者: '张晓宇',
+              角色名称: '动效',
+              角色标签类: 'jiao_se_biao_qian_lan',
+              角色文字类: 'yan_se_lan_zi',
+              头像色块: 'se_kuai_lan',
+              头像字色: 'yan_se_lan_zi',
+              时间: '10:19',
+              消息块: [
+                { 编号: '委对3', 类型: '文本', 文本段: [{ 文本: '收到！眨眼和摇尾巴的帧率我统一设成 24fps，文件体积控制在 400KB 以内。' }] },
+                { 编号: '委对语音1', 类型: '语音', 时长: 15, 未读: true }
+              ]
+            },
+            {
+              编号: '委托-我-1',
+              类型: '我的消息组',
+              时间: '10:22',
+              消息块: [
+                {
+                  编号: '委我1',
+                  类型: '文本',
+                  引用: { 发送者: '张晓宇', 文本: '收到！眨眼和摇尾巴的帧率我统一设成 24fps，文件体积控制在 400KB 以内。' },
+                  文本段: [{ 文本: '辛苦两位！节奏很稳。' }]
+                },
+                { 编号: '委我2', 类型: '文本', 文本段: [{ 文本: '下午汇总后大家在群里直接确认验收，没问题就按分工自动释放托管赏金。' }] },
+                { 编号: '委我语音1', 类型: '语音', 时长: 11, 未读: false }
+              ]
+            },
+            { 编号: '委托-时间-1', 类型: '时间', 文本: '14:15' },
+            {
+              编号: '委托-对方-3',
+              类型: '对方消息组',
+              宽版: true,
+              发送者: '林栖 · Maya',
+              角色名称: '主创',
+              角色标签类: 'jiao_se_biao_qian_lv',
+              角色文字类: 'yan_se_zhu_se',
+              头像色块: 'se_kuai_lv',
+              头像字色: 'yan_se_zhu_se',
+              时间: '14:15',
+              消息块: [
+                { 编号: '委对文件1', 类型: '文件', 文件名: 'CyberCat_Group_Stickers_v1.zip', 文件大小: '34.2 MB' },
+                {
+                  编号: '委对图集1',
+                  类型: '图集',
+                  图片列表: [
+                    { 色块类: 'se_kuai_lv', 描述: '猫咪表情包初稿全览', 角标: '初稿全览 512px' },
+                    { 色块类: 'se_kuai_lan', 描述: '角色草图线稿', 角标: '角色设定' },
+                    { 色块类: 'se_kuai_cheng', 描述: '立体质感渲染', 角标: '动效彩蛋' }
+                  ]
+                }
+              ]
+            },
+            {
+              编号: '委托-我-2',
+              类型: '我的消息组',
+              时间: '14:20',
+              消息块: [
+                { 编号: '委我转账1', 类型: '转账', 收款人: '张晓宇', 金额: 60, 备注: '动效帧率优化加餐激励', 状态: '待收款' },
+                { 编号: '委我转账2', 类型: '转账', 收款人: '林栖 · Maya', 金额: 120, 备注: '主形象草图阶段奖励', 状态: '已收款' },
+                { 编号: '委我红包1', 类型: '红包', 红包类型: '拼手气', 个数: 3, 金额: 50, 备注: '委托协作辛苦啦，拼手气领红包！', 状态: '待领取' },
+                { 编号: '委我通话1', 类型: '通话', 模式: 'voice', 状态: '无应答', 时长文本: '' },
+                { 编号: '委我通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' }
+              ]
+            },
+            {
+              编号: '委托-卡片-1',
+              类型: '委托卡片',
+              状态: '待验收',
+              反馈文本: '',
+              附件列表: [],
+              分成: [
+                { 名称: '林栖 · Maya（主创）', 金额: '320 PTS' },
+                { 名称: '张晓宇（动效）', 金额: '180 PTS' }
+              ]
+            }
+          ];
+
+          const 投票选项 = [
+            { 标签: '薄荷绿叶围巾（主推）', 票数: 4 },
+            { 标签: '琥珀星光围巾（备用）', 票数: 2 }
+          ];
+
+          return { 核心群成员, 全部群成员, 私聊消息流, 群聊消息流, 委托群聊消息流, 投票选项 };
+        }
+
+        const 环境选项 = [
+          { 值: '生产', 标签: '生产' },
+          { 值: '开发', 标签: '开发' }
+        ];
+        const 当前环境 = computed(() => (属性.是否空消息 ? '生产' : '开发'));
+
+        function 点击环境(环境) {
+          if (环境 === '生产') {
+            if (!属性.是否空消息) {
+              触发('清空消息');
+            } else {
+              触发('提示', '当前已处于生产环境（默认空状态）');
+            }
+          } else {
+            触发('注入测试数据', 构建测试数据());
+            触发('提示', '已切换至开发环境（已注入测试数据）');
+          }
+        }
+
         onMounted(() => {
+          触发('注入测试数据', 构建测试数据());
           校准浮球位置();
           window.addEventListener('resize', 校准浮球位置);
         });
@@ -5057,8 +5477,11 @@
         });
 
         return {
+          环境选项,
+          当前环境,
           聊天类型选项,
           群聊归档选项,
+          网络状态选项,
           可用用户类型选项,
           是否委托群聊,
           弹窗打开,
@@ -5069,9 +5492,11 @@
           浮球按下,
           浮球点击,
           点击遮罩,
+          点击环境,
           点击聊天类型,
           点击用户类型,
-          点击群聊归档状态
+          点击群聊归档状态,
+          点击网络状态
         };
       },
       template: `
@@ -5111,8 +5536,29 @@
 
               <view class="shu_pai jj_t_14">
                 <view class="heng_pai dui_qi_zhong">
+                  <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">运行环境</text>
+                  <view class="fen_duan_gui_dao jj_l_12">
+                    <view
+                      v-for="环境项 in 环境选项"
+                      :key="环境项.值"
+                      class="fen_duan_xuan_xiang"
+                      :class="[当前环境 === 环境项.值 ? 'fen_duan_xuan_xiang_ji_huo' : '', 按压元素 === '环境-' + 环境项.值 ? 'tiao_shi_an_niu_an_xia' : '']"
+                      @mousedown="按下元素('环境-' + 环境项.值)"
+                      @mouseup="松开元素"
+                      @mouseleave="松开元素"
+                      @touchstart="按下元素('环境-' + 环境项.值)"
+                      @touchend="松开元素"
+                      @touchcancel="松开元素"
+                      @click="点击环境(环境项.值)"
+                    >
+                      <text class="wen_ben_biao_qian_xiao" :class="当前环境 === 环境项.值 ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">{{ 环境项.标签 }}</text>
+                    </view>
+                  </view>
+                </view>
+
+                <view class="heng_pai dui_qi_zhong jj_t_12">
                   <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">页面状态</text>
-                  <view class="fen_duan_gui_dao jj_l_8">
+                  <view class="fen_duan_gui_dao jj_l_12">
                     <view
                       v-for="选项 in 聊天类型选项"
                       :key="选项.值"
@@ -5128,20 +5574,6 @@
                     >
                       <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="聊天类型 === 选项.值 ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">{{ 选项.标签 }}</text>
                     </view>
-                  </view>
-                  <view
-                    class="qing_kong_an_niu jj_l_8"
-                    :class="[是否空消息 ? 'qing_kong_an_niu_jin_yong' : '', !是否空消息 && 按压元素 === '清空消息' ? 'tiao_shi_an_niu_an_xia' : '']"
-                    @mousedown="!是否空消息 && 按下元素('清空消息')"
-                    @mouseup="松开元素"
-                    @mouseleave="松开元素"
-                    @touchstart="!是否空消息 && 按下元素('清空消息')"
-                    @touchend="松开元素"
-                    @touchcancel="松开元素"
-                    @click="!是否空消息 && $emit('清空消息')"
-                  >
-                    <zi-ti-tu-biao class="tu_biao_15" :class="是否空消息 ? 'yan_se_jin_yong' : 'yan_se_wei_xian'" 名称="delete_sweep"></zi-ti-tu-biao>
-                    <text class="wen_ben_biao_qian_xiao jj_l_4" :class="是否空消息 ? 'yan_se_jin_yong' : 'yan_se_wei_xian'">清空消息</text>
                   </view>
                 </view>
 
@@ -5186,6 +5618,27 @@
                     </view>
                   </view>
                 </view>
+
+                <view class="heng_pai dui_qi_zhong jj_t_12">
+                  <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">网络状态</text>
+                  <view class="fen_duan_gui_dao jj_l_12">
+                    <view
+                      v-for="网络项 in 网络状态选项"
+                      :key="网络项.值"
+                      class="fen_duan_xuan_xiang fen_duan_xuan_xiang_jin_cou"
+                      :class="[网络状态 === 网络项.值 ? 'fen_duan_xuan_xiang_ji_huo' : '', 按压元素 === '网络-' + 网络项.值 ? 'tiao_shi_an_niu_an_xia' : '']"
+                      @mousedown="按下元素('网络-' + 网络项.值)"
+                      @mouseup="松开元素"
+                      @mouseleave="松开元素"
+                      @touchstart="按下元素('网络-' + 网络项.值)"
+                      @touchend="松开元素"
+                      @touchcancel="松开元素"
+                      @click="点击网络状态(网络项.值)"
+                    >
+                      <text class="wen_ben_biao_qian_xiao wen_ben_sheng_lve" :class="网络状态 === 网络项.值 ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">{{ 网络项.标签 }}</text>
+                    </view>
+                  </view>
+                </view>
               </view>
             </view>
           </view>
@@ -5209,6 +5662,8 @@
       },
       setup() {
         const 群聊归档状态 = ref('进行中');
+        const 网络状态 = ref('正常');
+        const 发送定时器映射 = new Map();
         const 按压元素 = ref('');
         const 输入框聚焦 = ref(false);
         const 成员搜索聚焦 = ref(false);
@@ -5226,29 +5681,9 @@
 
         const 快捷表情 = ['😊', '👍', '🎉', '🐱', '✨', '💚', '🔥', '👌', '🤝', '💡', '🎨', '✅'];
 
-        const 核心群成员 = [
-          { 名称: '林栖 · Maya', 分工: '主创', 色块类: 'se_kuai_lv' },
-          { 名称: '张晓宇', 分工: '动效', 色块类: 'se_kuai_lan' },
-          { 名称: '李明轩', 分工: '配色', 色块类: 'se_kuai_cheng' },
-          { 名称: '周屿', 分工: '监修', 色块类: 'se_kuai_hui' }
-        ];
-
-        const 姓氏表 = ['陈', '林', '黄', '周', '吴', '徐', '孙', '胡', '朱', '高', '何', '郭', '马', '罗', '梁', '宋', '郑', '谢'];
-        const 名字表 = ['知夏', '予安', '清禾', '星野', '若溪', '景行', '望舒', '云深', '青梧', '明远', '思齐', '嘉树', '安然', '南风'];
-        const 分工表 = ['插画师', '动效师', 'UI 设计', '角色设定', '后期合成', '音效设计', '测试验收', '文案策划'];
-        const 全部群成员 = [
-          ...核心群成员,
-          ...Array.from({ length: 124 }, (_, 索引) => {
-            const 姓 = 姓氏表[索引 % 姓氏表.length];
-            const 名 = 名字表[(索引 * 5 + Math.floor(索引 / 姓氏表.length)) % 名字表.length];
-            const 编号尾缀 = 索引 >= 56 ? ' · ' + String(索引 + 5).padStart(3, '0') : '';
-            return {
-              名称: 姓 + 名 + 编号尾缀,
-              分工: 分工表[索引 % 分工表.length],
-              头像: ''
-            };
-          })
-        ];
+        // 生产环境正式变量定义（仅保留空初始状态，测试数据由 <kai-fa-tiao-shi> 在调试态注入）
+        const 核心群成员 = ref([]);
+        const 全部群成员 = ref([]);
         const 成员搜索词 = ref('');
 
         const 私聊工具栏 = [
@@ -5294,343 +5729,10 @@
         const 私聊修改意见 = ref('');
         const 群聊修改意见 = ref('');
 
-        const 私聊消息流 = ref([
-          {
-            编号: '私聊-系统-0',
-            类型: '系统',
-            文本段: [{ 文本: '已开启端到端加密聊天，' }, { 文本: '积分转账与通话', 色调: '主色' }, { 文本: '受平台安全保障。' }]
-          },
-          { 编号: '私聊-时间-0', 类型: '时间', 文本: '今天 10:15' },
-          {
-            编号: '私聊-对方-1',
-            类型: '对方消息组',
-            发送者: '林栖 · Maya',
-            头像色块: 'se_kuai_lv',
-            头像字色: 'yan_se_zhu_se',
-            时间: '10:18',
-            消息块: [
-              { 编号: '私对1', 类型: '文本', 文本段: [{ 文本: '你好呀！昨晚你发我的猫咪草图我看过啦。' }] },
-              { 编号: '私对2', 类型: '文本', 文本段: [{ 文本: '整体神态很可爱，我想先确认一下贴纸尺寸，按 512×512 输出可以吗？' }] },
-              { 编号: '私对3', 类型: '文本', 文本段: [{ 文本: '另外背景需要完全透明底，还是带一点微弱的描边？' }] },
-              { 编号: '私对语音1', 类型: '语音', 时长: 4, 未读: true }
-            ]
-          },
-          {
-            编号: '私聊-我-1',
-            类型: '我的消息组',
-            时间: '10:20',
-            消息块: [
-              {
-                编号: '私我1',
-                类型: '文本',
-                引用: { 发送者: '林栖 · Maya', 文本: '整体神态很可爱，我想先确认一下贴纸尺寸，按 512×512 输出可以吗？' },
-                文本段: [{ 文本: '可以的，就按 512×512 透明底输出！' }]
-              },
-              { 编号: '私我2', 类型: '文本', 文本段: [{ 文本: '记得保留英短戴小绿叶围巾的细节，配色尽量明快清爽一点。' }] },
-              { 编号: '私我3', 类型: '文本', 文本段: [{ 文本: '外圈加一圈 2px 白色描边会更百搭，深色背景也看得清。' }] },
-              { 编号: '私我语音1', 类型: '语音', 时长: 18, 未读: false }
-            ]
-          },
-          { 编号: '私聊-时间-1', 类型: '时间', 文本: '14:15' },
-          {
-            编号: '私聊-对方-2',
-            类型: '对方消息组',
-            宽版: true,
-            发送者: '林栖 · Maya',
-            头像色块: 'se_kuai_lv',
-            头像字色: 'yan_se_zhu_se',
-            时间: '14:15',
-            消息块: [
-              {
-                编号: '私对4',
-                类型: '文本',
-                引用: { 发送者: '我', 文本: '外圈加一圈 2px 白色描边会更百搭，深色背景也看得清。' },
-                文本段: [{ 文本: '初稿已经画好啦！白描边和透明底都处理好了。' }]
-              },
-              { 编号: '私对5', 类型: '文本', 文本段: [{ 文本: '打包了透明底 PNG 和矢量源文件，先发预览图给你看看效果~' }] },
-              { 编号: '私对文件1', 类型: '文件', 文件名: 'CyberCat_Stickers_v1.zip', 文件大小: '28.4 MB' },
-              {
-                编号: '私对图集1',
-                类型: '图集',
-                图片列表: [
-                  { 色块类: 'se_kuai_lv', 描述: '猫咪表情包初稿全览', 角标: '初稿全览 512px' },
-                  { 色块类: 'se_kuai_lan', 描述: '角色草图线稿', 角标: '角色设定' },
-                  { 色块类: 'se_kuai_cheng', 描述: '立体质感渲染', 角标: '立体彩蛋' }
-                ]
-              },
-              {
-                编号: '私对单图1',
-                类型: '图集',
-                图片列表: [
-                  { 色块类: 'se_kuai_cheng', 描述: '单张贴纸细节预览', 角标: '1:1 原图' }
-                ]
-              },
-              {
-                编号: '私对视频1',
-                类型: '图集',
-                图片列表: [
-                  { 媒体类型: '视频', 色块类: 'se_kuai_lan', 描述: '猫咪眨眼动态预览', 时长: '00:12', 角标: '动态视频' }
-                ]
-              },
-              { 编号: '私对转账1', 类型: '转账', 金额: 88, 备注: '附赠两张表情草图授权', 状态: '待收款' },
-              { 编号: '私对红包1', 类型: '红包', 金额: 15, 备注: '合作愉快，发个小红包~', 状态: '待领取' },
-              { 编号: '私对通话1', 类型: '通话', 模式: 'voice', 状态: '已接通', 时长文本: '03:24' },
-              { 编号: '私对通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' }
-            ]
-          },
-          {
-            编号: '私聊-我-2',
-            类型: '我的消息组',
-            时间: '14:18',
-            消息块: [
-              { 编号: '私我4', 类型: '文本', 文本段: [{ 文本: '收到！这几只小猫的表情太灵了，围巾质感也很干净。' }] },
-              { 编号: '私我5', 类型: '文本', 文本段: [{ 文本: '我先下载压缩包放大检查一下边缘细节，稍后再细聊~' }] },
-              { 编号: '私我文件1', 类型: '文件', 文件名: 'Sticker_Feedback_v2.pdf', 文件大小: '4.2 MB' },
-              {
-                编号: '私我图集1',
-                类型: '图集',
-                图片列表: [
-                  { 色块类: 'se_kuai_lv', 描述: '参考配色方案', 角标: '配色参考' },
-                  { 色块类: 'se_kuai_lan', 描述: '圆角规范', 角标: '圆角规范' },
-                  { 色块类: 'se_kuai_cheng', 描述: '阴影参数', 角标: '阴影参考' }
-                ]
-              },
-              {
-                编号: '私我单图1',
-                类型: '图集',
-                图片列表: [
-                  { 色块类: 'se_kuai_lv', 描述: '修改后的围巾配色图', 角标: '1:1 原图' }
-                ]
-              },
-              {
-                编号: '私我视频1',
-                类型: '图集',
-                图片列表: [
-                  { 媒体类型: '视频', 色块类: 'se_kuai_cheng', 描述: '动效节奏参考视频', 时长: '00:08', 角标: '参考视频' }
-                ]
-              },
-              { 编号: '私我转账1', 类型: '转账', 金额: 50, 备注: '动态眨眼帧额外奖励', 状态: '待收款' },
-              { 编号: '私我转账2', 类型: '转账', 金额: 100, 备注: '猫咪贴纸首期打赏', 状态: '已收款' },
-              { 编号: '私我红包1', 类型: '红包', 金额: 20, 备注: '辛苦啦，发个小红包庆功！', 状态: '待领取' },
-              { 编号: '私我通话1', 类型: '通话', 模式: 'voice', 状态: '无应答', 时长文本: '' },
-              { 编号: '私我通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' }
-            ]
-          }
-        ]);
-
-        const 群聊消息流 = ref([
-          {
-            编号: '群聊-公告-0',
-            类型: '群公告',
-            发布者: '林栖 · Maya',
-            时间: '10:12',
-            内容: '欢迎来到猫咪表情包交流群！大家可以在群里分享日常草图、配色灵感与表情包素材包。'
-          },
-          {
-            编号: '群聊-系统-0',
-            类型: '系统',
-            文本段: [{ 文本: '周屿 分享了最新色卡素材，群内成员可' }, { 文本: '自由下载参考', 色调: '主色' }, { 文本: '。' }]
-          },
-          {
-            编号: '群聊-对方-1',
-            类型: '对方消息组',
-            发送者: '林栖 · Maya',
-            角色名称: '群主',
-            角色标签类: 'jiao_se_biao_qian_lv',
-            角色文字类: 'yan_se_zhu_se',
-            头像色块: 'se_kuai_lv',
-            头像字色: 'yan_se_zhu_se',
-            时间: '10:18',
-            消息块: [
-              { 编号: '群对1', 类型: '文本', 文本段: [{ 文本: '早安大家！今天画了几张英短戴绿叶围巾的新表情草图，发出来一起聊聊~' }] },
-              { 编号: '群对2', 类型: '文本', 文本段: [{ 文本: '感觉薄荷绿配浅米白底色特别清爽，你们觉得呢？' }] }
-            ]
-          },
-          {
-            编号: '群聊-对方-2',
-            类型: '对方消息组',
-            发送者: '张晓宇',
-            角色名称: '动效',
-            角色标签类: 'jiao_se_biao_qian_lan',
-            角色文字类: 'yan_se_lan_zi',
-            头像色块: 'se_kuai_lan',
-            头像字色: 'yan_se_lan_zi',
-            时间: '10:19',
-            消息块: [
-              { 编号: '群对3', 类型: '文本', 文本段: [{ 文本: '超赞！我顺手试了一版 24fps 眨眼动效，看着特别灵动。' }] },
-              { 编号: '群对语音1', 类型: '语音', 时长: 12, 未读: true }
-            ]
-          },
-          {
-            编号: '群聊-我-1',
-            类型: '我的消息组',
-            时间: '10:22',
-            消息块: [
-              {
-                编号: '群我1',
-                类型: '文本',
-                引用: { 发送者: '林栖 · Maya', 文本: '感觉薄荷绿配浅米白底色特别清爽，你们觉得呢？' },
-                文本段: [{ 文本: '这个配色很耐看！我也收藏一版做桌面壁纸参考。' }]
-              },
-              { 编号: '群我语音1', 类型: '语音', 时长: 9, 未读: false }
-            ]
-          },
-          { 编号: '群聊-时间-1', 类型: '时间', 文本: '14:15' },
-          {
-            编号: '群聊-对方-3',
-            类型: '对方消息组',
-            宽版: true,
-            发送者: '林栖 · Maya',
-            角色名称: '群主',
-            角色标签类: 'jiao_se_biao_qian_lv',
-            角色文字类: 'yan_se_zhu_se',
-            头像色块: 'se_kuai_lv',
-            头像字色: 'yan_se_zhu_se',
-            时间: '14:15',
-            消息块: [
-              { 编号: '群对文件1', 类型: '文件', 文件名: 'CyberCat_Daily_Pack.zip', 文件大小: '18.6 MB' },
-              {
-                编号: '群对图集1',
-                类型: '图集',
-                图片列表: [
-                  { 色块类: 'se_kuai_lv', 描述: '猫咪表情包日常分享', 角标: '日常合集' },
-                  { 色块类: 'se_kuai_lan', 描述: '角色草图线稿', 角标: '线稿参考' },
-                  { 色块类: 'se_kuai_cheng', 描述: '立体质感渲染', 角标: '立体彩蛋' }
-                ]
-              }
-            ]
-          },
-          {
-            编号: '群聊-我-2',
-            类型: '我的消息组',
-            时间: '14:20',
-            消息块: [
-              { 编号: '群我转账1', 类型: '转账', 收款人: '张晓宇', 金额: 60, 备注: '日常动效分享小打赏', 状态: '待收款' },
-              { 编号: '群我转账2', 类型: '转账', 收款人: '林栖 · Maya', 金额: 30, 备注: '表情包素材茶水费', 状态: '已收款' },
-              { 编号: '群我红包1', 类型: '红包', 红包类型: '拼手气', 个数: 3, 金额: 50, 备注: '群友们下午茶愉快，拼手气领红包！', 状态: '待领取' },
-              { 编号: '群我通话1', 类型: '通话', 模式: 'voice', 状态: '无应答', 时长文本: '' },
-              { 编号: '群我通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' }
-            ]
-          }
-        ]);
-
-        const 委托群聊消息流 = ref([
-          {
-            编号: '委托-公告-0',
-            类型: '群公告',
-            发布者: '林栖 · Maya',
-            时间: '10:12',
-            内容: '请各位协作伙伴统一按 512×512 透明底 PNG 规格输出，终稿汇总至群内后进入验收结算。'
-          },
-          {
-            编号: '委托-系统-0',
-            类型: '系统',
-            文本段: [{ 文本: '委托群聊已建立，' }, { 文本: '500 PTS 托管赏金', 色调: '主色' }, { 文本: '已锁定，验收后按分工释放。' }]
-          },
-          {
-            编号: '委托-派发-0',
-            类型: '派发卡片',
-            来源标签: '群主派发委托',
-            赏金: '500 PTS',
-            标题: '赛博像素猫咪表情包（12 枚动态贴纸）',
-            摘要: '512×512 透明底 PNG + 24fps 眨眼动效，汇总后群内直接验收结算。',
-            编号展示: '#QK-8821',
-            接单模式: '直接承接'
-          },
-          {
-            编号: '委托-对方-1',
-            类型: '对方消息组',
-            发送者: '林栖 · Maya',
-            角色名称: '主创',
-            角色标签类: 'jiao_se_biao_qian_lv',
-            角色文字类: 'yan_se_zhu_se',
-            头像色块: 'se_kuai_lv',
-            头像字色: 'yan_se_zhu_se',
-            时间: '10:18',
-            消息块: [
-              { 编号: '委对1', 类型: '文本', 文本段: [{ 文本: '我负责主形象与静态贴纸，第一版已经开始上色啦。' }] },
-              { 编号: '委对2', 类型: '文本', 文本段: [{ 文本: '色板已经同步到图层命名里，动效可以直接按分组取用。' }] }
-            ]
-          },
-          {
-            编号: '委托-对方-2',
-            类型: '对方消息组',
-            发送者: '张晓宇',
-            角色名称: '动效',
-            角色标签类: 'jiao_se_biao_qian_lan',
-            角色文字类: 'yan_se_lan_zi',
-            头像色块: 'se_kuai_lan',
-            头像字色: 'yan_se_lan_zi',
-            时间: '10:19',
-            消息块: [
-              { 编号: '委对3', 类型: '文本', 文本段: [{ 文本: '收到！眨眼和摇尾巴的帧率我统一设成 24fps，文件体积控制在 400KB 以内。' }] },
-              { 编号: '委对语音1', 类型: '语音', 时长: 15, 未读: true }
-            ]
-          },
-          {
-            编号: '委托-我-1',
-            类型: '我的消息组',
-            时间: '10:22',
-            消息块: [
-              {
-                编号: '委我1',
-                类型: '文本',
-                引用: { 发送者: '张晓宇', 文本: '收到！眨眼和摇尾巴的帧率我统一设成 24fps，文件体积控制在 400KB 以内。' },
-                文本段: [{ 文本: '辛苦两位！节奏很稳。' }]
-              },
-              { 编号: '委我2', 类型: '文本', 文本段: [{ 文本: '下午汇总后大家在群里直接确认验收，没问题就按分工自动释放托管赏金。' }] },
-              { 编号: '委我语音1', 类型: '语音', 时长: 11, 未读: false }
-            ]
-          },
-          { 编号: '委托-时间-1', 类型: '时间', 文本: '14:15' },
-          {
-            编号: '委托-对方-3',
-            类型: '对方消息组',
-            宽版: true,
-            发送者: '林栖 · Maya',
-            角色名称: '主创',
-            角色标签类: 'jiao_se_biao_qian_lv',
-            角色文字类: 'yan_se_zhu_se',
-            头像色块: 'se_kuai_lv',
-            头像字色: 'yan_se_zhu_se',
-            时间: '14:15',
-            消息块: [
-              { 编号: '委对文件1', 类型: '文件', 文件名: 'CyberCat_Group_Stickers_v1.zip', 文件大小: '34.2 MB' },
-              {
-                编号: '委对图集1',
-                类型: '图集',
-                图片列表: [
-                  { 色块类: 'se_kuai_lv', 描述: '猫咪表情包初稿全览', 角标: '初稿全览 512px' },
-                  { 色块类: 'se_kuai_lan', 描述: '角色草图线稿', 角标: '角色设定' },
-                  { 色块类: 'se_kuai_cheng', 描述: '立体质感渲染', 角标: '动效彩蛋' }
-                ]
-              }
-            ]
-          },
-          {
-            编号: '委托-我-2',
-            类型: '我的消息组',
-            时间: '14:20',
-            消息块: [
-              { 编号: '委我转账1', 类型: '转账', 收款人: '张晓宇', 金额: 60, 备注: '动效帧率优化加餐激励', 状态: '待收款' },
-              { 编号: '委我转账2', 类型: '转账', 收款人: '林栖 · Maya', 金额: 120, 备注: '主形象草图阶段奖励', 状态: '已收款' },
-              { 编号: '委我红包1', 类型: '红包', 红包类型: '拼手气', 个数: 3, 金额: 50, 备注: '委托协作辛苦啦，拼手气领红包！', 状态: '待领取' },
-              { 编号: '委我通话1', 类型: '通话', 模式: 'voice', 状态: '无应答', 时长文本: '' },
-              { 编号: '委我通话2', 类型: '通话', 模式: 'video', 状态: '无应答', 时长文本: '' }
-            ]
-          },
-          {
-            编号: '委托-卡片-1',
-            类型: '委托卡片',
-            状态: '待验收',
-            反馈文本: '',
-            附件列表: [],
-            分成: [
-              { 名称: '林栖 · Maya（主创）', 金额: '320 PTS' },
-              { 名称: '张晓宇（动效）', 金额: '180 PTS' }
-            ]
-          }
-        ]);
+        // 生产环境正式消息流变量（初始为空数组，生产环境由接口拉取；预览/调试态由 <kai-fa-tiao-shi> 注入）
+        const 私聊消息流 = ref([]);
+        const 群聊消息流 = ref([]);
+        const 委托群聊消息流 = ref([]);
 
         const 大图预览 = reactive({ 打开: false, 图片列表: [], 索引: 0 });
         const 消息操作框 = reactive({ 打开: false, 发送者: '', 块编号: '', 文本: '', 是否我: false, 顶部: 200, 左侧: 120 });
@@ -5643,10 +5745,8 @@
         const 通话状态 = reactive({ 模式: 'voice', 静音: false, 扬声器: true, 在后台: false, 秒数: 0 });
         let 通话定时器 = null;
 
-        const 投票选项 = ref([
-          { 标签: '薄荷绿叶围巾（主推）', 票数: 4 },
-          { 标签: '琥珀星光围巾（备用）', 票数: 2 }
-        ]);
+        // 生产环境正式投票选项变量（初始为空数组，由接口或 <kai-fa-tiao-shi> 注入）
+        const 投票选项 = ref([]);
 
         const 轻提示 = reactive({ 可见: false, 消息: '' });
         let 提示定时器 = null;
@@ -5677,17 +5777,17 @@
         const 当前修改意见 = computed(() =>
           是否群聊.value ? 群聊修改意见.value : 私聊修改意见.value
         );
-        const 群头像上排 = computed(() => 核心群成员.slice(0, 2));
-        const 群头像下排 = computed(() => 核心群成员.slice(2, 4));
+        const 群头像上排 = computed(() => 核心群成员.value.slice(0, 2));
+        const 群头像下排 = computed(() => 核心群成员.value.slice(2, 4));
         const 筛选群成员 = computed(() => {
           const 关键词 = 成员搜索词.value.trim().toLowerCase();
-          if (!关键词) return 全部群成员;
-          return 全部群成员.filter(
+          if (!关键词) return 全部群成员.value;
+          return 全部群成员.value.filter(
             (成员) => 成员.名称.toLowerCase().includes(关键词) || 成员.分工.toLowerCase().includes(关键词)
           );
         });
         const 当前收款成员对象 = computed(
-          () => 全部群成员.find((成员) => 成员.名称 === 转账状态.收款人) || 全部群成员[0]
+          () => 全部群成员.value.find((成员) => 成员.名称 === 转账状态.收款人) || 全部群成员.value[0] || { 名称: 转账状态.收款人, 分工: '', 色块类: 'se_kuai_lv' }
         );
         const 当前预览图 = computed(() => 大图预览.图片列表[大图预览.索引] || {});
         const 录音计时文本 = computed(() => {
@@ -5716,11 +5816,6 @@
         const 底部输入栏 = ref(null);
         const 底部栏高度 = ref(67);
         let 底部栏尺寸监听 = null;
-        const 初始消息快照 = {
-          私聊: null,
-          群聊: null,
-          委托群聊: null
-        };
 
         const 视口容器样式 = computed(() => {
           if (!视口高度.value) return {};
@@ -5906,29 +6001,22 @@
           const 目标Ref = 类型 === '委托群聊'
             ? 委托群聊消息流
             : (类型 === '群聊' ? 群聊消息流 : 私聊消息流);
-          if (!初始消息快照[类型] && 目标Ref.value.length > 0) {
-            初始消息快照[类型] = JSON.parse(JSON.stringify(目标Ref.value));
-          }
           目标Ref.value = [];
           引用消息.value = null;
           消息操作框.打开 = false;
           显示轻提示('已清空当前页面消息');
         }
 
-        function 恢复示例消息() {
-          const 类型 = 当前聊天类型.value;
-          const 快照 = 初始消息快照[类型];
-          if (!快照) return;
-          const 恢复数据 = JSON.parse(JSON.stringify(快照));
-          if (类型 === '委托群聊') {
-            委托群聊消息流.value = 恢复数据;
-          } else if (类型 === '群聊') {
-            群聊消息流.value = 恢复数据;
-          } else {
-            私聊消息流.value = 恢复数据;
-          }
+        // [调试态数据注入入口 · 删除 <kai-fa-tiao-shi> 时可同步移除]
+        function 注入调试测试数据(数据) {
+          if (!数据) return;
+          if (Array.isArray(数据.核心群成员)) 核心群成员.value = 数据.核心群成员;
+          if (Array.isArray(数据.全部群成员)) 全部群成员.value = 数据.全部群成员;
+          if (Array.isArray(数据.私聊消息流)) 私聊消息流.value = 数据.私聊消息流;
+          if (Array.isArray(数据.群聊消息流)) 群聊消息流.value = 数据.群聊消息流;
+          if (Array.isArray(数据.委托群聊消息流)) 委托群聊消息流.value = 数据.委托群聊消息流;
+          if (Array.isArray(数据.投票选项)) 投票选项.value = 数据.投票选项;
           滚动到底部(false);
-          显示轻提示('已恢复示例消息');
         }
 
         function 返回上一页() {
@@ -6074,16 +6162,57 @@
           return 消息块;
         }
 
+        function 调度文本发送结果(消息块, 是否重发 = false) {
+          if (!消息块 || !消息块.编号) return;
+          const 旧定时器 = 发送定时器映射.get(消息块.编号);
+          if (旧定时器) {
+            clearTimeout(旧定时器);
+            发送定时器映射.delete(消息块.编号);
+          }
+
+          const 当前模式 = 网络状态.value;
+          if (当前模式 === '正常' && !是否重发) {
+            消息块.发送状态 = '已发送';
+            return;
+          }
+
+          消息块.发送状态 = '发送中';
+          const 延迟毫秒 = 当前模式 === '卡顿' ? 4000 : 650;
+          const 定时器 = setTimeout(() => {
+            发送定时器映射.delete(消息块.编号);
+            if (当前模式 === '失败') {
+              消息块.发送状态 = '发送失败';
+              显示轻提示(是否重发 ? '重发失败，请检查网络后重试' : '消息发送失败，点击红色感叹号可重发');
+            } else {
+              消息块.发送状态 = '已发送';
+              if (是否重发) {
+                显示轻提示('消息重发成功');
+              } else if (当前模式 === '卡顿') {
+                显示轻提示('网络较慢，消息已发出');
+              }
+            }
+          }, 延迟毫秒);
+          发送定时器映射.set(消息块.编号, 定时器);
+        }
+
+        function 重发消息(消息块) {
+          if (!消息块 || 消息块.发送状态 === '发送中') return;
+          调度文本发送结果(消息块, true);
+        }
+
         function 发送消息() {
           const 文本 = 输入草稿.value.trim();
           if (!文本) return;
 
-          追加我的消息块({
+          const 新消息块 = reactive({
             编号: '块-' + Date.now(),
             类型: '文本',
             引用: 引用消息.value ? { ...引用消息.value } : null,
-            文本段: [{ 文本 }]
+            文本段: [{ 文本 }],
+            发送状态: 网络状态.value === '正常' ? '已发送' : '发送中'
           });
+          追加我的消息块(新消息块);
+          调度文本发送结果(新消息块, false);
 
           输入草稿.value = '';
           引用消息.value = null;
@@ -6722,6 +6851,8 @@
           if (通话定时器) clearInterval(通话定时器);
           if (提示定时器) clearTimeout(提示定时器);
           if (消息长按定时器) clearTimeout(消息长按定时器);
+          发送定时器映射.forEach((定时器) => clearTimeout(定时器));
+          发送定时器映射.clear();
         });
 
         return {
@@ -6731,6 +6862,7 @@
           底部输入栏,
           底部栏高度,
           群聊归档状态,
+          网络状态,
           按压元素,
           按下元素,
           松开元素,
@@ -6806,9 +6938,10 @@
           收起底部弹出层,
           处理页面上方点击,
           清空消息,
-          恢复示例消息,
+          注入调试测试数据,
           追加表情,
           发送消息,
+          重发消息,
           语音按下开始,
           语音滑动移动,
           语音松开结束,
