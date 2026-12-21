@@ -61,6 +61,7 @@ pub(crate) async fn 启动(状态: 应用状态, 配置: 运行配置) -> Result
             "/api/v1/wechat/conversations/{conversation_id}/replies",
             post(微信::提交微信回复),
         )
+        .route("/api/v1/wechat/contacts", post(微信::同步微信联系人).get(微信::查询微信联系人))
         .route("/api/v1/wechat/pending-replies", get(微信::查询待发回复))
         .route(
             "/api/v1/wechat/replies/{reply_id}/result",

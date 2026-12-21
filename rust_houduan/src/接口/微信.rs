@@ -118,6 +118,51 @@ pub(super) struct 回复回执请求 {
     pub(super) 失败原因: Option<String>,
 }
 
+/// 同步联系人：一条微信联系人的最小字段集。
+/// 窗口从本机 MCP 缓存库读出来后整批 POST 上来。
+#[derive(Deserialize)]
+pub(super) struct 联系人条目 {
+    /// 微信标识 = contact.db 的 username（wxid），对比与 upsert 的唯一键
+    #[serde(rename = "微信标识", alias = "wxid")]
+    pub(super) 微信标识: String,
+    #[serde(rename = "微信账号", alias = "wechat_id", default)]
+    pub(super) 微信账号: String,
+    #[serde(rename = "昵称", alias = "nickname", default)]
+    pub(super) 昵称: String,
+    #[serde(rename = "备注", alias = "remark", default)]
+    pub(super) 备注: String,
+    #[serde(rename = "显示名", alias = "display_name", default)]
+    pub(super) 显示名: String,
+    #[serde(rename = "头像地址", alias = "avatar", default)]
+    pub(super) 头像地址: String,
+    #[serde(rename = "类型", alias = "type", default)]
+    pub(super) 类型: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct 同步联系人请求 {
+    #[serde(rename = "联系人列表", alias = "contacts")]
+    pub(super) 联系人列表: Vec<联系人条目>,
+}
+
+#[derive(Serialize)]
+pub(super) struct 同步联系人响应 {
+    pub(super) 同步条数: usize,
+}
+
+/// 查询联系人：给窗口做对比式同步，返回该链路下已同步的全部联系人。
+#[derive(Serialize)]
+pub(super) struct 联系人视图 {
+    pub(super) 微信标识: String,
+    pub(super) 微信账号: String,
+    pub(super) 昵称: String,
+    pub(super) 备注: String,
+    pub(super) 显示名: String,
+    pub(super) 头像地址: String,
+    pub(super) 类型: String,
+    pub(super) 同步时间: DateTime<Utc>,
+}
+
 #[derive(Deserialize)]
 pub(super) struct 补建共生账号请求 {
     /// 主账号密码。共生账号密码必须与主账号一致，所以补建时要用主账号密码来生成摘要。
@@ -686,9 +731,111 @@ pub(super) async fn 补建共生账号(
     }))
 }
 
+/// 按「备注 > 昵称 > 传入显示名 > wxid」取显示名，第一个非空值胜出。
+fn 计算显示名(联系人: &联系人条目) -> String {
+    for 候选 in [&联系人.备注, &联系人.昵称, &联系人.显示名] {
+        let 值 = 候选.trim();
+        if !值.is_empty() {
+            return 值.to_owned();
+        }
+    }
+    联系人.微信标识.trim().to_owned()
+}
+
+/// 窗口用共生账号登录，把本机读到的微信联系人整批同步上来。
+/// 归属链路由 token 推导，不信任客户端传账号，避免串号。
+/// 只增不删：命中的 upsert 更新字段，没选中的联系人保持不动。
+pub(super) async fn 同步微信联系人(
+    State(状态): State<应用状态>,
+    用户: Option<Extension<当前用户>>,
+    Json(内容): Json<同步联系人请求>,
+) -> Result<Json<同步联系人响应>, 应用错误> {
+    let 共生编号 = 当前用户编号(用户)?;
+    let (链路编号, _) = 查询共生链路(&状态.数据库, 共生编号).await?;
+
+    let mut 事务 = 状态.数据库.begin().await?;
+    let mut 同步条数 = 0usize;
+
+    for 联系人 in &内容.联系人列表 {
+        let 标识 = 联系人.微信标识.trim();
+        if 标识.is_empty() {
+            continue;
+        }
+        let 显示名 = 计算显示名(联系人);
+        let 类型 = {
+            let 值 = 联系人.类型.trim();
+            if 值.is_empty() { "个人" } else { 值 }
+        };
+
+        sqlx::query(
+            r#"INSERT INTO "微信_联系人"
+               ("联系人编号", "链路编号", "微信标识", "微信账号", "昵称", "备注",
+                "显示名", "头像地址", "类型", "同步时间")
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+               ON CONFLICT ("链路编号", "微信标识")
+               DO UPDATE SET "微信账号" = EXCLUDED."微信账号",
+                             "昵称" = EXCLUDED."昵称",
+                             "备注" = EXCLUDED."备注",
+                             "显示名" = EXCLUDED."显示名",
+                             "头像地址" = EXCLUDED."头像地址",
+                             "类型" = EXCLUDED."类型",
+                             "同步时间" = now()"#,
+        )
+        .bind(Uuid::new_v4())
+        .bind(链路编号)
+        .bind(标识)
+        .bind(联系人.微信账号.trim())
+        .bind(联系人.昵称.trim())
+        .bind(联系人.备注.trim())
+        .bind(&显示名)
+        .bind(联系人.头像地址.trim())
+        .bind(类型)
+        .execute(&mut *事务)
+        .await?;
+        同步条数 += 1;
+    }
+
+    事务.commit().await?;
+    Ok(Json(同步联系人响应 { 同步条数 }))
+}
+
+/// 查询当前链路下已同步的联系人，供窗口做对比式同步。
+pub(super) async fn 查询微信联系人(
+    State(状态): State<应用状态>,
+    用户: Option<Extension<当前用户>>,
+) -> Result<Json<Vec<联系人视图>>, 应用错误> {
+    let 共生编号 = 当前用户编号(用户)?;
+    let (链路编号, _) = 查询共生链路(&状态.数据库, 共生编号).await?;
+
+    let 记录 = sqlx::query(
+        r#"SELECT "微信标识", "微信账号", "昵称", "备注", "显示名",
+                  "头像地址", "类型", "同步时间"
+           FROM "微信_联系人" WHERE "链路编号" = $1
+           ORDER BY "显示名""#,
+    )
+    .bind(链路编号)
+    .fetch_all(&状态.数据库)
+    .await?;
+
+    let 列表 = 记录
+        .iter()
+        .map(|行| 联系人视图 {
+            微信标识: 行.get("微信标识"),
+            微信账号: 行.get("微信账号"),
+            昵称: 行.get("昵称"),
+            备注: 行.get("备注"),
+            显示名: 行.get("显示名"),
+            头像地址: 行.get("头像地址"),
+            类型: 行.get("类型"),
+            同步时间: 行.get("同步时间"),
+        })
+        .collect();
+    Ok(Json(列表))
+}
+
 #[cfg(test)]
 mod 微信请求测试 {
-    use super::{上报微信消息请求, 微信回复请求};
+    use super::{联系人条目, 上报微信消息请求, 微信回复请求};
 
     #[test]
     fn 上报请求同时接受中文字段与英文别名() {
@@ -719,6 +866,26 @@ mod 微信请求测试 {
         assert_eq!(消息.消息类型, "text");
         assert_eq!(消息.消息时间戳, None);
         assert_eq!(消息.发送者, "");
+    }
+
+    fn 造联系人(昵称: &str, 备注: &str, 显示名: &str) -> 联系人条目 {
+        联系人条目 {
+            微信标识: "wxid_a".into(),
+            微信账号: "".into(),
+            昵称: 昵称.into(),
+            备注: 备注.into(),
+            显示名: 显示名.into(),
+            头像地址: "".into(),
+            类型: "个人".into(),
+        }
+    }
+
+    #[test]
+    fn 显示名按备注昵称显示名优先级取值() {
+        assert_eq!(super::计算显示名(&造联系人("昵称", "备注", "旧显示名")), "备注");
+        assert_eq!(super::计算显示名(&造联系人("昵称", "", "旧显示名")), "昵称");
+        assert_eq!(super::计算显示名(&造联系人("", "", "旧显示名")), "旧显示名");
+        assert_eq!(super::计算显示名(&造联系人("", "", "")), "wxid_a");
     }
 
     #[test]
