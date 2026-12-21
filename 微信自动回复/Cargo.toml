@@ -9,6 +9,11 @@ default-run = "微信自动回复"
 name = "微信自动回复"
 path = "src/主程序.rs"
 
+# 图形控制台：独立于中转进程，负责登录、同步联系人、管理中转启停
+[[bin]]
+name = "控制台"
+path = "src/bin/控制台.rs"
+
 [dependencies]
 windows = { version = "0.58", features = [
     "Win32_Foundation",
@@ -28,5 +33,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml = "0.9"
 tokio = { version = "1", features = ["full"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }
 rumqttc = "0.25"
+# 图形控制台：纯 Rust 原生 UI + 只读打开 MCP 的明文联系人缓存库
+cpui = "0.4.3"
+rusqlite = { version = "0.32", features = ["bundled"] }
