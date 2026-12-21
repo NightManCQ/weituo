@@ -52,9 +52,87 @@ pip install pycryptodome zstandard
 ```bash
 cargo build
 cargo check --all-targets
+cargo fmt
 ```
 
 中文 exe 名的链接器警告已在 `.cargo/config.toml` 里抑制，不影响功能。
+
+### 产物目录为什么在别处
+
+`.cargo/config.toml` 把 `target-dir` 设成了纯英文路径 `C:/Users/cq/cargo-target-wechat`。原因是项目路径带中文时，proc-macro2 的构建脚本清理 probe 目录会失败（`目录不是空的`）。换机器或换目录时改这一行，或者删掉该文件改用环境变量 `CARGO_TARGET_DIR`。
+
+编译产物在 `C:/Users/cq/cargo-target-wechat/debug/` 下，主程序是 `微信自动回复.exe`。
+
+## 开发运行
+
+开发期直接用 `cargo run` 跑，不用先 build 再找 exe。
+
+### 日常命令
+
+```bash
+# 进入项目目录
+cd C:\Users\cq\Documents\gong_zuo\jiaz_kz\renwu_xitong\微信自动回复
+
+# 看帮助和命令清单
+cargo run
+
+# 检查微信登录态（最常用，先跑这个确认环境）
+cargo run -- 状态
+
+# 预演发送，不真发到微信
+cargo run -- 快速 "测试消息" --预演
+
+# 联调中转：模拟模式，不启动 MCP、不碰微信窗口
+cargo run -- 中转 env.模拟.yml
+
+# 正式中转：真读微信、真发消息
+cargo run -- 中转 env.yml
+```
+
+`cargo run --` 后面的参数原样传给程序，和直接跑 exe 等价。第一个参数必须是命令名。
+
+### 三种运行模式
+
+| 模式 | 命令 | 用途 |
+| --- | --- | --- |
+| 单元测试式 | `cargo run -- 状态` / `探测` / `时序` | 验证登录态、窗口控件、发送节奏，不产生真实副作用 |
+| 模拟联调 | `cargo run -- 中转 env.模拟.yml` | 验证后端 + MQTT + 前端链路，假消息假回复，全程不碰微信 |
+| 真实联调 | `cargo run -- 中转 env.yml` | 端到端验证，真读微信消息、真发回复 |
+
+调试顺序建议：先 `状态` 确认微信已登录，再 `模拟联调` 确认链路通，最后 `真实联调`。跳过前两步直接跑真实模式，出问题很难定位是哪一环。
+
+### 辅助调试程序
+
+`src/bin/` 下有独立的可执行文件，用 `--bin` 指定：
+
+```bash
+cargo run --bin 控件探测
+cargo run --bin 窗口探测
+cargo run --bin 截图
+```
+
+分别是 UI 控件树探测、窗口枚举、截图采样，用来调 UI 自动化和登录态识别。不参与中转主流程。
+
+### 开发期验证清单
+
+改完代码后按顺序跑：
+
+```bash
+cargo fmt                        # 格式化
+cargo check --all-targets        # 零警告检查（含辅助 bin）
+cargo run -- 状态                # 确认登录态判定没被改坏
+cargo run -- 中转 env.模拟.yml    # 确认链路没断
+```
+
+`--all-targets` 不能省，它检查主程序和所有辅助 bin。`cargo run -- 中转 env.yml` 在改 UI 自动化逻辑后再跑，因为会真发消息。
+
+### 改 MCP 相关代码时
+
+`微信读取.rs` 调用的是上游 MCP 的 stdio JSON-RPC。改了调用逻辑后，别直接跑中转，先用脚本单独验证 MCP 能不能返回数据——把 `wechat_status`、`wechat_list_sessions`、`wechat_get_messages` 三个工具各调一次，确认返回结构里带 `data` 信封。上游返回结构变了但客户端没解包，是会静默读成空、不报错的，最阴。
+
+### 单实例限制
+
+中转模式有单实例锁。开发时如果上一个 `cargo run -- 中转` 没停干净就再起一个，新进程会直接退出并报实例冲突。停掉旧进程再起，别以为是代码坏了。
 
 ## 命令用法
 
