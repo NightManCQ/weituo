@@ -499,10 +499,17 @@ pub async fn 启动中转(
     let mcp目录 = 配置::解析相对路径(&运行配置.MCP目录)
         .to_string_lossy()
         .to_string();
-    // Python 解释器同样按程序目录/工作目录解析，分发后不依赖当前工作目录
-    let python路径 = 配置::解析相对路径(&运行配置.Python路径)
-        .to_string_lossy()
-        .to_string();
+    // Python 由客户机自行安装：纯命令名交给系统 PATH 查找，
+    // 只有显式写了路径才按程序目录/工作目录解析。
+    let python路径 = if 运行配置.Python路径.contains(std::path::MAIN_SEPARATOR)
+        || 运行配置.Python路径.contains('/')
+    {
+        配置::解析相对路径(&运行配置.Python路径)
+            .to_string_lossy()
+            .to_string()
+    } else {
+        运行配置.Python路径.clone()
+    };
     // 数据目录相对 MCP 目录解析：它可能还不存在（首次运行由 MCP 自己创建），
     // 所以不能走「先看存不存在」的路径推断，否则会被错判成程序目录
     let mcp数据目录 = match &运行配置.MCP数据目录 {

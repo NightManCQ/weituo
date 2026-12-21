@@ -1,0 +1,102 @@
+{
+  "bizchat/bizchat.db": {
+    "enc_key": "31d057a417f8b6b3882995aa4359c1435d89151129060a402a66b0a48ee2f636",
+    "salt": "0e632bc972ea41ab3f37e5548388efd8",
+    "size_mb": 0.0
+  },
+  "chatbot/chatbot_message.db": {
+    "enc_key": "d819c6e80003a8311edc00483093e4c12b7d108f000664808a805d2bd4b899e3",
+    "salt": "128029021bee08fb61810bf4a529501d",
+    "size_mb": 0.1
+  },
+  "contact/contact.db": {
+    "enc_key": "84249cf9ea80563e63deb73c7a97122061f19d6cf9762fdcade1f3d156c2210e",
+    "salt": "ba468070458dd8f6f3686793abc1f680",
+    "size_mb": 4.3
+  },
+  "contact/contact_fts.db": {
+    "enc_key": "c47aadc47aa0ee81087f7479ab2f3cd11d50e0a05e518abcfaa514cfd81f7458",
+    "salt": "702aafcac53ce8365045a0807fe5f41c",
+    "size_mb": 1.8
+  },
+  "emoticon/emoticon.db": {
+    "enc_key": "9690d99560d83e90127b562c76e939858def5b22408417402c566763a208969d",
+    "salt": "ad529e951ee84f504b54ca3c5a7985b9",
+    "size_mb": 0.6
+  },
+  "favorite/favorite.db": {
+    "enc_key": "053f0a3b387f918c551706aeb3a914db248db840bb21f82108f460cb24859380",
+    "salt": "f1d4ea5627b1de5ef5805c26fac9a96f",
+    "size_mb": 0.1
+  },
+  "favorite/favorite_fts.db": {
+    "enc_key": "91a591016260afa35448699f88164e58ca4502d509fb0e2b0cd445aa8b31910f",
+    "salt": "c068c5168a286255a3208e1b6b31811c",
+    "size_mb": 0.0
+  },
+  "general/general.db": {
+    "enc_key": "61a587419afbe6a2f14a9cabb77b7138633e1ec3c80c50f10846b7874024df80",
+    "salt": "b0eaf74342e74ae9379c226d1d52df0a",
+    "size_mb": 3.9
+  },
+  "hardlink/hardlink.db": {
+    "enc_key": "d84ee91b5ecd7d9e0998bcf6d050673b899e4d6a39e6bb77dc68f37ac73a7925",
+    "salt": "fbeecde4fd0879f0a78b36b12ad51529",
+    "size_mb": 0.1
+  },
+  "head_image/head_image.db": {
+    "enc_key": "d5c571dca27eb3956e1d2e735571f5afbbc2419f0045b821959e6c559c6e9d11",
+    "salt": "45d701ffcaf3bc11cbd0447388c7d2ba",
+    "size_mb": 3.0
+  },
+  "message/biz_message_0.db": {
+    "enc_key": "6821e551342d3cb624a1291eb03a518bb327f394510d0dddf83d86c9d4850888",
+    "salt": "bd42473bc8610ef045c29bbd95490686",
+    "size_mb": 4.3
+  },
+  "message/media_0.db": {
+    "enc_key": "62c6d7b3d0ce83c9b46029314470e996e02b4ef82287ba0af1566dee3252e882",
+    "salt": "7ac9bbdf0ca8bee326df9184c6d399a3",
+    "size_mb": 8.3
+  },
+  "message/message_0.db": {
+    "enc_key": "ade7ea30c00614ac3c3b5140a6d09059585c2293f2d82727f78b60d269889e60",
+    "salt": "f7c1634b5636f49f3e5cc1993519a61c",
+    "size_mb": 7.8
+  },
+  "message/message_fts.db": {
+    "enc_key": "374d842d70fa4a6c69ed5564282cdb7c66b9b95a5fe58af8f1a7af8701657fe4",
+    "salt": "be3a71be91624d37258b37d191125029",
+    "size_mb": 1.6
+  },
+  "message/message_resource.db": {
+    "enc_key": "0d914c00a0462dd5e28fa21e78442f42070be9c4f345199d2bd432e3f0dd23f4",
+    "salt": "d97889619853b1c7a64185ddf9e9a46b",
+    "size_mb": 0.6
+  },
+  "message/weclaw.db": {
+    "enc_key": "cfb50d7dfab08d458e786fc3fc7849f14dd828d695366ff816fd2ad8dc3f9419",
+    "salt": "fa6699c87dee28c1adaa296f0090d515",
+    "size_mb": 0.0
+  },
+  "session/session.db": {
+    "enc_key": "0f94ad98aa45f11abf9d797919bc3688973e2bf988913f919f06a9876c747a34",
+    "salt": "0c5b2a53e56c60a7f68f98193b76f01a",
+    "size_mb": 0.2
+  },
+  "sns/sns.db": {
+    "enc_key": "75fcbccd541edac166f095094255132034f03a4b8a214d1f03e30237a1c55c85",
+    "salt": "dd799220e2b79a10fbd3a778f16020e6",
+    "size_mb": 0.6
+  },
+  "solitaire/solitaire.db": {
+    "enc_key": "63d163c18ed38f0e20ff40cd9b7e1968fbc74db60516da7ca3505c0d30019b13",
+    "salt": "beea928db6ed0b765b2659605253e169",
+    "size_mb": 0.0
+  },
+  "third_app_icon/third_app_icon.db": {
+    "enc_key": "5b12b0ee5d53874e6f11a2adbd46f8a5453414dd26006b68db48a0d2dc4fd0f2",
+    "salt": "42a0fb1b291327fb28ff357e053c422d",
+    "size_mb": 0.0
+  }
+}

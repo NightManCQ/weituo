@@ -1,6 +1,7 @@
 //! 中转模式的运行配置，全部来自程序目录下的 env.yml。
 //!
-//! 相对路径一律相对程序所在目录解析，这样绿色分发时用户把整个目录拖到哪都能跑。
+//! 相对路径一律相对程序所在目录解析。微信读取 MCP 的最小运行单元必须与本程序
+//! 同目录放置（微信读取mcp），程序目录本身不再内置 Python 解释器。
 
 // 字段名要跟 env.yml 的键名一致，里面带 MQTT / MCP / Python 这类缩写，
 // 混排时会被 snake_case 检查拦下，这里按模块放行
@@ -20,13 +21,13 @@ pub struct 运行配置 {
     /// MQTT broker 地址，例如 mqtt://192.168.1.103:1883
     #[serde(default = "默认MQTT地址")]
     pub MQTT地址: String,
-    /// 微信读取 MCP 的目录（内置副本或开发期的原项目目录）
+    /// 微信读取 MCP 最小运行单元的目录（必须与程序同目录）
     #[serde(default = "默认MCP目录")]
     pub MCP目录: String,
     /// MCP 的数据目录，缺省时用 MCP 目录下的 .mcp_data
     #[serde(default)]
     pub MCP数据目录: Option<String>,
-    /// 运行 MCP 的 Python 解释器
+    /// Python 解释器：纯命令名（如 python）走系统 PATH，写路径才按程序目录解析
     #[serde(default = "默认Python路径")]
     pub Python路径: String,
     /// 轮询微信新消息的间隔（秒）
@@ -46,7 +47,7 @@ fn 默认MQTT地址() -> String {
 }
 
 fn 默认MCP目录() -> String {
-    "第三方/微信读取mcp".to_owned()
+    "微信读取mcp".to_owned()
 }
 
 fn 默认Python路径() -> String {
@@ -80,7 +81,7 @@ pub fn 读取配置(路径: &str) -> Result<运行配置, String> {
 
 /// 把配置里的相对路径解析成绝对路径。
 ///
-/// 先按程序所在目录解析（绿色分发时程序和 第三方 目录并排）；
+/// 先按程序所在目录解析（MCP 最小单元就放在程序同目录）；
 /// 找不到再按当前工作目录解析，这样开发期用 `cargo run` 也能直接跑。
 /// 绝对路径原样返回。
 pub fn 解析相对路径(原始: &str) -> PathBuf {

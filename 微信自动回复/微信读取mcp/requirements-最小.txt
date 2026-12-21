@@ -1,0 +1,9 @@
+# 微信读取 MCP 最小运行依赖
+# 只装这两包即可启动服务、读取微信文本消息（上游 requirements.txt 原样保留供参考）。
+pycryptodome==4.8.0
+zstandard==0.26.0
+
+# 以下为可选功能依赖，最小化部署不需要。用到对应功能时再单独安装：
+#   PyMuPDF / pypdf / python-docx / openpyxl / python-pptx  附件里的 PDF/Word/Excel/PPT 解析
+#   pillow / av                                            图片与 HEVC 视频帧解码
+#   silk-python / sherpa-onnx / numpy                      离线语音转文字

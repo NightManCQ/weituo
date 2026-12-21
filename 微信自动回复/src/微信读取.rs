@@ -34,7 +34,8 @@ impl 微信读取 {
         let 服务脚本 = 目录.join("server").join("mcp_server.py");
         if !服务脚本.exists() {
             return Err(format!(
-                "找不到微信读取 MCP 服务脚本: {}",
+                "找不到微信读取 MCP 服务脚本: {}。请把 微信读取mcp 目录放在本程序同目录，\
+                 且其中必须有 server/mcp_server.py",
                 服务脚本.display()
             ));
         }

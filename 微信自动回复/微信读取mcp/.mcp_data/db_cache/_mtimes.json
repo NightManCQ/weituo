@@ -1,0 +1,32 @@
+{
+  "session/session.db": {
+    "db_mt": 1797871789.4767697,
+    "db_sz": 192512,
+    "wal_mt": 1797871789.4774678,
+    "wal_sz": 4194304,
+    "wal_s1": 2716058034,
+    "wal_s2": 1235123842,
+    "wal_end": 4194192,
+    "path": "C:\\Users\\cq\\Documents\\gong_zuo\\jiaz_kz\\renwu_xitong\\\u5fae\u4fe1\u81ea\u52a8\u56de\u590d\\\u5fae\u4fe1\u8bfb\u53d6mcp\\.mcp_data\\db_cache\\session_923f080775be.db"
+  },
+  "contact/contact.db": {
+    "db_mt": 1797869447.2313943,
+    "db_sz": 4509696,
+    "wal_mt": 1797869447.2323954,
+    "wal_sz": 4194304,
+    "wal_s1": 3563607176,
+    "wal_s2": 1039834724,
+    "wal_end": 4194192,
+    "path": "C:\\Users\\cq\\Documents\\gong_zuo\\jiaz_kz\\renwu_xitong\\\u5fae\u4fe1\u81ea\u52a8\u56de\u590d\\\u7b2c\u4e09\u65b9\\\u5fae\u4fe1\u8bfb\u53d6mcp\\.mcp_data\\db_cache\\contact_c5264ce97ae0.db"
+  },
+  "message/message_0.db": {
+    "db_mt": 1797870303.3609145,
+    "db_sz": 8146944,
+    "wal_mt": 1797871785.1971135,
+    "wal_sz": 4194304,
+    "wal_s1": 3619680991,
+    "wal_s2": 47662757,
+    "wal_end": 4194192,
+    "path": "C:\\Users\\cq\\Documents\\gong_zuo\\jiaz_kz\\renwu_xitong\\\u5fae\u4fe1\u81ea\u52a8\u56de\u590d\\\u5fae\u4fe1\u8bfb\u53d6mcp\\.mcp_data\\db_cache\\message_0_170fb82914dc.db"
+  }
+}
