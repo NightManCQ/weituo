@@ -45,7 +45,7 @@ const 页面最小高度 = ref(Math.max(系统信息.screenHeight ?? 0, 系统�
 
 const 已登录 = ref(读取当前用户() != null)
 const 未读总数 = computed(() : number => {
-	// 设计稿消息列表演示会话固定带 2 条未读（底栏消息图标右上角红色角标）
+	// 设计稿演示会话「昵称-微信」固定带 1 条未读（底栏消息图标右上角红色角标）
 	let 合计 = 演示未读数.value
 	if (已登录.value) {
 		真实会话列表.value.forEach((会话) => { 合计 += (会话.新消息条数 ?? 0) })
