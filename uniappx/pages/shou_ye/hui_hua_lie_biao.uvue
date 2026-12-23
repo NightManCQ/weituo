@@ -16,6 +16,7 @@
 		会话列表正在加载 as 正在加载,
 		会话列表加载错误 as 加载错误,
 		移除会话,
+		隐藏消息会话,
 		转换好友验证为好友会话,
 		全部清零会话新消息条数,
 		清零会话新消息条数,
@@ -112,6 +113,7 @@
 	const 长按弹窗可见 = ref(false)
 	const 长按目标键 = ref('')
 	const 长按目标名称 = ref('')
+	const 长按目标可隐藏 = ref(false)
 	const 长按目标已置顶 = ref(false)
 	const 长按目标未读数 = ref(0)
 	let 长按打开时间 = 0
@@ -476,6 +478,7 @@
 			刚刚长按 = true
 			长按目标键.value = 键
 			长按目标名称.value = 项.名称
+			长按目标可隐藏.value = 项.会话类型 == '好友' || (项.会话类型 == '群聊' && !项.委托相关)
 			长按目标已置顶.value = 项.已置顶
 			长按目标未读数.value = 项.未读数
 			长按打开时间 = Date.now()
@@ -501,6 +504,7 @@
 	function 关闭长按弹窗() {
 		长按弹窗可见.value = false
 		长按目标键.value = ''
+		长按目标可隐藏.value = false
 	}
 
 	// 遮罩 400ms 防幽灵点击：长按弹出的瞬间浏览器可能补发一次 click，直接关掉弹窗
@@ -544,18 +548,34 @@
 		弹出提示(新条数 > 0 ? '已标为未读' : '已标为已读', 'check_circle', '#59A55D')
 	}
 
-	function 执行删除会话() {
+	async function 执行删除会话() : Promise<void> {
 		const 键 = 长按目标键.value
-		if (键 == '') return
+		if (键 == '' || 正在处理键.value != '') return
 		const 项 = 会话项列表.value.find((项目) => 项目.键 == 键)
+		const 会话 = 真实会话列表.value.find((项目) => 会话键(项目) == 键)
+		const 可以隐藏 = 长按目标可隐藏.value
 		const 名称 = 项 != null ? 项.名称 : ''
 		关闭长按弹窗()
-		清理发送定时器(键)
-		演示发送状态.delete(键)
-		const 会话 = 真实会话列表.value.find((项目) => 会话键(项目) == 键)
-		if (会话 != null) 移除会话(会话.会话编号, 会话.会话类型)
-		else 重建会话项列表()
-		弹出提示('已删除与「' + 名称 + '」的会话', 'check_circle', '#59A55D')
+		if (!可以隐藏 || 项 == null || 会话 == null) return
+		if (
+			(会话.会话类型 != '好友' && 会话.会话类型 != '群聊') ||
+			(会话.会话类型 == '群聊' && (会话.任务编号 != null || 项.委托相关))
+		) {
+			弹出提示('该类型会话不能手动移出列表', 'error', '#D14343')
+			return
+		}
+
+		正在处理键.value = 键
+		try {
+			await 隐藏消息会话(会话.会话类型, 会话.会话编号)
+			清理发送定时器(键)
+			演示发送状态.delete(键)
+			弹出提示('已将「' + 名称 + '」移出会话列表', 'check_circle', '#59A55D')
+		} catch (原因) {
+			弹出提示(原因 instanceof Error ? 原因.message : '移出会话失败，请稍后重试', 'error', '#D14343')
+		} finally {
+			正在处理键.value = ''
+		}
 	}
 
 	// ============ 轻提示 ============
@@ -1297,6 +1317,7 @@
 					<text class="wen_ben_zheng_wen_da yan_se_ci_wen jj_l_8">{{ 长按目标未读数 > 0 ? '标为已读' : '标为未读' }}</text>
 				</view>
 				<view
+					v-if="长按目标可隐藏"
 					class="tan_chuang_cao_zuo_an_niu tan_chuang_cao_zuo_wei_xian"
 					:class="按压元素 == '弹窗删除' ? 'tan_chuang_cao_zuo_an_xia' : ''"
 					@mousedown="按下元素('弹窗删除')"

@@ -15,6 +15,12 @@ export type 认证响应 = {
   用户: 用户
 }
 
+/** POST /auth/mqtt-token 返回的令牌及其完整订阅授权主题 */
+export type 消息凭据 = {
+  访问令牌: string
+  订阅主题: string[]
+}
+
 export type 用户详细信息 = {
   用户编号: string
   登录名: string
@@ -125,6 +131,12 @@ export type 消息会话 = {
   MQTT主题?: string
   /** 微信会话最新一条消息的投递状态：待发送 / 已发送 / 发送失败；其他会话为 null */
   最近投递状态?: string | null
+}
+
+/** POST /my/message-conversations/{type}/{id}/restore 返回的数据 */
+export type 消息会话恢复结果 = {
+  消息: string
+  是否已恢复: boolean
 }
 
 /**

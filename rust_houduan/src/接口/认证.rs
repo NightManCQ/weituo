@@ -204,6 +204,20 @@ async fn 查询用户消息主题(
 #[derive(Serialize)]
 pub(super) struct 消息凭据响应 {
     pub(super) 访问令牌: String,
+    pub(super) 订阅主题: Vec<String>,
+}
+
+fn 创建消息凭据响应(
+    用户编号: Uuid,
+    密钥: &str,
+    主题列表: Vec<String>,
+    有效期秒: Option<usize>,
+) -> Result<消息凭据响应, 应用错误> {
+    let 访问令牌 = 签发访问令牌(用户编号, 密钥, 主题列表.clone(), 有效期秒)?;
+    Ok(消息凭据响应 {
+        访问令牌,
+        订阅主题: 主题列表,
+    })
 }
 
 /// 重新签发带最新订阅权限的访问令牌。
@@ -219,14 +233,12 @@ pub(super) async fn 刷新消息令牌(
         .map(|用户| 用户.编号)
         .ok_or_else(|| 应用错误::未授权("请先登录".into()))?;
     let 主题列表 = 查询用户消息主题(&状态.数据库, 用户编号).await?;
-    Ok(Json(消息凭据响应 {
-        访问令牌: 签发访问令牌(
-            用户编号,
-            &状态.令牌密钥,
-            主题列表,
-            状态.访问令牌有效期秒,
-        )?,
-    }))
+    Ok(Json(创建消息凭据响应(
+        用户编号,
+        &状态.令牌密钥,
+        主题列表,
+        状态.访问令牌有效期秒,
+    )?))
 }
 
 /// 创建共生账号并完成它的全部初始化：账号本体、普通用户角色、积分账户、
@@ -441,7 +453,7 @@ pub(super) async fn 登录用户(
 
 #[cfg(test)]
 mod 访问令牌测试 {
-    use super::{生成密码摘要, 签发访问令牌};
+    use super::{创建消息凭据响应, 生成密码摘要, 签发访问令牌};
     use crate::共享::令牌声明;
     use jsonwebtoken::{DecodingKey, Validation, decode};
     use uuid::Uuid;
@@ -478,6 +490,25 @@ mod 访问令牌测试 {
         let 过期时间 = 声明.过期时间.expect("配置有效期后应带 exp");
         assert!(过期时间 >= 前瞻.timestamp() as usize - 2);
         assert!(过期时间 <= 前瞻.timestamp() as usize + 2);
+    }
+
+    #[test]
+    fn 消息凭据响应主题与令牌授权主题一致() {
+        let 用户编号 = Uuid::new_v4();
+        let 密钥 = "测试用的访问令牌签名密钥";
+        let 主题列表 = vec![
+            format!("c/{}", Uuid::new_v4()),
+            format!("q/{}", Uuid::new_v4()),
+            format!("u/{用户编号}"),
+            format!("w/{用户编号}"),
+        ];
+        let 凭据 =
+            创建消息凭据响应(用户编号, 密钥, 主题列表.clone(), None).expect("消息凭据应能生成");
+        let 声明 = 校验令牌(&凭据.访问令牌, 密钥);
+        let 授权主题 = 声明.访问控制.expect("消息令牌应包含访问控制").订阅权限;
+
+        assert_eq!(凭据.订阅主题, 主题列表);
+        assert_eq!(凭据.订阅主题, 授权主题);
     }
 
     #[test]

@@ -5,6 +5,7 @@ import type { 好友聊天会话, 好友消息, 用户详细信息 } from '../..
 import { 发送请求, 读取当前用户 } from '../../common/网络'
 import { 刷新消息访问权限 } from '../../common/实时'
 import { 顶栏返回 } from '../../common/顶栏'
+import { 恢复消息会话 } from '../../状态/会话列表'
 
 /**
  * 用户主页 / 联系人详情：全量按 yong_hu.设计稿.html 迁移视觉与交互，并保留既有真实功能。
@@ -249,13 +250,19 @@ async function 确认解除好友() {
 async function 查找会话编号() : Promise<string> {
 	const 会话列表 = await 发送请求<好友聊天会话[]>('/my/friend-conversations')
 	for (const 会话 of 会话列表) {
-		if (会话.联系人编号 == 目标用户编号.value) return 会话.会话编号
+		if (会话.联系人编号 == 目标用户编号.value) {
+			await 恢复消息会话('好友', 会话.会话编号)
+			return 会话.会话编号
+		}
 	}
 	// 好友之间还没建过会话：读一次私聊消息会让后端建会话，再查一次拿编号
 	await 发送请求<好友消息[]>(`/my/friends/${encodeURIComponent(目标用户编号.value)}/messages?limit=1`)
 	const 第二次列表 = await 发送请求<好友聊天会话[]>('/my/friend-conversations')
 	for (const 会话 of 第二次列表) {
-		if (会话.联系人编号 == 目标用户编号.value) return 会话.会话编号
+		if (会话.联系人编号 == 目标用户编号.value) {
+			await 刷新消息访问权限()
+			return 会话.会话编号
+		}
 	}
 	return ''
 }

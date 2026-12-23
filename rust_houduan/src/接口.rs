@@ -120,6 +120,14 @@ pub(crate) async fn 启动(状态: 应用状态, 配置: 运行配置) -> Result
             "/api/v1/my/message-conversations",
             get(消息::查询我的消息会话),
         )
+        .route(
+            "/api/v1/my/message-conversations/{conversation_type}/{conversation_id}",
+            delete(消息::隐藏消息会话),
+        )
+        .route(
+            "/api/v1/my/message-conversations/{conversation_type}/{conversation_id}/restore",
+            post(消息::恢复消息会话),
+        )
         .route("/api/v1/my/friends", get(好友::查询我的好友))
         .route("/api/v1/my/contacts", get(好友::查询联系人列表))
         .route(

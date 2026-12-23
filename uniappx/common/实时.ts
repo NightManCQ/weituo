@@ -2,7 +2,7 @@ import { 获取令牌, 读取当前用户, 发送请求 } from "./网络";
 import { 存储令牌 } from "./本地存储";
 import { 会话列表, 处理实时业务事件 } from "../状态/会话列表";
 import { MQTT地址, 使用全局变量, 用户信息 } from "../状态/全局.ts";
-import type { 用户 } from "./类型";
+import type { 消息凭据, 用户 } from "./类型";
 import type { MQTT事件数据, 实时事件, 实时监听器 } from "./实时.类型";
 
 export type { MQTT事件, MQTT事件数据, MQTT回调, MQTT连接参数, MQTT遗嘱消息, 实时事件, 实时监听器 } from "./实时.类型";
@@ -12,6 +12,8 @@ import * as emqxMqtt from "@/uni_modules/changbi-mqtt";
 const 实时监听器集合 = new Set<实时监听器>();
 
 let 当前用户: 用户 | null = null;
+let 当前授权主题用户编号 = "";
+let 当前授权订阅主题: string[] = [];
 let 当前身份键 = "";
 let 连接中 = false;
 let 连接代次 = 0;
@@ -187,9 +189,14 @@ async function 连接() {
       重连次数 = 0;
       // w/{用户编号} 必须无条件订阅：微信中转的事件按用户发，而不是按会话发。
       // 等列表里出现微信会话再订阅的话，第一条微信消息永远收不到。
+      const 已授权主题 =
+        当前授权主题用户编号 == 用户信息.用户编号 ? 当前授权订阅主题 : [];
+      const 旧服务端兜底主题 = 已授权主题.length == 0
+        ? [`u/${用户信息.用户编号}`, `w/${用户信息.用户编号}`]
+        : [];
       const 主题列表 = [...new Set([
-        `u/${用户信息.用户编号}`,
-        `w/${用户信息.用户编号}`,
+        ...已授权主题,
+        ...旧服务端兜底主题,
         ...会话列表.value.flatMap((会话) => (会话.MQTT主题 ? [会话.MQTT主题] : [])),
       ])];
       console.log("订阅的主题列表", 主题列表);
@@ -237,10 +244,6 @@ export async function 断开实时消息() {
   }
 }
 
-type 消息凭据 = {
-  访问令牌: string;
-};
-
 /**
  * 向服务端换取一份按当前好友会话/群组重算过 acl 的访问令牌，并写入本地存储。
  * 失败时返回 null，由调用方决定是沿用旧令牌还是中止。
@@ -249,6 +252,16 @@ async function 刷新访问令牌(): Promise<string | null> {
   try {
     const 凭据 = await 发送请求<消息凭据>("/auth/mqtt-token", { method: "POST" });
     if (typeof 凭据.访问令牌 != "string" || 凭据.访问令牌 == "") return null;
+    const 用户编号 = 当前用户?.用户编号 ?? 读取当前用户()?.用户编号 ?? "";
+    if (用户编号 != "") {
+      当前授权主题用户编号 = 用户编号;
+      当前授权订阅主题 = [];
+      if (Array.isArray(凭据.订阅主题)) {
+        for (const 主题 of 凭据.订阅主题) {
+          if (typeof 主题 == "string" && 主题 != "") 当前授权订阅主题.push(主题);
+        }
+      }
+    }
     存储令牌(凭据.访问令牌);
     return 凭据.访问令牌;
   } catch (原因) {

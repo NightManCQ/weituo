@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import { 获取令牌, 读取当前用户, 发送请求 } from "../common/网络";
-import type { 消息会话 } from "../common/类型";
+import type { 消息会话, 消息会话恢复结果 } from "../common/类型";
 import {
   保存会话,
   批量保存会话,
@@ -385,6 +385,30 @@ export function 移除会话(会话编号: string, 会话类型?: string): void 
   通知会话列表变化();
   // 本地也要删：不然下次启动读本地会把已经移除的会话又画出来
   落库删除会话(会话编号);
+}
+
+/** 服务端确认隐藏后再更新本地列表，避免请求失败时误删会话 */
+export async function 隐藏消息会话(会话类型: "好友" | "群聊", 会话编号: string): Promise<void> {
+  if (会话编号 == "") throw new Error("会话编号不能为空");
+  await 发送请求<unknown>(
+    `/my/message-conversations/${encodeURIComponent(会话类型)}/${encodeURIComponent(会话编号)}`,
+    { method: "DELETE" },
+  );
+  移除会话(会话编号, 会话类型);
+}
+
+/** 恢复过隐藏状态时补拉权威列表；普通进入不额外请求列表 */
+export async function 恢复消息会话(会话类型: "好友" | "群聊", 会话编号: string): Promise<void> {
+  if (会话编号 == "") throw new Error("会话编号不能为空");
+  const 结果 = await 发送请求<消息会话恢复结果>(
+    `/my/message-conversations/${encodeURIComponent(会话类型)}/${encodeURIComponent(会话编号)}/restore`,
+    { method: "POST" },
+  );
+  if (!结果.是否已恢复) return;
+
+  void 刷新会话列表().catch((原因) => {
+    console.error("恢复会话后刷新会话列表失败", 原因);
+  });
 }
 
 /**
