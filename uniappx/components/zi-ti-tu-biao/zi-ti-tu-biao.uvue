@@ -10,6 +10,7 @@ const 属性 = defineProps({
 // 名称到字体图标的 Unicode 字符；App 端对对象字面量做动态 key 取值不可靠，所以写成 if 分支
 function 取图标字符(名称) {
   if (名称 === 'person') return '\uf256'
+  if (名称 === 'person_search') return '\uf26c'
   if (名称 === 'chat_bubble_outline') return '\ueb51'
   if (名称 === 'person_add') return '\uf25e'
   if (名称 === 'lock') return '\ueece'

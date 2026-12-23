@@ -23,7 +23,7 @@ import { 读取当前用户 } from '../../common/网络'
  *
  * 顶栏在深色设计稿标签上始终显示，标题按标签切换，外观统一为会话列表。
  * 底栏点击抛 change-tab，首页改 当前标签 即可。
- * 通讯录（pages/lianxiren/tong_xu_lu）已是独立页面，入口在「我的 → 社交圈 → 互助好友」，
+ * 通讯录（pages/wode/tong_xun_lu）已是独立页面，入口在「我的 → 社交圈 → 互助好友」，
  * 用 uni.navigateTo 页面级跳转打开，不再作为首页标签。
  * 子页面窗口信息在 setup 同步初始化，数据加载同时挂 onShow（返回时刷新）
  * 与 onMounted（切标签重新挂载时刷新）。

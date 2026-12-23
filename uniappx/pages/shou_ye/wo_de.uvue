@@ -171,7 +171,7 @@
 	// 通讯录入口：互助好友 / 已加入群聊都进独立通讯录页
 	function 点社交(键 : string) {
 		if (键 == 'a' || 键 == 'b') {
-			uni.navigateTo({ url: '/pages/lianxiren/tong_xu_lu' })
+			uni.navigateTo({ url: '/pages/wode/tong_xun_lu' })
 			return
 		}
 		提示('黑名单管理')

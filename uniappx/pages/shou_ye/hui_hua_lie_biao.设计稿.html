@@ -49,31 +49,6 @@
     }
   </style>
   <style>
-    /* 目标生产环境：uni-app x + Vue 3 + <script setup>（App 蒸汽模式 / HBuilderX 5.39），页面代码直接面向生产编写。
-     * ucss 与模板限制：
-     * 1. 仅单 class 选择器（[A-Za-z0-9_-]），禁 tag/#id/[attr]/伪类/伪元素/后代/>/+/~，规则勿漏点号 .。
-     * 2. 仅 Flex 布局与定位：uni-app x 编译到 Web 和小程序时默认布局已重置为 flex 且默认方向为竖向（flex-direction: column），编写 flex 容器时须默认显式声明 flex-direction: column（横向才写 row）；display 仅支持 flex | none（禁 block/inline-block 等）；禁止 gap / row-gap，改用 jj_t_* / jj_l_* 外边距；position 仅支持 relative | absolute | fixed，严禁使用 position: sticky（吸顶改 fixed + 等高空占位）。
-     * 3. 样式不继承、文本换行与单位限制：文本字号/颜色/字重/行高直接写在文本元素自身 class；框架 text 默认 flex-shrink: 0 且不加 display: block，确实需要换行或省略号截断的长文本须显式写 flex-shrink: 1; min-width: 0;；uvue-css 不支持 font-variant-numeric（编译报 WARNING），严禁书写 tabular-nums，不可依赖等宽数字对齐；letter-spacing 仅支持 number | pixel（禁 em/rem）；动态 :class 仅返回单类名，v-for 数字索引在真机不可信，循环项事件改用 :data-key + 无参 handler 或稳定数据键。
-     * 4. 禁用的 Web 属性与 overflow 默认值：禁用 scrollbar-width、-ms-overflow-style、touch-action、outline、cursor、user-select、font-variant-numeric CSS 属性，以及模板中的 aria-label 属性；overflow 默认值为 hidden 且仅支持 visible | hidden（若子元素存在阴影、聚焦上浮或放大等超出容器边界的动效，须显式声明 overflow: visible 防止被裁切；局部滚动改用 scroll-view 并给固定 height 或 flex:1，整页滚动保持 min-height: 100% 不封顶）。
-     * 5. max/min-width/height 仅像素或数值，不支持百分比；禁止使用 vh / dvh / vw 等视口单位（避免画布预览器改写并注入 data-stitch-css-vh 属性及移动端地址栏抖动），满屏高度统一使用固定像素或 100%。
-     * 6. 标签规范：禁用 div / header / main / footer / button / span 等 HTML 标签；布局容器与按钮统一使用 <view>，包裹文字必须使用 <text> 标签代替 <view>（并在 Vue 中将 view 与 text 注册为自定义元素）。
-     * 7. 图标与字体规范：允许引入外部在线 .ttf 字体图标库外链（便于下载或转 base64），外链引入的文件（如外部脚本与 .ttf 字体文件）须在 <head> 顶部先行引入与声明，严禁等到业务 CSS 用到时才在样式表中间引入；@font-face 仅支持 font-family 与 src 属性，禁用 font-weight、font-style 等其他属性；禁用内联 <svg> 图标；图标字体统一为 .ttf 格式（字体名称建议特殊命名如 imZhuShouZiTi），通过 @font-face 引入后只能使用 <text> 标签配合 Unicode 字符直显，禁止使用伪元素（::before / ::after）+ content。正文文字使用系统默认无衬线字体。
-     * 8. 禁用 <img> 与外部/本地图片资源，头像与图片展示统一使用纯色块 <view> 占位。
-     * 9. 严禁选中/聚焦边框高亮：禁止 border-color、outline 或 box-shadow 边框高亮，统一用浅灰/浅绿背景色调微调。
-     *
-     * 编码要求（强制工作要求 · 面向生产）：
-     * 1. 命名规范：CSS 类名统一采用小写拼音加下划线 _ 分隔（如 .ying_yong_gen）；JS 中的所有属性名、响应式变量、计算属性、方法名及组件 props 传参统一使用中文命名（如 当前聊天类型、切换模式、发送消息），禁止使用拼音命名。
-     * 2. 生产数据与测试数据彻底隔离（核心原则）：默认生产状态就是空状态——正式页面 setup() 中仅定义空响应式变量与默认生产初始态（如 ref([])），不预设任何示例数据，空消息列表保持纯净空白（不渲染"暂无未读消息"、"暂无聊天消息"、"消息列表已清空"等空态提示与占位图标）；所有测试/示例数据（如示例会话列表、推荐好友等）必须全部保存在 <kai-fa-tiao-shi> 开发调试组件内部，并在调试组件挂载时通过事件注入正式页面变量，确保删除调试组件后即为零测试数据污染的完整生产环境代码。
-     * 3. 开发调试组件隔离与 F12 触控防穿透规范：开发调试面板须独立封装为 <kai-fa-tiao-shi>（可拖动悬浮按钮 + 弹窗），零侵入正式页面；调试弹窗内必须包含「运行环境：生产 / 开发」两种状态切换（独立一行）：切换为「生产」时清空测试数据并恢复默认空状态，切换为「开发」时向正式页面变量注入完整测试数据。调试组件 CSS 必须单独使用独立的 <style> 标签包裹，调试 JS 逻辑与选项配置必须完整封装在开发调试组件内部，禁止混入正式页面逻辑。悬浮球禁止使用 @touchstart.prevent，须在 @touchmove 位移超过 6px 后再阻止默认滚动；打开动作统一走 打开弹窗()（记录 弹窗打开时间 = Date.now()），遮罩层使用 点击遮罩() 做 400ms 防幽灵点击保护，避免 F12 移动端模拟下 touchend 后浏览器补发兼容 click 瞬间关闭刚打开的弹窗；同时监听 resize 校准浮球位置并在 onUnmounted 全量回收。
-     * 4. 一键删除说明：移除开发调试功能时，按注释整块删除以下三处即可，正式页面零残留且可直接用于生产上线：① 独立的调试 <style> 块；② 模板中的 <kai-fa-tiao-shi> 标签；③ 脚本中的 const 开发调试 = ... 组件定义及注册。
-     *
-     * 最高交互与设计 KPI（强制工作要求）：
-     * 1. 性能与抗重绘：输入/拖拽按帧合并（rAF）并缓存命中矩形；列表稳定 :key 复用节点，动画仅作用于 transform / opacity；尽可能减少页面大面积重绘，若局部改动易引发大面积跳动或闪烁，须从设计与交互锚点上优化（如顶部锚定、共享节点复用），消除闪烁感；定时器与事件监听全量回收。
-     * 2. 全交互动效全覆盖：页面所有可交互元素（按钮按压、输入框聚焦、模式切换、勾选弹入、轻提示与弹窗显隐）均须配备流畅且克制的微动效反馈；动效仅作用于 transform / opacity（及必要的背景/边框色过渡），禁用 CSS 伪类，通过单类名与事件状态驱动，兼顾零重排与跟手体验。
-     * 3. 布局对称与右手单手触达：主结构、卡片栅格、分段选择器与主导航底栏保持中正对称；高频操作收拢在中下部及右侧，最靠左的可点击操作尽量控制在从右向左 3/4 单手热区内；仅一级主 Tab 页保留居中底部悬浮胶囊底栏，深层子页可配右下角悬浮返回胶囊。
-     * 4. 全龄友好与适老化视觉层级：延续「简约明亮科技风」浅色体系；标题、核心数值/积分、状态徽章与主操作按钮字号适当放大并加粗，拉开主次对比，避免过小字号或低对比度承载关键信息。
-     * 5. 单一特征从简与边界兜底：识别特征明确的元素只保留单一核心视觉特征，剔除冗余图标与装饰；定时器去重与防重入保护，永不卡死。
-     */
 
     @keyframes dan_chuang_dan_ru {
       0% { opacity: 0; transform: translateY(10px) scale(0.97); }
@@ -110,6 +85,45 @@
     @keyframes you_shang_cai_dan_tan_ru {
       0% { opacity: 0; transform: translateY(-6px) scale(0.94); }
       100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .biao_ti_jia_zai_jiao_nang {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      height: 28px;
+      padding-left: 10px;
+      padding-right: 10px;
+      border-radius: 9999px;
+      background-color: #FDF3E7;
+      border-width: 1px;
+      border-style: solid;
+      border-color: #F3D9B1;
+      flex-shrink: 0;
+      box-sizing: border-box;
+    }
+
+    .ding_bu_duan_wang_jiao_nang {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      height: 28px;
+      padding-left: 10px;
+      padding-right: 10px;
+      border-radius: 9999px;
+      background-color: #FFDAD6;
+      border-width: 1px;
+      border-style: solid;
+      border-color: #F2B8B5;
+      flex-shrink: 0;
+      transition-property: transform, opacity;
+      transition-duration: 140ms;
+      box-sizing: border-box;
+    }
+
+    .ding_bu_duan_wang_jiao_nang_an_xia {
+      transform: scale(0.95);
+      opacity: 0.82;
     }
 
     .ying_yong_gen {
@@ -261,6 +275,39 @@
       box-sizing: border-box;
     }
 
+    .xia_la_shua_xin_qu {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      overflow: hidden;
+      background-color: #F8FAF8;
+      box-sizing: border-box;
+    }
+
+    .xia_la_shua_xin_guo_du {
+      transition-property: height;
+      transition-duration: 220ms;
+      transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .xia_la_shua_xin_jiao_nang {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      height: 32px;
+      padding-left: 14px;
+      padding-right: 14px;
+      border-radius: 9999px;
+      background-color: #FFFFFF;
+      border-width: 1px;
+      border-style: solid;
+      border-color: #ECEEEC;
+      box-sizing: border-box;
+    }
+
     /* --- 快速筛选栏 --- */
     .shai_xuan_tiao {
       display: flex;
@@ -404,6 +451,52 @@
       padding-right: 16px;
       width: 100%;
       box-sizing: border-box;
+    }
+
+    .kong_zhuang_tai_rong_qi {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding-top: 72px;
+      padding-bottom: 48px;
+      padding-left: 28px;
+      padding-right: 28px;
+      box-sizing: border-box;
+    }
+
+    .kong_zhuang_tai_tu_biao_he {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      width: 68px;
+      height: 68px;
+      border-radius: 9999px;
+      background-color: #E8F3E8;
+      flex-shrink: 0;
+    }
+
+    .kong_zhuang_tai_an_niu {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      height: 44px;
+      padding-left: 20px;
+      padding-right: 20px;
+      border-radius: 9999px;
+      background-color: #E8F3E8;
+      transition-property: transform, opacity, background-color;
+      transition-duration: 140ms;
+      box-sizing: border-box;
+    }
+
+    .kong_zhuang_tai_an_niu_an_xia {
+      background-color: #DCECD9;
+      transform: scale(0.96);
+      opacity: 0.85;
     }
 
     /* --- 统一底部悬浮胶囊导航栏（中正对称） --- */
@@ -961,8 +1054,40 @@
       box-sizing: border-box;
     }
 
+    .fen_duan_gui_dao_huan_hang {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      flex: 1;
+      min-width: 0;
+      background-color: #F2F4F2;
+      border-radius: 12px;
+      padding: 3px;
+      box-sizing: border-box;
+    }
+
+    .fen_duan_xuan_xiang_ban_kuan {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      width: 50%;
+      min-width: 0;
+      padding-top: 7px;
+      padding-bottom: 7px;
+      padding-left: 6px;
+      padding-right: 6px;
+      border-radius: 10px;
+      border-width: 0;
+      background-color: transparent;
+      transition-property: background-color, transform, opacity;
+      transition-duration: 150ms;
+      box-sizing: border-box;
+    }
+
     .fen_duan_xuan_xiang_ji_huo {
       background-color: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(25, 28, 27, 0.08);
     }
 
     .fen_duan_xuan_xiang_an_xia {
@@ -994,6 +1119,25 @@
       <view class="dao_hang_nei_rong">
         <view class="heng_pai dui_qi_zhong">
           <text class="wen_ben_biao_ti_da yan_se_zhu_wen">消息</text>
+          <view
+            v-if="请求失败"
+            class="ding_bu_duan_wang_jiao_nang jj_l_10"
+            :class="按压元素 === '重新连接' ? 'ding_bu_duan_wang_jiao_nang_an_xia' : ''"
+            @mousedown="按下元素('重新连接')"
+            @touchstart="按下元素('重新连接')"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="尝试重连"
+          >
+            <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16" style="color: #93000A;" :class="重连中 ? 'fa_song_zhong_tu_biao' : ''" :名称="重连中 ? 'loader_4' : 'refresh'"></zi-ti-tu-biao>
+            <text class="wen_ben_biao_qian_xiao jj_l_4" style="color: #93000A;">{{ 重连中 ? '重试中...' : '重试' }}</text>
+          </view>
+          <view v-else-if="数据加载中" class="biao_ti_jia_zai_jiao_nang jj_l_10">
+            <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 fa_song_zhong_tu_biao" style="color: #8A5300;" 名称="loader_4"></zi-ti-tu-biao>
+            <text class="wen_ben_biao_qian_xiao jj_l_4" style="color: #8A5300;">加载中</text>
+          </view>
         </view>
         <view
           class="tu_biao_an_niu"
@@ -1013,29 +1157,58 @@
     <view class="ding_bu_zhan_wei"></view>
 
     <!-- 主体页面级滚动区 -->
-    <view class="zhu_ti_nei_rong">
-      <!-- 快捷消息筛选条 -->
-      <view class="shai_xuan_tiao">
-        <view
-          v-for="选项 in 筛选选项"
-          :key="选项.值"
-          class="shai_xuan_jiao_nang"
-          :class="当前筛选 === 选项.值 ? 'shai_xuan_jiao_nang_ji_huo' : (按压元素 === '筛选_' + 选项.值 ? 'shai_xuan_jiao_nang_an_xia' : '')"
-          style="margin-right: 8px;"
-          @mousedown="按下元素('筛选_' + 选项.值)"
-          @touchstart="按下元素('筛选_' + 选项.值)"
-          @mouseup="松开元素"
-          @mouseleave="松开元素"
-          @touchend="松开元素"
-          @touchcancel="松开元素"
-          @click="当前筛选 = 选项.值"
-        >
-          <text class="wen_ben_biao_qian_xiao" :class="当前筛选 === 选项.值 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">{{ 选项.标签 }}</text>
+    <view
+      class="zhu_ti_nei_rong"
+      @mousedown="开始下拉($event)"
+      @mousemove="移动下拉($event)"
+      @mouseup="结束下拉"
+      @mouseleave="结束下拉"
+      @touchstart="开始下拉($event)"
+      @touchmove="移动下拉($event)"
+      @touchend="结束下拉"
+      @touchcancel="结束下拉"
+    >
+      <view
+        v-if="下拉高度 > 0 || 下拉刷新中"
+        class="xia_la_shua_xin_qu"
+        :class="下拉过渡中 ? 'xia_la_shua_xin_guo_du' : ''"
+        :style="{ height: (下拉刷新中 ? 52 : 下拉高度) + 'px' }"
+      >
+        <view class="xia_la_shua_xin_jiao_nang">
+          <zi-ti-tu-biao
+            class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se"
+            :class="下拉刷新中 ? 'fa_song_zhong_tu_biao' : ''"
+            :名称="下拉刷新中 ? 'loader_4' : 'refresh'"
+          ></zi-ti-tu-biao>
+          <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">
+            {{ 下拉刷新中 ? '正在同步会话...' : (下拉高度 >= 48 ? '释放立即刷新' : '下拉刷新会话列表') }}
+          </text>
         </view>
       </view>
+      <!-- 内容区（断网时同样保留本地数据） -->
+      <view class="shu_pai">
+        <!-- 快捷消息筛选条 -->
+        <view class="shai_xuan_tiao">
+          <view
+            v-for="选项 in 筛选选项"
+            :key="选项.值"
+            class="shai_xuan_jiao_nang"
+            :class="当前筛选 === 选项.值 ? 'shai_xuan_jiao_nang_ji_huo' : (按压元素 === '筛选_' + 选项.值 ? 'shai_xuan_jiao_nang_an_xia' : '')"
+            style="margin-right: 8px;"
+            @mousedown="按下元素('筛选_' + 选项.值)"
+            @touchstart="按下元素('筛选_' + 选项.值)"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="切换筛选(选项.值)"
+          >
+            <text class="wen_ben_biao_qian_xiao" :class="当前筛选 === 选项.值 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'">{{ 选项.标签 }}</text>
+          </view>
+        </view>
 
-      <!-- 会话列表 -->
-      <view v-if="过滤会话.length > 0" class="hui_hua_lie_biao">
+        <!-- 会话列表 -->
+        <view v-if="过滤会话.length > 0" class="hui_hua_lie_biao">
         <view
           v-for="会话 in 过滤会话"
           :key="会话.id"
@@ -1123,9 +1296,37 @@
       </view>
 
       <!-- 底部操作提示 -->
-      <view v-if="过滤会话.length > 0" class="hua_dong_ti_shi_qu">
-        <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_ci_wen" 名称="touch_app"></zi-ti-tu-biao>
-        <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">长按消息行可置顶或标为未读 · 委托完成后自动归档</text>
+        <view v-if="过滤会话.length > 0" class="hua_dong_ti_shi_qu">
+          <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_ci_wen" 名称="touch_app"></zi-ti-tu-biao>
+          <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">长按消息行可置顶或标为未读 · 委托完成后自动归档</text>
+        </view>
+        <view v-else class="kong_zhuang_tai_rong_qi">
+          <view class="kong_zhuang_tai_tu_biao_he">
+            <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_24 yan_se_zhu_se" 名称="chat_bubble_outline"></zi-ti-tu-biao>
+          </view>
+          <text class="wen_ben_biao_ti_xiao yan_se_zhu_wen jj_t_16">
+            {{ 当前筛选 === '全部' ? '暂无消息会话' : (当前筛选 === '未读' ? '暂无未读消息' : '暂无委托相关消息') }}
+          </text>
+          <text class="wen_ben_zheng_wen_xiao yan_se_ruo_wen jj_t_8" style="text-align: center;">
+            {{ 当前筛选 === '全部' ? '发起新对话或前往世界广场接取委托后，会话将显示在这里' : '可切换上方筛选条件，或刷新获取最新消息' }}
+          </text>
+          <view
+            class="kong_zhuang_tai_an_niu jj_t_16"
+            :class="按压元素 === '空态刷新' ? 'kong_zhuang_tai_an_niu_an_xia' : ''"
+            @mousedown="按下元素('空态刷新')"
+            @touchstart="按下元素('空态刷新')"
+            @mouseup="松开元素"
+            @mouseleave="松开元素"
+            @touchend="松开元素"
+            @touchcancel="松开元素"
+            @click="当前筛选 === '全部' ? 刷新消息列表() : 切换筛选('全部')"
+          >
+            <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se" :名称="当前筛选 === '全部' ? 'refresh' : 'chat_bubble_outline'"></zi-ti-tu-biao>
+            <text class="wen_ben_biao_qian_zhong yan_se_zhu_se jj_l_6">
+              {{ 当前筛选 === '全部' ? '刷新消息' : '查看全部消息' }}
+            </text>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -1344,6 +1545,8 @@
 
     <!-- ==================== [开发调试组件标签 · 第2/3处 · 可整块直接删除] ==================== -->
     <kai-fa-tiao-shi
+      :网络环境="网络环境"
+      :页面状态="页面状态"
       v-model:当前筛选="当前筛选"
       :有可归档群="有可归档群"
       @注入测试数据="注入测试数据"
@@ -1351,20 +1554,22 @@
       @演示归档="演示归档动画"
       @演示发送中="演示发送中动画"
       @演示失败="演示失败动画"
+      @更新网络环境="更新网络环境"
+      @切换页面状态="切换页面状态"
     ></kai-fa-tiao-shi>
     <!-- ==================== [开发调试组件标签 · 结束] ==================== -->
 
     <!-- 轻提示弹窗 -->
     <view v-if="提示可见" class="qing_ti_shi_ceng">
       <view class="qing_ti_shi_jiao_nang">
-        <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16" style="color: #59A55D;" 名称="info"></zi-ti-tu-biao>
+        <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16" :style="{ color: 提示图标色 }" :名称="提示图标"></zi-ti-tu-biao>
         <text class="wen_ben_biao_qian_zhong yan_se_bai jj_l_6">{{ 提示文案 }}</text>
       </view>
     </view>
   </view>
 
   <script>
-    const { createApp, defineComponent, ref, reactive, computed, onMounted, onUnmounted } = Vue;
+    const { createApp, defineComponent, ref, reactive, computed, onMounted, onUnmounted, watch } = Vue;
 
     const 图标映射 = {
       add: '\uea13',
@@ -1379,13 +1584,15 @@
       person: '\uf256',
       info: '\uee59',
       close: '\ueb99',
+      error: '\ueca1',
       error_warning: '\ueca0',
       loader_4: '\ueec6',
       qr_scan: '\uf03f',
       person_add: '\uf25e',
       group_add: '\uede1',
       publish_bounty: '\uecd7',
-      delete_bin: '\uec2a'
+      delete_bin: '\uec2a',
+      refresh: '\uf064'
     };
 
     const 图标组件 = defineComponent({
@@ -1405,6 +1612,8 @@
     const 开发调试 = defineComponent({
       name: '开发调试',
       props: {
+        网络环境: { type: String, default: '正常' },
+        页面状态: { type: String, default: '默认' },
         当前筛选: { type: String, required: true },
         有可归档群: { type: Boolean, required: true }
       },
@@ -1414,10 +1623,22 @@
         '清空测试数据',
         '演示归档',
         '演示发送中',
-        '演示失败'
+        '演示失败',
+        '更新网络环境',
+        '切换页面状态'
       ],
       setup(属性, { emit }) {
         const 运行环境 = ref('开发');
+        const 本地网络环境 = ref(属性.网络环境 || '正常');
+        const 本地页面状态 = ref(属性.页面状态 || '默认');
+        watch(() => 属性.网络环境, (新环境) => {
+          if (新环境 && 本地网络环境.value !== 新环境) 本地网络环境.value = 新环境;
+        });
+        watch(() => 属性.页面状态, (新状态) => {
+          if (新状态 && 本地页面状态.value !== 新状态) 本地页面状态.value = 新状态;
+        });
+        const 网络选项 = ['正常', '弱网', '断网'];
+        const 页面状态选项 = ['默认', '加载中', '重试', '空数据'];
         const 筛选选项 = [
           { 值: '全部', 标签: '全部消息' },
           { 值: '未读', 标签: '仅看未读' },
@@ -1638,6 +1859,17 @@
           }
         }
 
+        function 切换网络环境(网络) {
+          if (本地网络环境.value === 网络) return;
+          本地网络环境.value = 网络;
+          emit('更新网络环境', 网络);
+        }
+
+        function 切换页面状态(状态) {
+          本地页面状态.value = 状态;
+          emit('切换页面状态', 状态);
+        }
+
         function 确保开发数据() {
           if (运行环境.value !== '开发') {
             运行环境.value = '开发';
@@ -1683,8 +1915,8 @@
         });
 
         return {
-          运行环境, 筛选选项, 弹窗打开, 按压元素, 按下元素, 松开元素,
-          浮球位置, 浮球按下, 浮球点击, 点击遮罩, 切换运行环境,
+          运行环境, 本地网络环境, 本地页面状态, 网络选项, 页面状态选项, 筛选选项, 弹窗打开, 按压元素, 按下元素, 松开元素,
+          浮球位置, 浮球按下, 浮球点击, 点击遮罩, 切换运行环境, 切换网络环境, 切换页面状态,
           触发归档演示, 触发发送中演示, 触发失败演示
         };
       },
@@ -1728,6 +1960,36 @@
                       @click="切换运行环境('开发')"
                     >
                       <text class="wen_ben_biao_qian_xiao" :class="运行环境 === '开发' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">开发</text>
+                    </view>
+                  </view>
+                </view>
+
+                <view class="heng_pai dui_qi_zhong jj_t_12">
+                  <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">网络环境</text>
+                  <view class="fen_duan_gui_dao jj_l_12">
+                    <view
+                      v-for="网络 in 网络选项"
+                      :key="网络"
+                      class="fen_duan_xuan_xiang"
+                      :class="本地网络环境 === 网络 ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                      @click="切换网络环境(网络)"
+                    >
+                      <text class="wen_ben_biao_qian_xiao" :class="本地网络环境 === 网络 ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">{{ 网络 }}</text>
+                    </view>
+                  </view>
+                </view>
+
+                <view class="heng_pai dui_qi_zhong jj_t_12">
+                  <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">页面状态</text>
+                  <view class="fen_duan_gui_dao_huan_hang jj_l_12">
+                    <view
+                      v-for="状态 in 页面状态选项"
+                      :key="状态"
+                      class="fen_duan_xuan_xiang_ban_kuan"
+                      :class="本地页面状态 === 状态 ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                      @click="切换页面状态(状态)"
+                    >
+                      <text class="wen_ben_biao_qian_xiao" :class="本地页面状态 === 状态 ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">{{ 状态 }}</text>
                     </view>
                   </view>
                 </view>
@@ -1822,6 +2084,8 @@
 
         const 提示可见 = ref(false);
         const 提示文案 = ref('');
+        const 提示图标 = ref('info');
+        const 提示图标色 = ref('#59A55D');
         let 提示计时器 = null;
         let 归档计时器1 = null;
         let 归档计时器2 = null;
@@ -1844,8 +2108,10 @@
           }
         }
 
-        function 弹出提示(文案) {
+        function 弹出提示(文案, 图标 = 'info', 颜色 = '#59A55D') {
           提示文案.value = 文案;
+          提示图标.value = 图标;
+          提示图标色.value = 颜色;
           提示可见.value = true;
           清理提示计时器();
           提示计时器 = setTimeout(() => {
@@ -1901,13 +2167,19 @@
           if (!会话 || 会话.发送状态 === '发送中') return;
           清理发送定时器(会话.id);
           会话.发送状态 = '发送中';
-          弹出提示('正在重新发送给「' + 会话.名称 + '」...');
+          const 配置 = 网络请求配置[网络环境.value] || 网络请求配置.正常;
+          const 耗时 = 网络环境.value === '正常' ? 400 : 配置.耗时;
           const 定时器 = setTimeout(() => {
             发送定时器映射.delete(会话.id);
-            会话.发送状态 = '正常';
-            会话.时间 = '刚刚';
-            弹出提示('「' + 会话.名称 + '」的消息已发送');
-          }, 4000);
+            if (配置.允许成功) {
+              会话.发送状态 = '正常';
+              会话.时间 = '刚刚';
+              弹出提示('「' + 会话.名称 + '」的消息已发送', 'check_circle', '#59A55D');
+            } else {
+              会话.发送状态 = '发送失败';
+              弹出提示('网络连接已断开，发送失败，请点击重试', 'error', '#FFB4AB');
+            }
+          }, 耗时);
           发送定时器映射.set(会话.id, 定时器);
         }
 
@@ -1994,29 +2266,243 @@
           关闭长按弹窗();
         }
 
+        const 网络环境 = ref('正常');
+        const 页面状态 = ref('默认');
+        const 数据加载中 = ref(false);
+        const 请求失败 = ref(false);
+        const 重连中 = ref(false);
+        let 操作计时器 = null;
+        let 最近测试载荷 = null;
+
+        const 网络请求配置 = {
+          正常: { 耗时: 20, 允许成功: true },
+          弱网: { 耗时: 2200, 允许成功: true },
+          断网: { 耗时: 1400, 允许成功: false }
+        };
+
+        function 清理网络计时器() {
+          if (操作计时器) {
+            clearTimeout(操作计时器);
+            操作计时器 = null;
+          }
+        }
+
+        function 发起接口请求(完成回调, 失败回调) {
+          清理网络计时器();
+          请求失败.value = false;
+          数据加载中.value = true;
+          页面状态.value = '加载中';
+          const 配置 = 网络请求配置[网络环境.value] || 网络请求配置.正常;
+          操作计时器 = setTimeout(() => {
+            操作计时器 = null;
+            数据加载中.value = false;
+            if (配置.允许成功) {
+              请求失败.value = false;
+              if (完成回调) 完成回调();
+              页面状态.value = 过滤会话.value.length === 0 ? '空数据' : '默认';
+            } else {
+              请求失败.value = true;
+              页面状态.value = '重试';
+              if (失败回调) 失败回调();
+            }
+          }, 配置.耗时);
+        }
+
+        function 切换筛选(值) {
+          if (当前筛选.value === 值) return;
+          当前筛选.value = 值;
+          发起接口请求(
+            () => {},
+            () => {
+              弹出提示('网络连接已断开，请检查网络后重试', 'error', '#FFB4AB');
+            }
+          );
+        }
+
+        const 下拉高度 = ref(0);
+        const 下拉刷新中 = ref(false);
+        const 下拉过渡中 = ref(false);
+        let 下拉追踪中 = false;
+        let 下拉起点Y = 0;
+
+        function 取下拉Y(事件) {
+          if (事件 && 事件.touches && 事件.touches.length) return 事件.touches[0].clientY || 0;
+          if (事件 && 事件.changedTouches && 事件.changedTouches.length) return 事件.changedTouches[0].clientY || 0;
+          return 事件 ? (事件.clientY || 0) : 0;
+        }
+
+        function 开始下拉(事件) {
+          if (下拉刷新中.value || 数据加载中.value || 长按弹窗可见.value || 新建弹窗可见.value) return;
+          if ((window.scrollY || 0) > 2) return;
+          下拉追踪中 = true;
+          下拉过渡中.value = false;
+          下拉起点Y = 取下拉Y(事件);
+        }
+
+        function 移动下拉(事件) {
+          if (!下拉追踪中 || 下拉刷新中.value) return;
+          if ((window.scrollY || 0) > 2) {
+            下拉追踪中 = false;
+            下拉高度.value = 0;
+            return;
+          }
+          const 差值 = 取下拉Y(事件) - 下拉起点Y;
+          if (差值 > 8) {
+            清理长按计时器();
+            松开元素();
+            下拉高度.value = Math.min(76, Math.round((差值 - 8) * 0.55));
+          } else if (差值 <= 0) {
+            下拉高度.value = 0;
+          }
+        }
+
+        function 结束下拉() {
+          if (!下拉追踪中) return;
+          下拉追踪中 = false;
+          下拉过渡中.value = true;
+          if (下拉高度.value >= 48) {
+            下拉刷新中.value = true;
+            下拉高度.value = 52;
+            刷新消息列表(true);
+          } else {
+            下拉高度.value = 0;
+          }
+        }
+
+        function 刷新消息列表(来自下拉 = false) {
+          if (数据加载中.value) {
+            if (来自下拉) {
+              下拉刷新中.value = false;
+              下拉高度.value = 0;
+            }
+            return;
+          }
+          发起接口请求(
+            () => {
+              if (来自下拉) {
+                下拉过渡中.value = true;
+                下拉刷新中.value = false;
+                下拉高度.value = 0;
+              }
+              if (最近测试载荷 && 会话数据.value.length === 0) {
+                if (Array.isArray(最近测试载荷.会话列表)) {
+                  会话数据.value = 最近测试载荷.会话列表.map((项) => ({ ...项 }));
+                }
+                if (Array.isArray(最近测试载荷.推荐好友)) {
+                  推荐好友.value = 最近测试载荷.推荐好友.map((项) => ({ ...项 }));
+                }
+              }
+              弹出提示('消息列表已同步', 'check_circle', '#59A55D');
+            },
+            () => {
+              if (来自下拉) {
+                下拉过渡中.value = true;
+                下拉刷新中.value = false;
+                下拉高度.value = 0;
+              }
+              弹出提示('网络连接已断开，刷新失败，请点击重试', 'error', '#FFB4AB');
+            }
+          );
+        }
+
+        function 尝试重连() {
+          if (重连中.value || 数据加载中.value) return;
+          重连中.value = true;
+          发起接口请求(
+            () => {
+              重连中.value = false;
+              请求失败.value = false;
+              弹出提示('已恢复连接，消息已同步', 'check_circle', '#59A55D');
+            },
+            () => {
+              重连中.value = false;
+              请求失败.value = true;
+              弹出提示('网络连接已断开，请检查网络后重试', 'error', '#FFB4AB');
+            }
+          );
+        }
+
+        function 更新网络环境(新环境) {
+          网络环境.value = 新环境 || '正常';
+        }
+
+        function 切换页面状态(新状态) {
+          清理网络计时器();
+          const 目标状态 = 新状态 || '默认';
+          页面状态.value = 目标状态;
+          重连中.value = false;
+          下拉刷新中.value = false;
+          下拉高度.value = 0;
+          下拉追踪中 = false;
+          if (目标状态 === '默认') {
+            数据加载中.value = false;
+            请求失败.value = false;
+            if (会话数据.value.length === 0 && 最近测试载荷 && Array.isArray(最近测试载荷.会话列表)) {
+              会话数据.value = 最近测试载荷.会话列表.map((项) => ({ ...项 }));
+            }
+          } else if (目标状态 === '加载中') {
+            请求失败.value = false;
+            数据加载中.value = true;
+            if (会话数据.value.length === 0 && 最近测试载荷 && Array.isArray(最近测试载荷.会话列表)) {
+              会话数据.value = 最近测试载荷.会话列表.map((项) => ({ ...项 }));
+            }
+          } else if (目标状态 === '重试') {
+            数据加载中.value = false;
+            请求失败.value = true;
+            if (会话数据.value.length === 0 && 最近测试载荷 && Array.isArray(最近测试载荷.会话列表)) {
+              会话数据.value = 最近测试载荷.会话列表.map((项) => ({ ...项 }));
+            }
+          } else if (目标状态 === '空数据') {
+            数据加载中.value = false;
+            请求失败.value = false;
+            会话数据.value = [];
+          }
+        }
+
         function 执行长按置顶() {
           if (!长按目标.value) return;
           const 目标 = 长按目标.value;
           关闭长按弹窗();
-          目标.已置顶 = !目标.已置顶;
-          弹出提示(目标.已置顶 ? '已置顶「' + 目标.名称 + '」' : '已取消置顶');
+          发起接口请求(
+            () => {
+              目标.已置顶 = !目标.已置顶;
+              弹出提示(目标.已置顶 ? '已置顶「' + 目标.名称 + '」' : '已取消置顶', 'check_circle', '#59A55D');
+            },
+            () => {
+              弹出提示('网络连接已断开，置顶失败，请点击重试', 'error', '#FFB4AB');
+            }
+          );
         }
 
         function 切换未读状态() {
           if (!长按目标.value) return;
           const 目标 = 长按目标.value;
           关闭长按弹窗();
-          目标.未读数 = 目标.未读数 > 0 ? 0 : 1;
-          弹出提示(目标.未读数 > 0 ? '已标为未读' : '已标为已读');
+          发起接口请求(
+            () => {
+              目标.未读数 = 目标.未读数 > 0 ? 0 : 1;
+              弹出提示(目标.未读数 > 0 ? '已标为未读' : '已标为已读', 'check_circle', '#59A55D');
+            },
+            () => {
+              弹出提示('网络连接已断开，同步失败，请点击重试', 'error', '#FFB4AB');
+            }
+          );
         }
 
         function 执行删除会话() {
           if (!长按目标.value) return;
           const 目标 = 长按目标.value;
           关闭长按弹窗();
-          清理发送定时器(目标.id);
-          会话数据.value = 会话数据.value.filter((项) => 项.id !== 目标.id);
-          弹出提示('已删除与「' + 目标.名称 + '」的会话');
+          发起接口请求(
+            () => {
+              清理发送定时器(目标.id);
+              会话数据.value = 会话数据.value.filter((项) => 项.id !== 目标.id);
+              弹出提示('已删除与「' + 目标.名称 + '」的会话', 'check_circle', '#59A55D');
+            },
+            () => {
+              弹出提示('网络连接已断开，删除失败，请点击重试', 'error', '#FFB4AB');
+            }
+          );
         }
 
         function 打开会话(会话) {
@@ -2081,29 +2567,42 @@
 
         function 发起新对话(好友) {
           新建弹窗可见.value = false;
-          const 已存在 = 会话数据.value.find((项) => 项.名称 === 好友.名称);
-          if (!已存在) {
-            会话数据.value.unshift({
-              id: Date.now(),
-              头像字: 好友.头像字,
-              橙色头像: false,
-              名称: 好友.名称,
-              时间: '刚刚',
-              最新消息: '已发起新对话，点击开始沟通',
-              未读数: 0,
-              已置顶: false,
-              委托相关: false,
-              是委托群: false,
-              归档阶段: ''
-            });
-          }
-          弹出提示('已创建与「' + 好友.名称 + '」的对话');
+          发起接口请求(
+            () => {
+              const 已存在 = 会话数据.value.find((项) => 项.名称 === 好友.名称);
+              if (!已存在) {
+                会话数据.value.unshift({
+                  id: Date.now(),
+                  头像字: 好友.头像字,
+                  橙色头像: false,
+                  名称: 好友.名称,
+                  时间: '刚刚',
+                  最新消息: '已发起新对话，点击开始沟通',
+                  未读数: 0,
+                  已置顶: false,
+                  委托相关: false,
+                  是委托群: false,
+                  归档阶段: ''
+                });
+              }
+              弹出提示('已创建与「' + 好友.名称 + '」的对话', 'check_circle', '#59A55D');
+            },
+            () => {
+              弹出提示('网络连接已断开，创建失败，请点击重试', 'error', '#FFB4AB');
+            }
+          );
         }
 
         function 注入测试数据(载荷) {
           if (!载荷) return;
+          最近测试载荷 = 载荷;
           清理归档计时器();
           清理发送定时器();
+          清理网络计时器();
+          数据加载中.value = false;
+          请求失败.value = false;
+          重连中.value = false;
+          页面状态.value = '默认';
           if (Array.isArray(载荷.会话列表)) {
             会话数据.value = 载荷.会话列表.map((项) => ({ ...项 }));
           }
@@ -2115,6 +2614,14 @@
         function 清空测试数据() {
           清理归档计时器();
           清理发送定时器();
+          清理网络计时器();
+          数据加载中.value = false;
+          请求失败.value = false;
+          重连中.value = false;
+          下拉刷新中.value = false;
+          下拉高度.value = 0;
+          下拉追踪中 = false;
+          页面状态.value = '空数据';
           长按弹窗可见.value = false;
           长按目标.value = null;
           新建弹窗可见.value = false;
@@ -2129,12 +2636,16 @@
           清理提示计时器();
           清理归档计时器();
           清理发送定时器();
+          清理网络计时器();
         });
 
         return {
           当前筛选, 按压元素, 筛选选项, 按下元素, 松开元素,
+          网络环境, 页面状态, 数据加载中, 请求失败, 重连中,
+          下拉高度, 下拉刷新中, 下拉过渡中, 开始下拉, 移动下拉, 结束下拉,
+          切换筛选, 刷新消息列表, 尝试重连, 更新网络环境, 切换页面状态,
           过滤会话, 总未读数, 有可归档群, 会话行类名,
-          提示可见, 提示文案, 弹出提示, 演示归档动画,
+          提示可见, 提示文案, 提示图标, 提示图标色, 弹出提示, 演示归档动画,
           重发会话消息, 演示发送中动画, 演示失败动画,
           长按弹窗可见, 长按目标, 开始长按, 移动长按, 结束长按,
           关闭长按弹窗, 点击长按遮罩, 执行长按置顶, 切换未读状态, 执行删除会话, 打开会话,

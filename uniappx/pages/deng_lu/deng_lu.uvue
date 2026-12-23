@@ -16,129 +16,46 @@
 
         <!-- 主表单卡片 -->
         <view class="ren_zheng_ka_pian jj_t_24">
-          <!-- 两段切换：账号登录 / 账号注册（滑动胶囊 + 中正对称） -->
-          <view class="mo_shi_qie_huan_kuang">
-            <view class="mo_shi_hua_dao">
-              <view class="mo_shi_hua_kuai" :class="认证模式 === '注册' ? 'mo_shi_hua_kuai_you' : ''"></view>
+          <!-- 顶部两步引导条 -->
+          <view class="bu_zhou_tiao">
+            <view class="bu_zhou_xiang">
               <view
-                class="mo_shi_an_niu"
-                :class="认证模式 === '登录' ? (按压元素 === '登录模式' ? 'mo_shi_an_niu_ji_huo_an_xia' : 'mo_shi_an_niu_ji_huo') : (按压元素 === '登录模式' ? 'mo_shi_an_niu_an_xia' : '')"
-                @mousedown="按下元素('登录模式')"
-                @touchstart="按下元素('登录模式')"
-                @mouseup="松开元素"
-                @mouseleave="松开元素"
-                @touchend="松开元素"
-                @touchcancel="松开元素"
-                @click="切换模式('登录')"
+                class="bu_zhou_yuan_quan"
+                :class="当前步骤 === 1 ? 'bu_zhou_yuan_quan_ji_huo' : 'bu_zhou_yuan_quan_wan_cheng'"
               >
-                <text class="wen_ben_biao_qian_da" :class="认证模式 === '登录' ? 'yan_se_bai' : 'yan_se_ci_wen'">账号登录</text>
+                <zi-ti-tu-biao v-if="当前步骤 > 1" class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se" 名称="check"></zi-ti-tu-biao>
+                <text v-else class="wen_ben_biao_qian_xiao yan_se_bai">1</text>
               </view>
+              <text
+                class="wen_ben_biao_qian_zhong jj_l_8"
+                :class="当前步骤 === 1 ? 'yan_se_zhu_se' : 'yan_se_ci_wen'"
+              >服务配置</text>
+            </view>
+
+            <view class="bu_zhou_lian_jie_xian" :class="当前步骤 > 1 ? 'bu_zhou_lian_jie_xian_wan_cheng' : ''"></view>
+
+            <view class="bu_zhou_xiang">
               <view
-                class="mo_shi_an_niu"
-                :class="认证模式 === '注册' ? (按压元素 === '注册模式' ? 'mo_shi_an_niu_ji_huo_an_xia' : 'mo_shi_an_niu_ji_huo') : (按压元素 === '注册模式' ? 'mo_shi_an_niu_an_xia' : '')"
-                @mousedown="按下元素('注册模式')"
-                @touchstart="按下元素('注册模式')"
-                @mouseup="松开元素"
-                @mouseleave="松开元素"
-                @touchend="松开元素"
-                @touchcancel="松开元素"
-                @click="切换模式('注册')"
+                class="bu_zhou_yuan_quan"
+                :class="当前步骤 === 2 ? 'bu_zhou_yuan_quan_ji_huo' : ''"
               >
-                <text class="wen_ben_biao_qian_da" :class="认证模式 === '注册' ? 'yan_se_bai' : 'yan_se_ci_wen'">账号注册</text>
+                <text class="wen_ben_biao_qian_xiao" :class="当前步骤 === 2 ? 'yan_se_bai' : 'yan_se_ruo_wen'">2</text>
               </view>
+              <text
+                class="wen_ben_biao_qian_zhong jj_l_8"
+                :class="当前步骤 === 2 ? 'yan_se_zhu_se' : 'yan_se_ruo_wen'"
+              >账号认证</text>
             </view>
           </view>
 
-          <!-- 共享认证表单（复用账号、密码与提交按钮节点，消除整表卸载重建闪烁） -->
-          <view class="shu_pai jj_t_18">
+          <!-- 步骤 1：先填写 API 地址与 MQTT 地址 -->
+          <view v-if="当前步骤 === 1" class="shu_pai jj_t_18">
             <view class="shu_pai">
-              <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '账号' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">账号 / 用户名</text>
-              <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '账号' ? 'shu_ru_xiang_ju_jiao' : ''">
-                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '账号' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" :名称="认证模式 === '注册' ? 'person_add' : 'person'"></zi-ti-tu-biao>
-                <input
-                  v-model="当前账号"
-                  type="text"
-                  class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
-                  :placeholder="认证模式 === '注册' ? '请设置账号或用户名' : '请输入账号或用户名'"
-                  @focus="聚焦框 = '账号'"
-                  @blur="聚焦框 = ''"
-                />
-              </view>
+              <text class="wen_ben_zheng_wen_da yan_se_zhu_wen">连接服务节点</text>
+              <text class="wen_ben_zheng_wen_xiao yan_se_ruo_wen jj_t_4">请先填写 API 地址与 MQTT 地址，完成后再进行登录或注册</text>
             </view>
 
-            <!-- 昵称：后端注册接口必填（1-40 个字符），只在注册模式下展开 -->
-            <view class="zhan_kai_hang" :class="认证模式 === '注册' ? 'zhan_kai_hang_zhan_kai' : ''">
-              <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '昵称' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">昵称</text>
-              <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '昵称' ? 'shu_ru_xiang_ju_jiao' : ''">
-                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '昵称' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="person"></zi-ti-tu-biao>
-                <input
-                  v-model="注册昵称"
-                  type="text"
-                  class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
-                  placeholder="请输入昵称，别人看到的就是它"
-                  @focus="聚焦框 = '昵称'"
-                  @blur="聚焦框 = ''"
-                />
-              </view>
-            </view>
-
-            <view class="shu_pai jj_t_16">
-              <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '密码' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">密码</text>
-              <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '密码' ? 'shu_ru_xiang_ju_jiao' : ''">
-                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '密码' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="lock"></zi-ti-tu-biao>
-                <input
-                  v-model="当前密码"
-                  :type="显示当前密码 ? 'text' : 'password'"
-                  class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
-                  :placeholder="认证模式 === '注册' ? '请设置 10 位以上密码' : '请输入登录密码'"
-                  @focus="聚焦框 = '密码'"
-                  @blur="聚焦框 = ''"
-                />
-                <view
-                  class="mi_ma_qie_huan_an_niu jj_l_4"
-                  :class="按压元素 === '当前密码显隐' ? 'mi_ma_qie_huan_an_xia' : ''"
-                  @mousedown="按下元素('当前密码显隐')"
-                  @touchstart="按下元素('当前密码显隐')"
-                  @mouseup="松开元素"
-                  @mouseleave="松开元素"
-                  @touchend="松开元素"
-                  @touchcancel="松开元素"
-                  @click="切换显示密码"
-                >
-                  <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22 yan_se_ruo_wen" :名称="显示当前密码 ? 'visibility_off' : 'visibility'"></zi-ti-tu-biao>
-                </view>
-              </view>
-            </view>
-
-            <view class="zhan_kai_hang" :class="认证模式 === '注册' ? 'zhan_kai_hang_zhan_kai' : ''">
-              <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '确认密码' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">确认密码</text>
-              <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '确认密码' ? 'shu_ru_xiang_ju_jiao' : ''">
-                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '确认密码' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="verified_user"></zi-ti-tu-biao>
-                <input
-                  v-model="注册确认密码"
-                  :type="显示注册确认密码 ? 'text' : 'password'"
-                  class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
-                  placeholder="请再次输入密码"
-                  @focus="聚焦框 = '确认密码'"
-                  @blur="聚焦框 = ''"
-                />
-                <view
-                  class="mi_ma_qie_huan_an_niu jj_l_4"
-                  :class="按压元素 === '确认密码显隐' ? 'mi_ma_qie_huan_an_xia' : ''"
-                  @mousedown="按下元素('确认密码显隐')"
-                  @touchstart="按下元素('确认密码显隐')"
-                  @mouseup="松开元素"
-                  @mouseleave="松开元素"
-                  @touchend="松开元素"
-                  @touchcancel="松开元素"
-                  @click="显示注册确认密码 = !显示注册确认密码"
-                >
-                  <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22 yan_se_ruo_wen" :名称="显示注册确认密码 ? 'visibility_off' : 'visibility'"></zi-ti-tu-biao>
-                </view>
-              </view>
-            </view>
-
-            <view class="shu_pai jj_t_16">
+            <view class="shu_pai jj_t_18">
               <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === 'API地址' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">API 地址</text>
               <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === 'API地址' ? 'shu_ru_xiang_ju_jiao' : ''">
                 <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === 'API地址' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="link"></zi-ti-tu-biao>
@@ -170,72 +87,275 @@
 
             <view
               class="zhu_cao_zuo_an_niu jj_t_20"
-              :class="不可提交 ? 'zhu_cao_zuo_an_niu_jin_yong' : (按压元素 === '提交' ? 'zhu_cao_zuo_an_niu_an_xia' : '')"
-              @mousedown="按下元素('提交')"
-              @touchstart="按下元素('提交')"
+              :class="请求失败 ? ['zhu_cao_zuo_an_niu_duan_wang', 按压元素 === '下一步' ? 'zhu_cao_zuo_an_niu_an_xia' : ''] : (节点校验中 ? ['zhu_cao_zuo_an_niu_ruo_wang', 按压元素 === '下一步' ? 'zhu_cao_zuo_an_niu_an_xia' : ''] : (!服务地址已填完 ? 'zhu_cao_zuo_an_niu_jin_yong' : (按压元素 === '下一步' ? 'zhu_cao_zuo_an_niu_an_xia' : '')))"
+              @mousedown="按下元素('下一步')"
+              @touchstart="按下元素('下一步')"
               @mouseup="松开元素"
               @mouseleave="松开元素"
               @touchend="松开元素"
               @touchcancel="松开元素"
-              @click="提交表单"
+              @click="进入认证步骤"
             >
-              <text :key="认证模式" class="wen_ben_zheng_wen_da an_niu_wen_ben_qie_huan" :class="不可提交 ? 'yan_se_jin_yong' : 'yan_se_bai'">
-                {{ 提交中文案 }}
-              </text>
+              <template v-if="请求失败">
+                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18 yan_se_duan_wang_tu_biao" :class="节点校验中 ? 'zhuan_quan_tu_biao' : ''" :名称="节点校验中 ? 'loader_4' : 'refresh'"></zi-ti-tu-biao>
+                <text class="wen_ben_zheng_wen_da yan_se_bai jj_l_8">{{ 节点校验中 ? '正在重试...' : '加载失败' }}</text>
+                <view v-if="!节点校验中" class="an_niu_nei_jiao_nang_duan_wang jj_l_10">
+                  <text class="wen_ben_biao_qian_xiao yan_se_bai">点击重试</text>
+                </view>
+              </template>
+              <template v-else-if="节点校验中">
+                <text class="wen_ben_zheng_wen_da yan_se_bai">正在校验服务节点...</text>
+                <view class="an_niu_nei_jiao_nang jj_l_10">
+                  <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_ruo_wang_tu_biao zhuan_quan_tu_biao" 名称="loader_4"></zi-ti-tu-biao>
+                  <text class="wen_ben_biao_qian_xiao yan_se_bai jj_l_4">校验中</text>
+                </view>
+              </template>
+              <template v-else>
+                <text class="wen_ben_zheng_wen_da" :class="!服务地址已填完 ? 'yan_se_jin_yong' : 'yan_se_bai'">下一步，登录或注册</text>
+              </template>
+            </view>
+
+            <!-- 适老化安全提示条 -->
+            <view class="an_quan_bao_zhang_tiao jj_t_16">
+              <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se" 名称="shield"></zi-ti-tu-biao>
+              <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">服务地址仅用于建立加密通信通道</text>
             </view>
           </view>
 
-          <!-- 协议勾选区（非点击引导文案在左，协议链接与勾选框收拢于中右 3/4 单手热区） -->
-          <view class="xie_yi_xing_rong_qi jj_t_18">
-            <view class="heng_pai_huan_hang dui_qi_zhong zhan_man">
-              <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen">我已阅读并同意</text>
+          <!-- 步骤 2：账号登录 / 账号注册 -->
+          <view v-else class="shu_pai jj_t_16">
+            <!-- 已配置服务摘要条 + 修改入口 -->
+            <view class="fu_wu_zhai_yao_tiao">
+              <view class="heng_pai dui_qi_zhong zhan_man">
+                <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se" 名称="check_circle"></zi-ti-tu-biao>
+                <text class="wen_ben_biao_qian_xiao yan_se_ci_wen wen_ben_sheng_lve zhan_man jj_l_6">
+                  {{ api地址 || '未填写 API 地址' }}
+                </text>
+              </view>
               <view
-                class="xie_yi_lian_jie_an_niu jj_l_4"
-                :class="按压元素 === '协议链接1' ? 'xie_yi_lian_jie_an_xia' : ''"
-                @mousedown="按下元素('协议链接1')"
-                @touchstart="按下元素('协议链接1')"
+                class="xiu_gai_di_zhi_an_niu jj_l_8"
+                :class="按压元素 === '修改地址' ? 'xiu_gai_di_zhi_an_xia' : ''"
+                @mousedown="按下元素('修改地址')"
+                @touchstart="按下元素('修改地址')"
                 @mouseup="松开元素"
                 @mouseleave="松开元素"
                 @touchend="松开元素"
                 @touchcancel="松开元素"
-                @click="弹出提示('正在查看《用户服务协议》', 'check_circle', '#59A55D')"
+                @click="返回服务配置"
               >
-                <text class="wen_ben_zheng_wen_xiao yan_se_zhu_se">《用户服务协议》</text>
+                <text class="wen_ben_biao_qian_xiao yan_se_zhu_se">修改地址</text>
               </view>
-              <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen">与</text>
+            </view>
+
+            <!-- 两段切换：账号登录 / 账号注册（滑动胶囊 + 中正对称） -->
+            <view class="mo_shi_qie_huan_kuang jj_t_16">
+              <view class="mo_shi_hua_dao">
+                <view class="mo_shi_hua_kuai" :class="认证模式 === '注册' ? 'mo_shi_hua_kuai_you' : ''"></view>
+                <view
+                  class="mo_shi_an_niu"
+                  :class="认证模式 === '登录' ? (按压元素 === '登录模式' ? 'mo_shi_an_niu_ji_huo_an_xia' : 'mo_shi_an_niu_ji_huo') : (按压元素 === '登录模式' ? 'mo_shi_an_niu_an_xia' : '')"
+                  @mousedown="按下元素('登录模式')"
+                  @touchstart="按下元素('登录模式')"
+                  @mouseup="松开元素"
+                  @mouseleave="松开元素"
+                  @touchend="松开元素"
+                  @touchcancel="松开元素"
+                  @click="切换模式('登录')"
+                >
+                  <text class="wen_ben_biao_qian_da" :class="认证模式 === '登录' ? 'yan_se_bai' : 'yan_se_ci_wen'">账号登录</text>
+                </view>
+                <view
+                  class="mo_shi_an_niu"
+                  :class="认证模式 === '注册' ? (按压元素 === '注册模式' ? 'mo_shi_an_niu_ji_huo_an_xia' : 'mo_shi_an_niu_ji_huo') : (按压元素 === '注册模式' ? 'mo_shi_an_niu_an_xia' : '')"
+                  @mousedown="按下元素('注册模式')"
+                  @touchstart="按下元素('注册模式')"
+                  @mouseup="松开元素"
+                  @mouseleave="松开元素"
+                  @touchend="松开元素"
+                  @touchcancel="松开元素"
+                  @click="切换模式('注册')"
+                >
+                  <text class="wen_ben_biao_qian_da" :class="认证模式 === '注册' ? 'yan_se_bai' : 'yan_se_ci_wen'">账号注册</text>
+                </view>
+              </view>
+            </view>
+
+            <!-- 共享认证表单（复用账号、密码与提交按钮节点，消除整表卸载重建闪烁） -->
+            <view class="shu_pai jj_t_18">
+              <view class="shu_pai">
+                <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '账号' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">账号 / 用户名</text>
+                <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '账号' ? 'shu_ru_xiang_ju_jiao' : ''">
+                  <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '账号' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" :名称="认证模式 === '注册' ? 'person_add' : 'person'"></zi-ti-tu-biao>
+                  <input
+                    v-model="当前账号"
+                    type="text"
+                    class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
+                    :placeholder="认证模式 === '注册' ? '请设置账号或用户名' : '请输入账号或用户名'"
+                    @focus="聚焦框 = '账号'"
+                    @blur="聚焦框 = ''"
+                  />
+                </view>
+              </view>
+
+              <!-- 昵称：后端注册接口必填（1-40 个字符），只在注册模式下展开 -->
+              <view class="zhan_kai_hang" :class="认证模式 === '注册' ? 'zhan_kai_hang_zhan_kai' : ''">
+                <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '昵称' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">昵称</text>
+                <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '昵称' ? 'shu_ru_xiang_ju_jiao' : ''">
+                  <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '昵称' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="person"></zi-ti-tu-biao>
+                  <input
+                    v-model="注册昵称"
+                    type="text"
+                    class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
+                    placeholder="请输入昵称，别人看到的就是它"
+                    @focus="聚焦框 = '昵称'"
+                    @blur="聚焦框 = ''"
+                  />
+                </view>
+              </view>
+
+              <view class="shu_pai jj_t_16">
+                <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '密码' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">密码</text>
+                <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '密码' ? 'shu_ru_xiang_ju_jiao' : ''">
+                  <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '密码' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="lock"></zi-ti-tu-biao>
+                  <input
+                    v-model="当前密码"
+                    :type="显示当前密码 ? 'text' : 'password'"
+                    class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
+                    :placeholder="认证模式 === '注册' ? '请设置 10 位以上密码' : '请输入登录密码'"
+                    @focus="聚焦框 = '密码'"
+                    @blur="聚焦框 = ''"
+                  />
+                  <view
+                    class="mi_ma_qie_huan_an_niu jj_l_4"
+                    :class="按压元素 === '当前密码显隐' ? 'mi_ma_qie_huan_an_xia' : ''"
+                    @mousedown="按下元素('当前密码显隐')"
+                    @touchstart="按下元素('当前密码显隐')"
+                    @mouseup="松开元素"
+                    @mouseleave="松开元素"
+                    @touchend="松开元素"
+                    @touchcancel="松开元素"
+                    @click="切换显示密码"
+                  >
+                    <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22 yan_se_ruo_wen" :名称="显示当前密码 ? 'visibility_off' : 'visibility'"></zi-ti-tu-biao>
+                  </view>
+                </view>
+              </view>
+
+              <view class="que_ren_mi_ma_hang" :class="认证模式 === '注册' ? 'que_ren_mi_ma_zhan_kai' : ''">
+                <text class="wen_ben_biao_qian_zhong" :class="聚焦框 === '确认密码' ? 'yan_se_zhu_se' : 'yan_se_zhu_wen'">确认密码</text>
+                <view class="shu_ru_xiang_rong_qi jj_t_6" :class="聚焦框 === '确认密码' ? 'shu_ru_xiang_ju_jiao' : ''">
+                  <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22" :class="聚焦框 === '确认密码' ? 'shu_ru_tu_biao_ju_jiao' : 'yan_se_ruo_wen'" 名称="verified_user"></zi-ti-tu-biao>
+                  <input
+                    v-model="注册确认密码"
+                    :type="显示注册确认密码 ? 'text' : 'password'"
+                    class="shu_ru_kuang wen_ben_zheng_wen yan_se_zhu_wen jj_l_10"
+                    placeholder="请再次输入密码"
+                    @focus="聚焦框 = '确认密码'"
+                    @blur="聚焦框 = ''"
+                  />
+                  <view
+                    class="mi_ma_qie_huan_an_niu jj_l_4"
+                    :class="按压元素 === '确认密码显隐' ? 'mi_ma_qie_huan_an_xia' : ''"
+                    @mousedown="按下元素('确认密码显隐')"
+                    @touchstart="按下元素('确认密码显隐')"
+                    @mouseup="松开元素"
+                    @mouseleave="松开元素"
+                    @touchend="松开元素"
+                    @touchcancel="松开元素"
+                    @click="显示注册确认密码 = !显示注册确认密码"
+                  >
+                    <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_22 yan_se_ruo_wen" :名称="显示注册确认密码 ? 'visibility_off' : 'visibility'"></zi-ti-tu-biao>
+                  </view>
+                </view>
+              </view>
+
               <view
-                class="xie_yi_lian_jie_an_niu"
-                :class="按压元素 === '协议链接2' ? 'xie_yi_lian_jie_an_xia' : ''"
-                @mousedown="按下元素('协议链接2')"
-                @touchstart="按下元素('协议链接2')"
+                class="zhu_cao_zuo_an_niu jj_t_20"
+                :class="请求失败 ? ['zhu_cao_zuo_an_niu_duan_wang', 按压元素 === '提交' ? 'zhu_cao_zuo_an_niu_an_xia' : ''] : (提交中 ? ['zhu_cao_zuo_an_niu_ruo_wang', 按压元素 === '提交' ? 'zhu_cao_zuo_an_niu_an_xia' : ''] : (!已同意协议 ? 'zhu_cao_zuo_an_niu_jin_yong' : (按压元素 === '提交' ? 'zhu_cao_zuo_an_niu_an_xia' : '')))"
+                @mousedown="按下元素('提交')"
+                @touchstart="按下元素('提交')"
                 @mouseup="松开元素"
                 @mouseleave="松开元素"
                 @touchend="松开元素"
                 @touchcancel="松开元素"
-                @click="弹出提示('正在查看《隐私政策》', 'check_circle', '#59A55D')"
+                @click="提交表单"
               >
-                <text class="wen_ben_zheng_wen_xiao yan_se_zhu_se">《隐私政策》</text>
+                <template v-if="请求失败">
+                  <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_18 yan_se_duan_wang_tu_biao" :class="提交中 ? 'zhuan_quan_tu_biao' : ''" :名称="提交中 ? 'loader_4' : 'refresh'"></zi-ti-tu-biao>
+                  <text class="wen_ben_zheng_wen_da yan_se_bai jj_l_8">{{ 提交中 ? '正在重试...' : '加载失败' }}</text>
+                  <view v-if="!提交中" class="an_niu_nei_jiao_nang_duan_wang jj_l_10">
+                    <text class="wen_ben_biao_qian_xiao yan_se_bai">点击重试</text>
+                  </view>
+                </template>
+                <template v-else-if="提交中">
+                  <text :key="认证模式 + '_' + 提交中" class="wen_ben_zheng_wen_da an_niu_wen_ben_qie_huan yan_se_bai">
+                    {{ 认证模式 === '注册' ? '正在注册...' : '正在登录...' }}
+                  </text>
+                  <view class="an_niu_nei_jiao_nang jj_l_10">
+                    <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_ruo_wang_tu_biao zhuan_quan_tu_biao" 名称="loader_4"></zi-ti-tu-biao>
+                    <text class="wen_ben_biao_qian_xiao yan_se_bai jj_l_4">请求中</text>
+                  </view>
+                </template>
+                <template v-else>
+                  <text :key="认证模式" class="wen_ben_zheng_wen_da an_niu_wen_ben_qie_huan" :class="!已同意协议 ? 'yan_se_jin_yong' : 'yan_se_bai'">
+                    {{ 认证模式 === '注册' ? '立即注册' : '立即登录' }}
+                  </text>
+                </template>
               </view>
             </view>
-            <view
-              class="xie_yi_gou_xuan_an_niu jj_l_10"
-              :class="已同意协议 ? (按压元素 === '协议勾选' ? 'xie_yi_gou_xuan_yi_xuan_an_xia' : 'xie_yi_gou_xuan_yi_xuan') : (按压元素 === '协议勾选' ? 'xie_yi_gou_xuan_an_xia' : '')"
-              @mousedown="按下元素('协议勾选')"
-              @touchstart="按下元素('协议勾选')"
-              @mouseup="松开元素"
-              @mouseleave="松开元素"
-              @touchend="松开元素"
-              @touchcancel="松开元素"
-              @click="已同意协议 = !已同意协议"
-            >
-              <zi-ti-tu-biao v-if="已同意协议" class="tu_biao_zi_ti tu_biao_18 yan_se_bai gou_xuan_tu_biao_dong_hua" 名称="check"></zi-ti-tu-biao>
-            </view>
-          </view>
 
-          <!-- 适老化安全提示条 -->
-          <view class="an_quan_bao_zhang_tiao jj_t_16">
-            <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se" 名称="shield"></zi-ti-tu-biao>
-            <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">平台全程加密保护账号与积分资产</text>
+            <!-- 协议勾选区（非点击引导文案在左，协议链接与勾选框收拢于中右 3/4 单手热区） -->
+            <view class="xie_yi_xing_rong_qi jj_t_18">
+              <view class="heng_pai_huan_hang dui_qi_zhong zhan_man">
+                <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen">我已阅读并同意</text>
+                <view
+                  class="xie_yi_lian_jie_an_niu jj_l_4"
+                  :class="按压元素 === '协议链接1' ? 'xie_yi_lian_jie_an_xia' : ''"
+                  @mousedown="按下元素('协议链接1')"
+                  @touchstart="按下元素('协议链接1')"
+                  @mouseup="松开元素"
+                  @mouseleave="松开元素"
+                  @touchend="松开元素"
+                  @touchcancel="松开元素"
+                  @click="弹出提示('正在查看《用户服务协议》', 'check_circle', '#59A55D')"
+                >
+                  <text class="wen_ben_zheng_wen_xiao yan_se_zhu_se">《用户服务协议》</text>
+                </view>
+                <text class="wen_ben_zheng_wen_xiao yan_se_ci_wen">与</text>
+                <view
+                  class="xie_yi_lian_jie_an_niu"
+                  :class="按压元素 === '协议链接2' ? 'xie_yi_lian_jie_an_xia' : ''"
+                  @mousedown="按下元素('协议链接2')"
+                  @touchstart="按下元素('协议链接2')"
+                  @mouseup="松开元素"
+                  @mouseleave="松开元素"
+                  @touchend="松开元素"
+                  @touchcancel="松开元素"
+                  @click="弹出提示('正在查看《隐私政策》', 'check_circle', '#59A55D')"
+                >
+                  <text class="wen_ben_zheng_wen_xiao yan_se_zhu_se">《隐私政策》</text>
+                </view>
+              </view>
+              <view
+                class="xie_yi_gou_xuan_an_niu jj_l_10"
+                :class="已同意协议 ? (按压元素 === '协议勾选' ? 'xie_yi_gou_xuan_yi_xuan_an_xia' : 'xie_yi_gou_xuan_yi_xuan') : (按压元素 === '协议勾选' ? 'xie_yi_gou_xuan_an_xia' : '')"
+                @mousedown="按下元素('协议勾选')"
+                @touchstart="按下元素('协议勾选')"
+                @mouseup="松开元素"
+                @mouseleave="松开元素"
+                @touchend="松开元素"
+                @touchcancel="松开元素"
+                @click="已同意协议 = !已同意协议"
+              >
+                <zi-ti-tu-biao v-if="已同意协议" class="tu_biao_zi_ti tu_biao_18 yan_se_bai gou_xuan_tu_biao_dong_hua" 名称="check"></zi-ti-tu-biao>
+              </view>
+            </view>
+
+            <!-- 适老化安全提示条 -->
+            <view class="an_quan_bao_zhang_tiao jj_t_16">
+              <zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se" 名称="shield"></zi-ti-tu-biao>
+              <text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">平台全程加密保护账号与积分资产</text>
+            </view>
           </view>
         </view>
       </view>
@@ -244,6 +364,107 @@
         <!-- 本页调试内容：直接内联普通 view / text，App 端插槽里放自定义组件不渲染其子树 -->
         <view class="shu_pai jj_t_16">
           <view class="heng_pai dui_qi_zhong">
+            <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">运行环境</text>
+            <view class="fen_duan_gui_dao jj_l_12">
+              <view
+                class="fen_duan_xuan_xiang"
+                :class="调试运行环境 === '生产' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                @click="调试点击环境('生产')"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="调试运行环境 === '生产' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">生产</text>
+              </view>
+              <view
+                class="fen_duan_xuan_xiang"
+                :class="调试运行环境 === '开发' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                @click="调试点击环境('开发')"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="调试运行环境 === '开发' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">开发</text>
+              </view>
+            </view>
+          </view>
+
+          <view class="heng_pai dui_qi_zhong jj_t_12">
+            <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">网络环境</text>
+            <view class="fen_duan_gui_dao jj_l_12">
+              <view
+                class="fen_duan_xuan_xiang"
+                :class="网络环境 === '正常' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                @click="调试点击网络环境('正常')"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="网络环境 === '正常' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">正常</text>
+              </view>
+              <view
+                class="fen_duan_xuan_xiang"
+                :class="网络环境 === '弱网' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                @click="调试点击网络环境('弱网')"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="网络环境 === '弱网' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">弱网</text>
+              </view>
+              <view
+                class="fen_duan_xuan_xiang"
+                :class="网络环境 === '断网' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                @click="调试点击网络环境('断网')"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="网络环境 === '断网' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">断网</text>
+              </view>
+            </view>
+          </view>
+
+          <view class="heng_pai dui_qi_zhong jj_t_12">
+            <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">页面状态</text>
+            <view class="fen_duan_gui_dao_huan_hang jj_l_12">
+              <view
+                class="fen_duan_xuan_xiang_ban_kuan"
+                :class="页面状态 === '默认' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                @click="调试点击页面状态('默认')"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="页面状态 === '默认' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">默认</text>
+              </view>
+              <view
+                class="fen_duan_xuan_xiang_ban_kuan"
+                :class="页面状态 === '登录中' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                @click="调试点击页面状态('登录中')"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="页面状态 === '登录中' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">登录中</text>
+              </view>
+              <view
+                class="fen_duan_xuan_xiang_ban_kuan"
+                :class="页面状态 === '注册中' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                @click="调试点击页面状态('注册中')"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="页面状态 === '注册中' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">注册中</text>
+              </view>
+              <view
+                class="fen_duan_xuan_xiang_ban_kuan"
+                :class="页面状态 === '登录/注册成功' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                @click="调试点击页面状态('登录/注册成功')"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="页面状态 === '登录/注册成功' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">登录/注册成功</text>
+              </view>
+            </view>
+          </view>
+
+          <view class="heng_pai dui_qi_zhong jj_t_12">
+            <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">当前步骤</text>
+            <view class="fen_duan_gui_dao jj_l_12">
+              <view
+                class="fen_duan_xuan_xiang"
+                :class="当前步骤 === 1 ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                @click="调试点击步骤(1)"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="当前步骤 === 1 ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">1. 服务地址</text>
+              </view>
+              <view
+                class="fen_duan_xuan_xiang"
+                :class="当前步骤 === 2 ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+                @click="调试点击步骤(2)"
+              >
+                <text class="wen_ben_biao_qian_xiao" :class="当前步骤 === 2 ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">2. 登录注册</text>
+              </view>
+            </view>
+          </view>
+
+          <view class="heng_pai dui_qi_zhong jj_t_12">
             <text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">当前视图</text>
             <view class="fen_duan_gui_dao jj_l_12">
               <view
@@ -329,11 +550,17 @@ import { API地址, MQTT地址, MQTT地址示例, 接口地址示例, 保存服�
 defineOptions({ name: '登录页' })
 
 // ---------------- 界面状态 ----------------
+const 当前步骤 = ref(1);
 const 认证模式 = ref('登录');
 const 聚焦框 = ref('');
 const 按压元素 = ref('');
 const 已同意协议 = ref(true);
 const 提交中 = ref(false);
+const 节点校验中 = ref(false);
+const 请求失败 = ref(false);
+const 网络环境 = ref('正常');
+const 页面状态 = ref('默认');
+const 调试运行环境 = ref('开发');
 
 function 按下元素(标识) {
   按压元素.value = 标识;
@@ -358,6 +585,8 @@ const 显示注册确认密码 = ref(false);
 // 两个地址必填：框里预填默认值（接口 .101、MQTT .103），用户可以改但不允许清空
 const api地址 = ref(API地址.value);
 const mqtt地址 = ref(MQTT地址.value);
+
+const 服务地址已填完 = computed(() => Boolean(api地址.value.trim() && mqtt地址.value.trim()));
 
 const 当前账号 = computed({
   get() {
@@ -397,15 +626,6 @@ function 切换显示密码() {
   }
 }
 
-// 未同意协议或正在提交时按钮置灰；提交中同时拦住重复点击
-const 不可提交 = computed(() => !已同意协议.value || 提交中.value);
-
-const 提交中文案 = computed(() => {
-  const 是注册 = 认证模式.value === '注册';
-  if (提交中.value) return 是注册 ? '正在注册…' : '正在登录…';
-  return 是注册 ? '立即注册' : '立即登录';
-});
-
 // ---------------- 轻提示 ----------------
 const 提示可见 = ref(false);
 const 提示文案 = ref('');
@@ -426,8 +646,150 @@ function 弹出提示(文案, 图标 = 'check_circle', 颜色 = '#59A55D') {
 
 function 切换模式(模式) {
   if (认证模式.value === 模式) return;
+  请求失败.value = false;
   认证模式.value = 模式;
   聚焦框.value = '';
+}
+
+// ---------------- 服务节点校验（步骤 1 → 步骤 2） ----------------
+
+/** 与 保存服务地址 的格式规则逐条一致，但探测成功前不落盘全局，避免填错污染后续请求 */
+function 检查服务地址格式(接口输入, MQTT输入) {
+  const 接口 = 接口输入.trim().replace(/\/+$/, '');
+  if (接口.length == 0) return '请填写接口地址';
+  if (!接口.startsWith('http://') && !接口.startsWith('https://')) {
+    return '接口地址必须以 http:// 或 https:// 开头';
+  }
+  const MQTT值 = MQTT输入.trim();
+  if (MQTT值.length == 0) return '请填写 MQTT 地址';
+  if (!/^(ws|wss|mqtt|mqtts):\/\//i.test(MQTT值)) {
+    return 'MQTT 地址必须以 ws://、wss://、mqtt:// 或 mqtts:// 开头';
+  }
+  return '';
+}
+
+/** /health 在后端根路径，API 地址带 /api/v1 后缀，先剥掉再拼 */
+function 取得健康检查地址(接口输入) {
+  const 清理 = 接口输入.trim().replace(/\/+$/, '');
+  return 清理.replace(/\/api\/v1$/, '') + '/health';
+}
+
+async function 进入认证步骤() {
+  if (节点校验中.value) return;
+  const 格式错误 = 检查服务地址格式(api地址.value, mqtt地址.value);
+  if (格式错误.length > 0) {
+    请求失败.value = true;
+    弹出提示(格式错误, 'error', '#BA1A1A');
+    return;
+  }
+  节点校验中.value = true;
+  请求失败.value = false;
+  try {
+    await new Promise((resolve, reject) => {
+      uni.request({
+        url: 取得健康检查地址(api地址.value),
+        method: 'GET',
+        timeout: 5000,
+        success: (响应) => {
+          if (响应.statusCode < 200 || 响应.statusCode >= 300) {
+            reject(new Error('服务节点不可用 (' + 响应.statusCode + ')'));
+            return;
+          }
+          const 内容 = 响应.data;
+          if (内容 == null || 内容['状态码'] != 响应.statusCode) {
+            reject(new Error('服务节点返回了无法识别的响应结构'));
+            return;
+          }
+          resolve();
+        },
+        fail: () => reject(new Error('无法连接服务节点，请检查 API 地址和服务状态')),
+      });
+    });
+    const 地址错误 = 保存服务地址(api地址.value, mqtt地址.value);
+    if (地址错误.length > 0) {
+      throw new Error(地址错误);
+    }
+    节点校验中.value = false;
+    请求失败.value = false;
+    聚焦框.value = '';
+    当前步骤.value = 2;
+    页面状态.value = '默认';
+  } catch (原因) {
+    节点校验中.value = false;
+    请求失败.value = true;
+    const 文案 = 原因 instanceof Error ? 原因.message : '服务节点校验失败，请重试';
+    弹出提示(文案, 'error', '#BA1A1A');
+  }
+}
+
+function 返回服务配置() {
+  if (节点校验中.value || 提交中.value) return;
+  聚焦框.value = '';
+  请求失败.value = false;
+  页面状态.value = '默认';
+  当前步骤.value = 1;
+}
+
+// ---------------- 开发调试态（只切视图状态，不替换真实业务请求） ----------------
+function 调试点击环境(环境) {
+  调试运行环境.value = 环境;
+  if (环境 === '生产') {
+    当前步骤.value = 1;
+    认证模式.value = '登录';
+    已同意协议.value = true;
+    节点校验中.value = false;
+    提交中.value = false;
+    请求失败.value = false;
+    网络环境.value = '正常';
+    页面状态.value = '默认';
+    聚焦框.value = '';
+  }
+}
+
+function 调试点击网络环境(网络) {
+  网络环境.value = 网络;
+  if (调试运行环境.value === '开发') {
+    请求失败.value = 网络 === '断网';
+  }
+}
+
+function 调试点击页面状态(状态) {
+  页面状态.value = 状态;
+  if (状态 === '默认') {
+    节点校验中.value = false;
+    提交中.value = false;
+    请求失败.value = false;
+  } else if (状态 === '登录中') {
+    当前步骤.value = 2;
+    认证模式.value = '登录';
+    已同意协议.value = true;
+    节点校验中.value = false;
+    请求失败.value = false;
+    提交中.value = true;
+  } else if (状态 === '注册中') {
+    当前步骤.value = 2;
+    认证模式.value = '注册';
+    已同意协议.value = true;
+    节点校验中.value = false;
+    请求失败.value = false;
+    提交中.value = true;
+  } else if (状态 === '登录/注册成功') {
+    当前步骤.value = 2;
+    已同意协议.value = true;
+    节点校验中.value = false;
+    提交中.value = false;
+    请求失败.value = false;
+    弹出提示(认证模式.value === '注册' ? '注册成功，正在进入首页' : '登录成功，正在进入首页', 'check_circle', '#59A55D');
+  }
+}
+
+function 调试点击步骤(步骤) {
+  当前步骤.value = 步骤;
+  聚焦框.value = '';
+  节点校验中.value = false;
+  提交中.value = false;
+  请求失败.value = false;
+  页面状态.value = '默认';
 }
 
 // ---------------- 输入校验（与后端 认证.rs 的限制保持一致） ----------------
@@ -490,7 +852,9 @@ async function 提交表单() {
     return;
   }
 
+  请求失败.value = false;
   提交中.value = true;
+  页面状态.value = 是注册 ? '注册中' : '登录中';
   try {
     // 凭据由 请求登录/请求注册 内部落地；MQTT 地址已在上面随服务地址保存，
     // 后端不再下发 MQTT 地址，所以登录响应碰不到用户填的地址。
@@ -502,6 +866,7 @@ async function 提交表单() {
 
     // 会话列表与实时连接在首页后台建立，不在这里等待，先把用户带进主界面
     void 初始化登录会话();
+    页面状态.value = '登录/注册成功';
     uni.showToast({ title: 是注册 ? '注册成功' : '登录成功', icon: 'success' });
     uni.reLaunch({ url: '/pages/shou_ye/shou_ye' });
   } catch (原因) {
@@ -509,6 +874,8 @@ async function 提交表单() {
     const 文案 = 原因 instanceof Error
       ? 原因.message
       : (是注册 ? '注册失败，请稍后重试' : '登录失败，请稍后重试');
+    请求失败.value = true;
+    页面状态.value = '默认';
     弹出提示(文案, 'error', '#BA1A1A');
   } finally {
     提交中.value = false;
@@ -538,6 +905,44 @@ onUnmounted(() => {
   0% { opacity: 0; transform: translateY(12px) scale(0.96); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+@keyframes zhuan_quan_dong_hua {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.zhuan_quan_tu_biao {
+  animation: zhuan_quan_dong_hua 900ms linear infinite;
+}
+
+.an_niu_nei_jiao_nang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding-left: 10px;
+  padding-right: 10px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+}
+
+.an_niu_nei_jiao_nang_duan_wang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding-left: 10px;
+  padding-right: 10px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.yan_se_duan_wang_tu_biao { color: #FFB4AB; }
+.yan_se_ruo_wang_tu_biao { color: #FFE0A3; }
 
 .ying_yong_gen {
   display: flex;
@@ -665,6 +1070,103 @@ onUnmounted(() => {
   border-color: #ECEEEC;
   overflow: visible;
   box-sizing: border-box;
+}
+
+.bu_zhou_tiao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding-bottom: 16px;
+  border-bottom-width: 1px;
+  border-bottom-style: solid;
+  border-bottom-color: #ECEEEC;
+  box-sizing: border-box;
+}
+
+.bu_zhou_xiang {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.bu_zhou_yuan_quan {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background-color: #ECEEEC;
+  flex-shrink: 0;
+  transition-property: background-color, transform;
+  transition-duration: 200ms;
+}
+
+.bu_zhou_yuan_quan_ji_huo {
+  background-color: #1F6C2C;
+}
+
+.bu_zhou_yuan_quan_wan_cheng {
+  background-color: #E8F3E8;
+}
+
+.bu_zhou_lian_jie_xian {
+  flex: 1;
+  min-width: 16px;
+  height: 2px;
+  margin-left: 10px;
+  margin-right: 10px;
+  border-radius: 9999px;
+  background-color: #ECEEEC;
+  transition-property: background-color;
+  transition-duration: 220ms;
+}
+
+.bu_zhou_lian_jie_xian_wan_cheng {
+  background-color: #59A55D;
+}
+
+.fu_wu_zhai_yao_tiao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  padding-left: 12px;
+  padding-right: 12px;
+  border-radius: 12px;
+  background-color: #F2F4F2;
+  box-sizing: border-box;
+}
+
+.xiu_gai_di_zhi_an_niu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  padding-left: 10px;
+  padding-right: 10px;
+  border-radius: 8px;
+  background-color: #FFFFFF;
+  border-width: 1px;
+  border-style: solid;
+  border-color: #ECEEEC;
+  flex-shrink: 0;
+  transition-property: transform, opacity, background-color;
+  transition-duration: 140ms;
+}
+
+.xiu_gai_di_zhi_an_xia {
+  background-color: #E8F3E8;
+  transform: scale(0.95);
+  opacity: 0.85;
 }
 
 .mo_shi_qie_huan_kuang {
@@ -802,7 +1304,7 @@ onUnmounted(() => {
   opacity: 0.78;
 }
 
-/* 只在注册模式展开的行（昵称、确认密码）：收起时高度与交互都归零 */
+/* 只在注册模式展开的行（昵称）：收起时高度与交互都归零 */
 .zhan_kai_hang {
   display: flex;
   flex-direction: column;
@@ -818,6 +1320,29 @@ onUnmounted(() => {
 }
 
 .zhan_kai_hang_zhan_kai {
+  max-height: 104px;
+  margin-top: 16px;
+  opacity: 1;
+  transform: translateY(0);
+  overflow: visible;
+  pointer-events: auto;
+}
+
+.que_ren_mi_ma_hang {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: 0px;
+  margin-top: 0px;
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  transition-property: max-height, margin-top, opacity, transform;
+  transition-duration: 260ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.que_ren_mi_ma_zhan_kai {
   max-height: 104px;
   margin-top: 16px;
   opacity: 1;
@@ -854,6 +1379,16 @@ onUnmounted(() => {
 .zhu_cao_zuo_an_niu_jin_yong {
   background-color: #E6E9E7;
   opacity: 0.75;
+}
+
+.zhu_cao_zuo_an_niu_duan_wang {
+  background-color: #2E3130;
+  border-width: 0;
+}
+
+.zhu_cao_zuo_an_niu_ruo_wang {
+  background-color: #1F6C2C;
+  border-width: 0;
 }
 
 .xie_yi_xing_rong_qi {
@@ -1065,6 +1600,18 @@ onUnmounted(() => {
   box-sizing: border-box;
 }
 
+.fen_duan_gui_dao_huan_hang {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+  background-color: #F2F4F2;
+  border-radius: 12px;
+  padding: 3px;
+  box-sizing: border-box;
+}
+
 .fen_duan_xuan_xiang {
   display: flex;
   flex-direction: row;
@@ -1085,12 +1632,34 @@ onUnmounted(() => {
   box-sizing: border-box;
 }
 
+.fen_duan_xuan_xiang_ban_kuan {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 50%;
+  min-width: 0;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  padding-left: 6px;
+  padding-right: 6px;
+  border-radius: 10px;
+  border-width: 0;
+  background-color: transparent;
+  transition-property: background-color, transform, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  box-sizing: border-box;
+}
+
 .fen_duan_xuan_xiang_ji_huo {
   background-color: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(25, 28, 27, 0.08);
 }
 
 .fen_duan_xuan_xiang_ji_huo_an_xia {
   background-color: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(25, 28, 27, 0.08);
   transform: scale(0.96);
 }
 

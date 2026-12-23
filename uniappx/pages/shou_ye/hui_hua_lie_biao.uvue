@@ -76,6 +76,34 @@
 	// 按压态标识：'筛选_未读' / '会话_好友:xxx' / '关闭长按弹窗' 之类，空串表示没有按压
 	const 按压元素 = ref('')
 
+	// 设计稿增量：顶栏状态胶囊（加载中 / 断网重试）与页面级下拉刷新。
+	// 顶栏胶囊叠在首页 ding_lan 的标题右侧，不改首页顶栏封装；
+	// 加载/失败默认由真实 正在加载 / 加载错误 驱动，调试态只覆盖视图状态。
+	const 调试网络环境 = ref('正常')
+	const 调试页面状态 = ref('默认')
+	const 重连中 = ref(false)
+	const 下拉高度 = ref(0)
+	const 下拉刷新中 = ref(false)
+	const 下拉过渡中 = ref(false)
+	let 重连计时器 : ReturnType<typeof setTimeout> | null = null
+	let 刷新兜底计时器 : ReturnType<typeof setTimeout> | null = null
+	let 下拉追踪中 = false
+	let 下拉起点Y = 0
+	let 下拉基准Top = 0
+	let 下拉当前Top = 0
+
+	const 显示加载中 = computed((): boolean => {
+		if (调试页面状态.value == '加载中') return true
+		if (调试页面状态.value == '重试' || 调试页面状态.value == '空数据') return false
+		return 正在加载.value
+	})
+
+	const 显示请求失败 = computed((): boolean => {
+		if (调试页面状态.value == '重试') return true
+		if (调试页面状态.value == '加载中' || 调试页面状态.value == '空数据') return false
+		return 加载错误.value != ''
+	})
+
 	// 后端没有置顶字段：置顶只在本次页面生命周期内生效（刷新/重启后回到按时间排序）。
 	// 设计稿要求置顶项排最前，这里用一份「置顶会话键」表驱动排序与置顶图标。
 	const 置顶键表 = ref<string[]>([])
@@ -95,6 +123,8 @@
 	// 轻提示（设计稿 qing_ti_shi_ceng）：替换部分 uni.showToast，保持设计稿的顶部胶囊样式
 	const 提示可见 = ref(false)
 	const 提示文案 = ref('')
+	const 提示图标 = ref('info')
+	const 提示图标色 = ref('#59A55D')
 	let 提示计时器 : ReturnType<typeof setTimeout> | null = null
 
 	// 归档动效演示：同一时刻只有一条会话在归档，用「目标键 + 阶段」两个字段描述
@@ -108,6 +138,12 @@
 	const 演示运行环境 = ref('生产')
 	const 演示发送状态 = new Map<string, string>()
 	const 发送定时器映射 = new Map<string, ReturnType<typeof setTimeout>>()
+
+	// 生产态保持纯净空列表；空态容器只在开发调试态渲染，用于验收设计稿空态 UI
+	const 显示空态容器 = computed((): boolean => {
+		return 会话项列表.value.length == 0 &&
+			(演示运行环境.value == '开发' || 调试页面状态.value == '空数据')
+	})
 
 	// 沿用旧版 xiaoxi.uvue「普通会话列表」的排序：按最近消息时间倒序，
 	// 时间解析不出来的项统一沉底，避免 NaN 让排序结果不稳定。
@@ -219,6 +255,12 @@
 	}
 
 	function 重建会话项列表() {
+		// 调试态「页面状态 → 空数据」只清空视图列表，不动真实会话列表
+		if (调试页面状态.value == '空数据') {
+			会话项列表.value = []
+			会话列表版本号.value += 1
+			return
+		}
 		const 关键词 = 搜索词.value.trim().toLowerCase()
 
 		const 真实结果 : 会话项[] = []
@@ -277,6 +319,7 @@
 				重建会话项列表()
 			})
 		}
+		测量下拉基准()
 		首次显示时初始化()
 	})
 	onUnmounted(() => {
@@ -286,6 +329,8 @@
 		清理提示计时器()
 		清理归档计时器()
 		清理发送定时器()
+		清理重连计时器()
+		清理刷新兜底计时器()
 	})
 	// 搜索、筛选、置顶表都走同一套重建，避免 computed 与监听两套逻辑并存
 	watch(搜索词, () => {
@@ -480,7 +525,7 @@
 		}
 		置顶键表.value = 新表
 		重建会话项列表()
-		弹出提示(原已置顶 ? '已取消置顶' : '已置顶「' + 名称 + '」')
+		弹出提示(原已置顶 ? '已取消置顶' : '已置顶「' + 名称 + '」', 'check_circle', '#59A55D')
 	}
 
 	function 切换未读状态() {
@@ -496,7 +541,7 @@
 			else 清零会话新消息条数(会话.会话编号)
 		}
 		重建会话项列表()
-		弹出提示(新条数 > 0 ? '已标为未读' : '已标为已读')
+		弹出提示(新条数 > 0 ? '已标为未读' : '已标为已读', 'check_circle', '#59A55D')
 	}
 
 	function 执行删除会话() {
@@ -510,7 +555,7 @@
 		const 会话 = 真实会话列表.value.find((项目) => 会话键(项目) == 键)
 		if (会话 != null) 移除会话(会话.会话编号, 会话.会话类型)
 		else 重建会话项列表()
-		弹出提示('已删除与「' + 名称 + '」的会话')
+		弹出提示('已删除与「' + 名称 + '」的会话', 'check_circle', '#59A55D')
 	}
 
 	// ============ 轻提示 ============
@@ -521,8 +566,10 @@
 		}
 	}
 
-	function 弹出提示(文案 : string) {
+	function 弹出提示(文案 : string, 图标 = 'info', 颜色 = '#59A55D') {
 		提示文案.value = 文案
+		提示图标.value = 图标
+		提示图标色.value = 颜色
 		提示可见.value = true
 		清理提示计时器()
 		提示计时器 = setTimeout(() => {
@@ -667,8 +714,15 @@
 				})
 			}
 		} catch (原因) {
-			弹出提示('重发失败，请稍后重试')
+			弹出提示('重发失败，请稍后重试', 'error', '#FFB4AB')
 		}
+	}
+
+	// 调试态「网络环境」只控制演示态重发的耗时与成败，不劫持真实 /replies 重发链路
+	function 演示请求配置() : { 耗时 : number, 允许成功 : boolean } {
+		if (调试网络环境.value == '弱网') return { 耗时: 2200, 允许成功: true }
+		if (调试网络环境.value == '断网') return { 耗时: 1400, 允许成功: false }
+		return { 耗时: 400, 允许成功: true }
 	}
 
 	function 重发会话消息事件(事件 : any) {
@@ -682,14 +736,16 @@
 			return
 		}
 		const 名称 = 项.名称
+		const 配置 = 演示请求配置()
 		清理发送定时器(键)
 		设置演示发送状态(键, '发送中')
 		弹出提示('正在重新发送给「' + 名称 + '」...')
 		const 定时器 = setTimeout(() => {
 			发送定时器映射.delete(键)
 			设置演示发送状态(键, '正常')
-			弹出提示('「' + 名称 + '」的消息已发送')
-		}, 4000)
+			if (配置.允许成功) 弹出提示('「' + 名称 + '」的消息已发送', 'check_circle', '#59A55D')
+			else 弹出提示('网络连接已断开，发送失败，请点击重试', 'error', '#FFB4AB')
+		}, 配置.耗时)
 		发送定时器映射.set(键, 定时器)
 	}
 
@@ -736,7 +792,17 @@
 		演示运行环境.value = 环境
 		清理发送定时器()
 		演示发送状态.clear()
-		if (环境 == '开发') {
+		if (环境 == '生产') {
+			// 切生产必须复位全部调试视图态，不留残留（自检 28）
+			调试网络环境.value = '正常'
+			调试页面状态.value = '默认'
+			重连中.value = false
+			下拉刷新中.value = false
+			下拉高度.value = 0
+			下拉追踪中 = false
+			清理重连计时器()
+			清理刷新兜底计时器()
+		} else {
 			const 候选 = 会话项列表.value.filter((项) => !项.需验证 && 项.归档阶段 == '')
 			if (候选.length > 0) 演示发送状态.set(候选[0].键, '发送中')
 			if (候选.length > 1) 演示发送状态.set(候选[候选.length - 1].键, '发送失败')
@@ -747,6 +813,145 @@
 
 	function 调试切换筛选(值 : string) {
 		当前筛选.value = 值
+	}
+
+	// ============ 设计稿增量：顶栏状态胶囊 / 下拉刷新 / 调试视图状态 ============
+	function 清理重连计时器() {
+		if (重连计时器 != null) {
+			clearTimeout(重连计时器)
+			重连计时器 = null
+		}
+	}
+
+	function 清理刷新兜底计时器() {
+		if (刷新兜底计时器 != null) {
+			clearTimeout(刷新兜底计时器)
+			刷新兜底计时器 = null
+		}
+	}
+
+	function 收起下拉刷新() {
+		下拉过渡中.value = true
+		下拉刷新中.value = false
+		下拉高度.value = 0
+	}
+
+	// 记录页面在顶部的基准位置；页面向下滚动时元素视口 top 会小于基准，据此判断是否允许下拉
+	function 测量下拉基准() {
+		uni.createSelectorQuery().select('.zhu_ti_nei_rong').boundingClientRect((矩形 : any) => {
+			if (矩形 != null && 矩形.top != null) 下拉基准Top = 矩形.top as number
+		}).exec()
+	}
+
+	function 取下拉Y(事件 : any) : number {
+		if (事件 == null) return 0
+		if (事件.touches != null && 事件.touches.length > 0) return 事件.touches[0].clientY ?? 0
+		if (事件.changedTouches != null && 事件.changedTouches.length > 0) return 事件.changedTouches[0].clientY ?? 0
+		return 事件.clientY ?? 0
+	}
+
+	function 开始下拉(事件 : any) {
+		if (下拉刷新中.value || 显示加载中.value || 长按弹窗可见.value) return
+		uni.createSelectorQuery().select('.zhu_ti_nei_rong').boundingClientRect((矩形 : any) => {
+			if (矩形 != null && 矩形.top != null) 下拉当前Top = 矩形.top as number
+		}).exec()
+		if (下拉基准Top > 0 && 下拉当前Top < 下拉基准Top - 2) return
+		下拉追踪中 = true
+		下拉过渡中.value = false
+		下拉起点Y = 取下拉Y(事件)
+	}
+
+	function 移动下拉(事件 : any) {
+		if (!下拉追踪中 || 下拉刷新中.value) return
+		if (下拉基准Top > 0 && 下拉当前Top < 下拉基准Top - 2) {
+			下拉追踪中 = false
+			下拉高度.value = 0
+			return
+		}
+		const 差值 = 取下拉Y(事件) - 下拉起点Y
+		if (差值 > 8) {
+			// 超过阈值接管手势：阻止原生滚动，同时取消长按计时与按压态
+			if (事件 != null && 事件.cancelable) 事件.preventDefault()
+			清理长按计时器()
+			松开元素()
+			下拉高度.value = Math.min(76, Math.round((差值 - 8) * 0.55))
+		} else if (差值 <= 0) {
+			下拉高度.value = 0
+		}
+	}
+
+	function 结束下拉() {
+		if (!下拉追踪中) return
+		下拉追踪中 = false
+		下拉过渡中.value = true
+		if (下拉高度.value >= 48) {
+			// 刷新中状态由 刷新消息列表 统一置位，避免先置位再被自身守卫拦掉
+			刷新消息列表(true)
+		} else {
+			下拉高度.value = 0
+		}
+	}
+
+	function 刷新消息列表(来自下拉 = false) {
+		if (重连中.value || 下拉刷新中.value) return
+		清理刷新兜底计时器()
+		if (来自下拉) {
+			下拉刷新中.value = true
+			下拉高度.value = 52
+		}
+		刷新兜底计时器 = setTimeout(() => {
+			刷新兜底计时器 = null
+			收起下拉刷新()
+		}, 5000)
+		void 刷新会话列表().then(() => {
+			清理刷新兜底计时器()
+			收起下拉刷新()
+			弹出提示('消息列表已同步', 'check_circle', '#59A55D')
+		}).catch(() => {
+			清理刷新兜底计时器()
+			收起下拉刷新()
+			弹出提示('网络连接已断开，刷新失败，请点击重试', 'error', '#FFB4AB')
+		})
+	}
+
+	function 尝试重连() {
+		if (重连中.value) return
+		重连中.value = true
+		清理重连计时器()
+		// 调试态重试只复位视图状态，真实请求照常执行
+		if (调试页面状态.value == '重试') 调试页面状态.value = '默认'
+		void 刷新会话列表().then(() => {
+			重连计时器 = setTimeout(() => {
+				重连计时器 = null
+				重连中.value = false
+			}, 400)
+			弹出提示('已恢复连接，消息已同步', 'check_circle', '#59A55D')
+		}).catch(() => {
+			重连计时器 = setTimeout(() => {
+				重连计时器 = null
+				重连中.value = false
+			}, 400)
+			弹出提示('网络连接已断开，请检查网络后重试', 'error', '#FFB4AB')
+		})
+	}
+
+	function 调试点击网络环境(环境 : string) {
+		调试网络环境.value = 环境
+	}
+
+	function 调试点击页面状态(状态 : string) {
+		调试页面状态.value = 状态
+		重连中.value = false
+		收起下拉刷新()
+		下拉追踪中 = false
+		清理重连计时器()
+		清理刷新兜底计时器()
+		重建会话项列表()
+	}
+
+	function 空态按钮事件() {
+		if (当前筛选.value == '全部') 刷新消息列表()
+		else 调试切换筛选('全部')
 	}
 
 	// ============ 好友验证同意 / 拒绝 ============
@@ -825,8 +1030,63 @@
 			<!-- 顶栏占位：首页统一渲染 fixed 顶栏（60px + 1px 底边），状态栏留白用 CSS 变量与顶栏同源 -->
 			<view class="hh_ding_zhan_wei"><view class="hh_ding_zhan_wei_hang"></view></view>
 
+			<!-- 设计稿顶栏状态胶囊：叠加在首页 ding_lan 标题右侧，不改首页顶栏封装 -->
+			<view v-if="显示请求失败 || 显示加载中" class="hh_zhuang_tai_ceng">
+				<view class="hh_zhuang_tai_hang">
+					<view
+						v-if="显示请求失败"
+						class="ding_bu_duan_wang_jiao_nang jj_l_10"
+						:class="按压元素 == '重新连接' ? 'ding_bu_duan_wang_jiao_nang_an_xia' : ''"
+						@mousedown="按下元素('重新连接')"
+						@touchstart="按下元素('重新连接')"
+						@mouseup="松开元素"
+						@mouseleave="松开元素"
+						@touchend="松开元素"
+						@touchcancel="松开元素"
+						@click="尝试重连"
+					>
+						<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16" style="color: #93000A;" :class="重连中 ? 'fa_song_zhong_tu_biao' : ''" :名称="重连中 ? 'loader_4' : 'refresh'"></zi-ti-tu-biao>
+						<text class="wen_ben_biao_qian_xiao jj_l_4" style="color: #93000A;">{{ 重连中 ? '重试中...' : '重试' }}</text>
+					</view>
+					<view v-else class="biao_ti_jia_zai_jiao_nang jj_l_10">
+						<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 fa_song_zhong_tu_biao" style="color: #8A5300;" 名称="loader_4"></zi-ti-tu-biao>
+						<text class="wen_ben_biao_qian_xiao jj_l_4" style="color: #8A5300;">加载中</text>
+					</view>
+				</view>
+			</view>
+
 			<!-- 设计稿 zhu_ti_nei_rong：页面级滚动主体，底部留出悬浮底栏的高度 -->
-			<view class="zhu_ti_nei_rong">
+			<view
+				class="zhu_ti_nei_rong"
+				@mousedown="开始下拉"
+				@mousemove="移动下拉"
+				@mouseup="结束下拉"
+				@mouseleave="结束下拉"
+				@touchstart="开始下拉"
+				@touchmove="移动下拉"
+				@touchend="结束下拉"
+				@touchcancel="结束下拉"
+			>
+				<!-- 设计稿下拉刷新区 -->
+				<view
+					v-if="下拉高度 > 0 || 下拉刷新中"
+					class="xia_la_shua_xin_qu"
+					:class="下拉过渡中 ? 'xia_la_shua_xin_guo_du' : ''"
+					:style="{ height: (下拉刷新中 ? 52 : 下拉高度) + 'px' }"
+				>
+					<view class="xia_la_shua_xin_jiao_nang">
+						<zi-ti-tu-biao
+							class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se"
+							:class="下拉刷新中 ? 'fa_song_zhong_tu_biao' : ''"
+							:名称="下拉刷新中 ? 'loader_4' : 'refresh'"
+						></zi-ti-tu-biao>
+						<text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">
+							{{ 下拉刷新中 ? '正在同步会话...' : (下拉高度 >= 48 ? '释放立即刷新' : '下拉刷新会话列表') }}
+						</text>
+					</view>
+				</view>
+
+				<view class="shu_pai">
 				<!-- 设计稿 shai_xuan_tiao：快捷消息筛选胶囊 -->
 				<view class="shai_xuan_tiao">
 					<view
@@ -953,6 +1213,36 @@
 					<zi-ti-tu-biao class="tu_biao_16 yan_se_ci_wen" 名称="touch_app"></zi-ti-tu-biao>
 					<text class="wen_ben_biao_qian_xiao yan_se_ci_wen jj_l_6">长按消息行可置顶或标为未读 · 委托完成后自动归档</text>
 				</view>
+
+				<!-- 设计稿空态容器：仅开发调试态渲染，生产态保持纯净空列表 -->
+				<view v-else-if="显示空态容器" class="kong_zhuang_tai_rong_qi">
+					<view class="kong_zhuang_tai_tu_biao_he">
+						<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_24 yan_se_zhu_se" 名称="chat_bubble_outline"></zi-ti-tu-biao>
+					</view>
+					<text class="wen_ben_biao_ti_xiao yan_se_zhu_wen jj_t_16">
+						{{ 当前筛选 == '全部' ? '暂无消息会话' : (当前筛选 == '未读' ? '暂无未读消息' : '暂无委托相关消息') }}
+					</text>
+					<text class="wen_ben_zheng_wen_xiao yan_se_ruo_wen jj_t_8" style="text-align: center;">
+						{{ 当前筛选 == '全部' ? '发起新对话或前往世界广场接取委托后，会话将显示在这里' : '可切换上方筛选条件，或刷新获取最新消息' }}
+					</text>
+					<view
+						class="kong_zhuang_tai_an_niu jj_t_16"
+						:class="按压元素 == '空态刷新' ? 'kong_zhuang_tai_an_niu_an_xia' : ''"
+						@mousedown="按下元素('空态刷新')"
+						@touchstart="按下元素('空态刷新')"
+						@mouseup="松开元素"
+						@mouseleave="松开元素"
+						@touchend="松开元素"
+						@touchcancel="松开元素"
+						@click="空态按钮事件"
+					>
+						<zi-ti-tu-biao class="tu_biao_zi_ti tu_biao_16 yan_se_zhu_se" :名称="当前筛选 == '全部' ? 'refresh' : 'chat_bubble_outline'"></zi-ti-tu-biao>
+						<text class="wen_ben_biao_qian_zhong yan_se_zhu_se jj_l_6">
+							{{ 当前筛选 == '全部' ? '刷新消息' : '查看全部消息' }}
+						</text>
+					</view>
+				</view>
+				</view>
 			</view>
 
 			<!-- 底栏占位：底栏由首页 di_lan 渲染（bottom = 窗口底高 + 16），这里只补安全区 -->
@@ -1048,6 +1338,67 @@
 				</view>
 
 				<view class="heng_pai dui_qi_zhong jj_t_12">
+					<text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">网络环境</text>
+					<view class="fen_duan_gui_dao jj_l_12">
+						<view
+							class="fen_duan_xuan_xiang"
+							:class="调试网络环境 == '正常' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+							@click="调试点击网络环境('正常')"
+						>
+							<text class="wen_ben_biao_qian_xiao" :class="调试网络环境 == '正常' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">正常</text>
+						</view>
+						<view
+							class="fen_duan_xuan_xiang"
+							:class="调试网络环境 == '弱网' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+							@click="调试点击网络环境('弱网')"
+						>
+							<text class="wen_ben_biao_qian_xiao" :class="调试网络环境 == '弱网' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">弱网</text>
+						</view>
+						<view
+							class="fen_duan_xuan_xiang"
+							:class="调试网络环境 == '断网' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+							@click="调试点击网络环境('断网')"
+						>
+							<text class="wen_ben_biao_qian_xiao" :class="调试网络环境 == '断网' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">断网</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="heng_pai dui_qi_zhong jj_t_12">
+					<text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">页面状态</text>
+					<view class="fen_duan_gui_dao_huan_hang jj_l_12">
+						<view
+							class="fen_duan_xuan_xiang_ban_kuan"
+							:class="调试页面状态 == '默认' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+							@click="调试点击页面状态('默认')"
+						>
+							<text class="wen_ben_biao_qian_xiao" :class="调试页面状态 == '默认' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">默认</text>
+						</view>
+						<view
+							class="fen_duan_xuan_xiang_ban_kuan"
+							:class="调试页面状态 == '加载中' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+							@click="调试点击页面状态('加载中')"
+						>
+							<text class="wen_ben_biao_qian_xiao" :class="调试页面状态 == '加载中' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">加载中</text>
+						</view>
+						<view
+							class="fen_duan_xuan_xiang_ban_kuan"
+							:class="调试页面状态 == '重试' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+							@click="调试点击页面状态('重试')"
+						>
+							<text class="wen_ben_biao_qian_xiao" :class="调试页面状态 == '重试' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">重试</text>
+						</view>
+						<view
+							class="fen_duan_xuan_xiang_ban_kuan"
+							:class="调试页面状态 == '空数据' ? 'fen_duan_xuan_xiang_ji_huo' : ''"
+							@click="调试点击页面状态('空数据')"
+						>
+							<text class="wen_ben_biao_qian_xiao" :class="调试页面状态 == '空数据' ? 'yan_se_zhu_wen' : 'yan_se_ci_wen'">空数据</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="heng_pai dui_qi_zhong jj_t_12">
 					<text class="wen_ben_biao_qian_zhong yan_se_ci_wen bu_suo_fang">消息筛选</text>
 					<view class="fen_duan_gui_dao jj_l_12">
 						<view
@@ -1100,7 +1451,7 @@
 		<!-- 设计稿 轻提示 -->
 		<view v-if="提示可见" class="qing_ti_shi_ceng">
 			<view class="qing_ti_shi_jiao_nang">
-				<zi-ti-tu-biao class="tu_biao_16 yan_se_zhu_rong_qi" 名称="info"></zi-ti-tu-biao>
+				<zi-ti-tu-biao class="tu_biao_16" :style="{ color: 提示图标色 }" :名称="提示图标"></zi-ti-tu-biao>
 				<text class="wen_ben_biao_qian_zhong yan_se_bai jj_l_6">{{ 提示文案 }}</text>
 			</view>
 		</view>
@@ -1152,6 +1503,18 @@
 	/* ---------- 设计稿 zhu_ti_nei_rong ---------- */
 	.zhu_ti_nei_rong { display: flex; flex-direction: column; flex: 1; width: 100%; padding-bottom: 108px; background-color: #F8FAF8; box-sizing: border-box; }
 
+	/* ---------- 设计稿顶栏状态胶囊（叠在首页 ding_lan 标题右侧） ---------- */
+	.hh_zhuang_tai_ceng { display: flex; flex-direction: row; position: fixed; top: 0; left: 59px; z-index: 51; padding-top: var(--status-bar-height, 0px); }
+	.hh_zhuang_tai_hang { display: flex; flex-direction: row; align-items: center; height: 60px; }
+	.biao_ti_jia_zai_jiao_nang { display: flex; flex-direction: row; align-items: center; height: 28px; padding-left: 10px; padding-right: 10px; border-radius: 9999px; background-color: #FDF3E7; border-width: 1px; border-style: solid; border-color: #F3D9B1; flex-shrink: 0; box-sizing: border-box; }
+	.ding_bu_duan_wang_jiao_nang { display: flex; flex-direction: row; align-items: center; height: 28px; padding-left: 10px; padding-right: 10px; border-radius: 9999px; background-color: #FFDAD6; border-width: 1px; border-style: solid; border-color: #F2B8B5; flex-shrink: 0; transition-property: transform, opacity; transition-duration: 140ms; box-sizing: border-box; }
+	.ding_bu_duan_wang_jiao_nang_an_xia { transform: scale(0.95); opacity: 0.82; }
+
+	/* ---------- 设计稿下拉刷新区 ---------- */
+	.xia_la_shua_xin_qu { display: flex; flex-direction: row; align-items: center; justify-content: center; width: 100%; overflow: hidden; background-color: #F8FAF8; box-sizing: border-box; }
+	.xia_la_shua_xin_guo_du { transition-property: height; transition-duration: 220ms; transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+	.xia_la_shua_xin_jiao_nang { display: flex; flex-direction: row; align-items: center; justify-content: center; height: 32px; padding-left: 14px; padding-right: 14px; border-radius: 9999px; background-color: #FFFFFF; border-width: 1px; border-style: solid; border-color: #ECEEEC; box-sizing: border-box; }
+
 	/* ---------- 设计稿 shai_xuan_tiao ---------- */
 	.shai_xuan_tiao { display: flex; flex-direction: row; align-items: center; width: 100%; padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; background-color: #F8FAF8; box-sizing: border-box; }
 	.shai_xuan_jiao_nang { display: flex; flex-direction: row; align-items: center; justify-content: center; height: 34px; padding-left: 14px; padding-right: 14px; margin-right: 8px; border-radius: 9999px; background-color: #FFFFFF; transition-property: background-color, transform; transition-duration: 150ms; flex-shrink: 0; }
@@ -1174,6 +1537,12 @@
 	.biao_qian_lv { display: flex; flex-direction: row; align-items: center; padding-left: 8px; padding-right: 8px; padding-top: 2px; padding-bottom: 2px; border-radius: 9999px; background-color: #E8F3E8; flex-shrink: 0; }
 
 	.hua_dong_ti_shi_qu { display: flex; flex-direction: row; align-items: center; justify-content: center; padding-top: 22px; padding-bottom: 22px; padding-left: 16px; padding-right: 16px; width: 100%; box-sizing: border-box; }
+
+	/* ---------- 设计稿空态容器（仅开发调试态显示） ---------- */
+	.kong_zhuang_tai_rong_qi { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; padding-top: 72px; padding-bottom: 48px; padding-left: 28px; padding-right: 28px; box-sizing: border-box; }
+	.kong_zhuang_tai_tu_biao_he { display: flex; flex-direction: row; align-items: center; justify-content: center; width: 68px; height: 68px; border-radius: 9999px; background-color: #E8F3E8; flex-shrink: 0; }
+	.kong_zhuang_tai_an_niu { display: flex; flex-direction: row; align-items: center; justify-content: center; height: 44px; padding-left: 20px; padding-right: 20px; border-radius: 9999px; background-color: #E8F3E8; transition-property: transform, opacity, background-color; transition-duration: 140ms; box-sizing: border-box; }
+	.kong_zhuang_tai_an_niu_an_xia { background-color: #DCECD9; transform: scale(0.96); opacity: 0.85; }
 
 	/* ---------- 设计稿 弹窗层（长按操作） ---------- */
 	.tan_chuang_zhe_zhao { position: fixed; top: 0; bottom: 0; left: 0; right: 0; z-index: 55; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; background-color: rgba(25, 28, 27, 0.36); animation: zhe_zhao_dan_ru 160ms ease-out; box-sizing: border-box; }
@@ -1204,7 +1573,6 @@
 	.yan_se_ci_wen { color: #40493E; }
 	.yan_se_ruo_wen { color: #5C665A; }
 	.yan_se_zhu_se { color: #1F6C2C; }
-	.yan_se_zhu_rong_qi { color: #59A55D; }
 	.yan_se_shen_cheng { color: #8A5300; }
 	.yan_se_wei_xian { color: #BA1A1A; }
 	.yan_se_bai { color: #FFFFFF; }
@@ -1228,18 +1596,22 @@
 	.jj_l_4 { margin-left: 4px; }
 	.jj_l_6 { margin-left: 6px; }
 	.jj_l_8 { margin-left: 8px; }
+	.jj_l_10 { margin-left: 10px; }
 	.jj_l_12 { margin-left: 12px; }
 
 	/* 字体图标尺寸（字体本身在 components/zi-ti-tu-biao 里注册） */
+	.tu_biao_zi_ti { font-family: 'imZhuShouZiTi'; font-style: normal; font-weight: normal; text-align: center; display: flex; flex-direction: row; align-items: center; justify-content: center; overflow: visible; flex-shrink: 0; transition-property: color, transform; transition-duration: 200ms; transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
 	.tu_biao_16 { font-size: 16px; line-height: 16px; width: 16px; height: 16px; }
 	.tu_biao_22 { font-size: 22px; line-height: 22px; width: 22px; height: 22px; }
 	.tu_biao_24 { font-size: 24px; line-height: 24px; width: 24px; height: 24px; }
 
 	/* ---------- 开发调试面板内容（插槽里属于本页作用域，样式必须留在页面） ---------- */
 	.fen_duan_gui_dao { display: flex; flex-direction: row; flex: 1; min-width: 0; background-color: #F2F4F2; border-radius: 12px; padding: 3px; box-sizing: border-box; }
+	.fen_duan_gui_dao_huan_hang { display: flex; flex-direction: row; flex-wrap: wrap; flex: 1; min-width: 0; background-color: #F2F4F2; border-radius: 12px; padding: 3px; box-sizing: border-box; }
 	.fen_duan_xuan_xiang { display: flex; flex-direction: row; align-items: center; justify-content: center; flex: 1; min-width: 0; padding-top: 7px; padding-bottom: 7px; padding-left: 8px; padding-right: 8px; border-radius: 10px; border-width: 0; background-color: transparent; transition-property: background-color, transform, opacity; transition-duration: 150ms; box-sizing: border-box; }
+	.fen_duan_xuan_xiang_ban_kuan { display: flex; flex-direction: row; align-items: center; justify-content: center; width: 50%; min-width: 0; padding-top: 7px; padding-bottom: 7px; padding-left: 6px; padding-right: 6px; border-radius: 10px; border-width: 0; background-color: transparent; transition-property: background-color, transform, opacity; transition-duration: 150ms; box-sizing: border-box; }
 	.fen_duan_xuan_xiang_jin_cou { padding-left: 4px; padding-right: 4px; }
-	.fen_duan_xuan_xiang_ji_huo { background-color: #FFFFFF; }
+	.fen_duan_xuan_xiang_ji_huo { background-color: #FFFFFF; box-shadow: 0 1px 3px rgba(25, 28, 27, 0.08); }
 	.tiao_shi_cao_zuo_an_niu { display: flex; flex-direction: row; align-items: center; justify-content: center; flex: 1; height: 40px; border-radius: 12px; background-color: #E8F3E8; border-width: 0; transition-property: transform, opacity; transition-duration: 140ms; box-sizing: border-box; }
 
 	/* ---------- 加载错误 / 好友验证操作（设计稿未画，保留原业务状态） ---------- */
