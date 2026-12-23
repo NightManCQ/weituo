@@ -47,6 +47,9 @@
 	},
 	"app-android": {
 		"distribute": {
+			/* 临时测试生产包：targetSdk 27 让 Android 默认放行明文 HTTP/WS。
+			   正式上架前改回 35+，并让后端启用 https/wss。 */
+			"targetSdkVersion": 27,
 			"modules": {
 				"uni-map": {
 					"tencent": {

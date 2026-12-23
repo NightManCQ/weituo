@@ -22,7 +22,8 @@ $Exe       = Join-Path $ScriptDir "target\release\微信自动回复.exe"
 $MsgPath   = Join-Path $ScriptDir $File
 $Progress  = Join-Path $ScriptDir ".发送进度"   # 断点：已发送条数
 $StopFlag  = Join-Path $ScriptDir "STOP"             # 终止标志：创建此文件即停
-$LogFile   = Join-Path $ScriptDir "发送记录.log"
+$LogFile   = Join-Path $ScriptDir "日志\发送记录.log"
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LogFile) | Out-Null
 
 # ---------- 日志 ----------
 function Log([string]$msg) {

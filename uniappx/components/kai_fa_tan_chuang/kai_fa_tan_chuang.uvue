@@ -3,38 +3,43 @@ import { ref, reactive, onMounted, onUnmounted } from 'vue'
 
 // 通用的开发调试弹窗：固定悬浮球 + 弹窗外壳 + 默认插槽。
 // 每个页面自己的调试内容放进插槽；本组件不关心页面业务状态。
-// App 端没有 window / requestAnimationFrame，视口尺寸走 uni.getSystemInfoSync，按帧合并用 16ms 定时器。
+// App 端没有 window / requestAnimationFrame：视口尺寸挂载时读一次并缓存，
+// 拖拽直接跟随 touchmove 同步写 top/left（不再用 16ms 定时器节流），保证跟手。
+// App 端动态 transform 绑定不生效（浮球会钉在 0,0），定位必须用 top/left；视口尺寸按 pixelRatio 归一。
 defineOptions({ name: '开发弹窗' })
 
 const 弹窗打开 = ref(false);
 const 按压元素 = ref('');
-const 浮球位置 = reactive({ 顶部: 96, 左侧: 372 });
-const 已移动 = ref(false);
+const 承接层显示 = ref(false);
+// 初始 292 对应 360dp 屏右缘：即使 onMounted 校准失败也不会飞出屏幕
+const 浮球位置 = reactive({ 顶部: 96, 左侧: 292 });
 let 拖拽中 = false;
 let 刚刚按下 = false;
+let 已移动 = false;
+let 刚拖拽过 = false;
 let 起始X = 0;
 let 起始Y = 0;
 let 偏移X = 0;
 let 偏移Y = 0;
-let 最大左 = 376;
-let 最大顶 = 800;
-let 帧号 = null;
-let 待处理坐标 = null;
+let 视口宽 = 360;
+let 视口高 = 760;
+let 最大左 = 296;
+let 最大顶 = 680;
 let 弹窗打开时间 = 0;
 
-function 读取视口宽() {
+function 读取视口尺寸() {
   try {
-    return uni.getSystemInfoSync().windowWidth || 440;
+    const 信息 = uni.getSystemInfoSync();
+    let 宽 = 信息.windowWidth || 360;
+    let 高 = 信息.windowHeight || 760;
+    // 部分 App 基座返回物理像素，按 pixelRatio 归一到逻辑像素，避免边界算到屏幕外
+    if (宽 > 600 && 信息.pixelRatio > 1) {
+      宽 = 宽 / 信息.pixelRatio;
+      高 = 高 / 信息.pixelRatio;
+    }
+    return { 宽, 高 };
   } catch (错误) {
-    return 440;
-  }
-}
-
-function 读取视口高() {
-  try {
-    return uni.getSystemInfoSync().windowHeight || 956;
-  } catch (错误) {
-    return 956;
+    return { 宽: 360, 高: 760 };
   }
 }
 
@@ -50,16 +55,14 @@ function 取指针坐标(事件) {
   const 点 = (事件.touches && 事件.touches.length)
     ? 事件.touches[0]
     : ((事件.changedTouches && 事件.changedTouches.length) ? 事件.changedTouches[0] : 事件);
-  return { x: 点.clientX || 0, y: 点.clientY || 0 };
+  const x = 点.clientX != null ? 点.clientX : (点.pageX != null ? 点.pageX : 0);
+  const y = 点.clientY != null ? 点.clientY : (点.pageY != null ? 点.pageY : 0);
+  return { x, y };
 }
 
-function 刷新位置() {
-  帧号 = null;
-  if (!拖拽中 || !待处理坐标) return;
-  const 新左 = 待处理坐标.x - 偏移X;
-  const 新顶 = 待处理坐标.y - 偏移Y;
-  浮球位置.左侧 = Math.max(12, Math.min(最大左, 新左));
-  浮球位置.顶部 = Math.max(24, Math.min(最大顶, 新顶));
+function 更新位置(坐标) {
+  浮球位置.左侧 = Math.max(12, Math.min(最大左, 坐标.x - 偏移X));
+  浮球位置.顶部 = Math.max(24, Math.min(最大顶, 坐标.y - 偏移Y));
 }
 
 function 浮球按下(事件) {
@@ -67,42 +70,39 @@ function 浮球按下(事件) {
   按下元素('浮球');
   拖拽中 = true;
   刚刚按下 = true;
-  已移动.value = false;
+  已移动 = false;
+  刚拖拽过 = false;
   起始X = 坐标.x;
   起始Y = 坐标.y;
   偏移X = 坐标.x - 浮球位置.左侧;
   偏移Y = 坐标.y - 浮球位置.顶部;
-  最大左 = Math.max(12, 读取视口宽() - 64);
-  最大顶 = Math.max(24, 读取视口高() - 80);
+  最大左 = Math.max(12, 视口宽 - 64);
+  最大顶 = Math.max(24, 视口高 - 80);
 }
 
 function 浮球移动(事件) {
   if (!拖拽中) return;
   const 坐标 = 取指针坐标(事件);
-  if (!已移动.value && (Math.abs(坐标.x - 起始X) > 6 || Math.abs(坐标.y - 起始Y) > 6)) {
-    已移动.value = true;
+  if (!已移动 && (Math.abs(坐标.x - 起始X) > 6 || Math.abs(坐标.y - 起始Y) > 6)) {
+    已移动 = true;
+    刚拖拽过 = true;
+    承接层显示.value = true;
   }
   // 位移超过阈值后阻止页面默认滚动（设计稿 touchmove 监听的 { passive: false } 语义）
-  if (已移动.value && 事件.cancelable) {
+  if (已移动 && 事件.cancelable) {
     事件.preventDefault();
   }
-  if (!已移动.value) return;
-  待处理坐标 = 坐标;
-  if (!帧号) {
-    帧号 = setTimeout(刷新位置, 16);
-  }
+  if (!已移动) return;
+  // 与 touchmove 同步更新：App 端 touchmove 已按帧派发，额外 16ms 定时器只会叠加一帧延迟
+  更新位置(坐标);
 }
 
 function 清理监听() {
   松开元素();
   拖拽中 = false;
   刚刚按下 = false;
-  已移动.value = false;
-  if (帧号) {
-    clearTimeout(帧号);
-    帧号 = null;
-  }
-  待处理坐标 = null;
+  已移动 = false;
+  承接层显示.value = false;
 }
 
 function 打开弹窗() {
@@ -117,7 +117,7 @@ function 点击遮罩() {
 
 // 来自触摸的松开才算轻触点击，鼠标松开交给后面的 click 处理，避免重复打开
 function 浮球松开(来自触摸) {
-  const 是轻触点击 = 刚刚按下 && !已移动.value && 来自触摸;
+  const 是轻触点击 = 刚刚按下 && !已移动 && 来自触摸;
   清理监听();
   if (是轻触点击) {
     打开弹窗();
@@ -126,20 +126,22 @@ function 浮球松开(来自触摸) {
 
 function 浮球点击() {
   if (Date.now() - 弹窗打开时间 < 400) return;
-  if (已移动.value) {
-    已移动.value = false;
+  if (刚拖拽过) {
+    刚拖拽过 = false;
     return;
   }
   打开弹窗();
 }
 
 function 校准浮球位置() {
-  const 视口宽 = 读取视口宽();
   const 应用右缘 = Math.min(视口宽, (视口宽 + 440) / 2);
   浮球位置.左侧 = Math.max(12, Math.round(应用右缘 - 68));
 }
 
 onMounted(() => {
+  const 尺寸 = 读取视口尺寸();
+  视口宽 = 尺寸.宽;
+  视口高 = 尺寸.高;
   校准浮球位置();
 });
 
@@ -150,6 +152,7 @@ onUnmounted(() => {
 
 <template>
   <view>
+    <!-- App 端动态 transform 不生效（会钉在左上角），定位继续用 top/left 同步写 -->
     <view
       class="tiao_shi_xuan_fu_an_niu"
       :class="按压元素 === '浮球' ? 'tiao_shi_xuan_fu_an_xia' : ''"
@@ -167,10 +170,10 @@ onUnmounted(() => {
       <text class="wen_ben_biao_qian_xiao yan_se_bai">调试</text>
     </view>
 
-    <!-- 拖拽承接层：手指/鼠标移出浮球后仍能收到移动与松开，替代挂在 window 上的全局监听 -->
+    <!-- 拖拽承接层常驻、只切 display，避免首次拖动时新建全屏原生视图造成顿挫 -->
     <view
-      v-if="已移动"
       class="tiao_shi_tuo_zhua_cheng_jie"
+      :class="承接层显示 ? 'tiao_shi_tuo_zhua_xian' : ''"
       @touchmove="浮球移动($event)"
       @touchend="浮球松开(true)"
       @touchcancel="浮球松开(true)"
@@ -242,6 +245,7 @@ onUnmounted(() => {
 }
 
 .tiao_shi_tuo_zhua_cheng_jie {
+  display: none;
   position: fixed;
   top: 0;
   bottom: 0;
@@ -251,6 +255,10 @@ onUnmounted(() => {
   height: 100%;
   z-index: 9980;
   background-color: transparent;
+}
+
+.tiao_shi_tuo_zhua_xian {
+  display: flex;
 }
 
 .tiao_shi_tan_chuang_zhe_zhao {

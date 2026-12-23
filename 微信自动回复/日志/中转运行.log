@@ -1,0 +1,7 @@
+[中转] 已启动，按 Ctrl+C 停止。
+[后端] 登录成功，账号=changqing_im 编号=e8955f7a-25bd-4c43-876d-c0a39893a2c3
+[MCP] 微信读取已启动，目录=C:\Users\cq\Documents\gong_zuo\jiaz_kz\renwu_xitong\微信自动回复\微信读取mcp
+[MCP] 上游看到的微信进程数=5 已解锁数据库数=20
+[MCP] 数据库已解锁，无需重新派生密钥
+[MQTT] 已订阅 w/e8955f7a-25bd-4c43-876d-c0a39893a2c3
+[启动] 已跳过 77 个会话的历史消息，只上报此后新消息

@@ -300,7 +300,7 @@ cargo run -- 中转 env.模拟.yml    # 确认链路没断
 1. 确认微信已登录。
 2. 确认 `微信读取mcp/` 与 exe 同目录存在。
 3. 确认 Python 和最小依赖已装。
-4. 运行 `cargo run -- 中转 env.yml`。
+4. 运行 `.\启动中转.ps1`（推荐，日志自动落到 `日志/`）；调试时才直接 `cargo run -- 中转 env.yml`。
 
 正常日志应出现：
 
@@ -312,6 +312,21 @@ cargo run -- 中转 env.模拟.yml    # 确认链路没断
 ```
 
 `已解锁数据库数=20` 是关键。若为 0，检查微信是否登录、Python 依赖是否齐全。
+
+### 日志输出路径（统一在 `日志/`）
+
+程序本身不写日志文件，只用 `println!` / `eprintln!` 打到 stdout / stderr。落盘由启动方式决定：
+
+| 文件 | 内容 | 产生方式 |
+| --- | --- | --- |
+| `日志/中转运行.log` | 中转 stdout：`[后端]` `[MCP]` `[MQTT]` `[上报]` `[回执]` 等正常流程 | `.\启动中转.ps1` 的 `-RedirectStandardOutput` |
+| `日志/中转运行.err.log` | 中转 stderr：`[MQTT事件]` 收发包、占位会话跳过、各类错误 | `.\启动中转.ps1` 的 `-RedirectStandardError` |
+| `日志/控制台输出.log` / `日志/控制台错误.log` | 控制台 stdout/stderr（GUI 几乎不输出，通常为空） | 手动 `Start-Process ... -RedirectStandardOutput/Error` 拉起控制台时 |
+| `日志/发送记录.log` | 批量发送与登录态校验记录 | `批量发送.ps1` 的 `Add-Content` |
+
+注意：控制台界面里点「启动中转」时，`src/bin/控制台.rs` 用 `Command::spawn()` 且**没有重定向 stdout/stderr**，那次运行不会留下任何日志文件。要留日志就用 `.\启动中转.ps1` 启动。
+
+跟踪日志：`Get-Content -LiteralPath '日志/中转运行.err.log' -Wait -Tail 30`。
 
 ## 微信读取 MCP 的维护
 
