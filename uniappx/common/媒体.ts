@@ -13,9 +13,201 @@ import { 获取API地址, 获取令牌 } from './网络'
 /** 一次选中的媒体。图片没有时长，视频有时长。 */
 export type 选中的媒体 = {
 	类别 : string       // '图片' 或 '视频'，与后端消息类型一致
-	本地路径 : string   // App 端是临时文件路径；网页端是 blob 地址
+	本地路径 : string   // 临时路径、应用持久路径或 indexeddb:// 存储键
+	预览地址? : string  // 网页端从 IndexedDB 恢复的临时对象地址，不写入 SQLite
 	文件名 : string     // 带扩展名，后端在 multipart 缺内容类型时按它兜底判断
 	时长秒 : number     // 视频时长，图片为 0
+}
+
+// ==================== 持久文件 ====================
+
+// 网页端把原始 Blob 放入 IndexedDB；数据库只保存这个键，不保存媒体二进制。
+// #ifdef WEB
+const 网页媒体库名 = 'weituo_media_outbox'
+const 网页媒体仓库名 = '文件'
+const 网页媒体路径前缀 = 'indexeddb://'
+const 网页媒体预览地址 = new Map<string, string>()
+
+function 打开网页媒体库() : Promise<IDBDatabase> {
+	return new Promise<IDBDatabase>((resolve, reject) => {
+		const 请求 = indexedDB.open(网页媒体库名, 1)
+		请求.onupgradeneeded = () => {
+			const 数据库 = 请求.result
+			if (!数据库.objectStoreNames.contains(网页媒体仓库名)) {
+				数据库.createObjectStore(网页媒体仓库名)
+			}
+		}
+		请求.onsuccess = () => resolve(请求.result)
+		请求.onerror = () => reject(new Error('打开本地媒体存储失败'))
+		请求.onblocked = () => reject(new Error('本地媒体存储正在升级，请关闭其它页面后重试'))
+	})
+}
+
+function 写入网页媒体(编号 : string, 文件 : Blob) : Promise<void> {
+	return 打开网页媒体库().then((数据库) => {
+		return new Promise<void>((resolve, reject) => {
+			const 事务 = 数据库.transaction(网页媒体仓库名, 'readwrite')
+			const 请求 = 事务.objectStore(网页媒体仓库名).put(文件, 编号)
+			请求.onerror = () => {
+				数据库.close()
+				reject(new Error('保存本地媒体文件失败'))
+			}
+			事务.oncomplete = () => {
+				数据库.close()
+				resolve()
+			}
+			事务.onabort = () => {
+				数据库.close()
+				reject(new Error('保存本地媒体文件失败'))
+			}
+		})
+	})
+}
+
+export function 读取待发送媒体数据(路径 : string) : Promise<Blob> {
+	if (!路径.startsWith(网页媒体路径前缀)) {
+		return Promise.reject(new Error('网页媒体存储路径无效'))
+	}
+	const 编号 = 路径.substring(网页媒体路径前缀.length)
+	return 打开网页媒体库().then((数据库) => {
+		return new Promise<Blob>((resolve, reject) => {
+			const 请求 = 数据库.transaction(网页媒体仓库名, 'readonly')
+				.objectStore(网页媒体仓库名).get(编号)
+			请求.onsuccess = () => {
+				数据库.close()
+				const 文件 = 请求.result
+				if (文件 instanceof Blob) {
+					resolve(文件)
+					return
+				}
+				reject(new Error('本地媒体文件已不存在'))
+			}
+			请求.onerror = () => {
+				数据库.close()
+				reject(new Error('读取本地媒体文件失败'))
+			}
+		})
+	})
+}
+
+export function 保存网页待发送媒体(媒体 : 选中的媒体, 编号 : string, 文件 : Blob) : Promise<选中的媒体> {
+	if (文件.size <= 0) return Promise.reject(new Error('媒体文件为空'))
+	const 存储路径 = 网页媒体路径前缀 + 编号
+	return 写入网页媒体(编号, 文件).then(() => {
+		let 地址 = 网页媒体预览地址.get(存储路径)
+		if (地址 == null) {
+			地址 = URL.createObjectURL(文件)
+			网页媒体预览地址.set(存储路径, 地址)
+		}
+		return {
+			...媒体,
+			本地路径: 存储路径,
+			预览地址: 地址
+		}
+	})
+}
+// #endif
+
+export function 获取待发送媒体预览地址(路径 : string) : Promise<string> {
+	if (路径.length == 0) return Promise.reject(new Error('本地媒体路径为空'))
+
+	// #ifdef APP
+	return Promise.resolve(路径)
+	// #endif
+
+	// #ifdef WEB
+	if (!路径.startsWith(网页媒体路径前缀)) return Promise.resolve(路径)
+	const 已有地址 = 网页媒体预览地址.get(路径)
+	if (已有地址 != null) return Promise.resolve(已有地址)
+	return 读取待发送媒体数据(路径).then((文件) => {
+		const 地址 = URL.createObjectURL(文件)
+		网页媒体预览地址.set(路径, 地址)
+		return 地址
+	})
+	// #endif
+}
+
+export function 释放本地媒体预览() : void {
+	// #ifdef WEB
+	for (const 地址 of 网页媒体预览地址.values()) {
+		URL.revokeObjectURL(地址)
+	}
+	网页媒体预览地址.clear()
+	// #endif
+}
+
+/** 服务端确认后删除本机发件箱文件；失败消息仍需保留源文件以便重试。 */
+export function 删除待发送媒体(路径 : string) : Promise<void> {
+	if (路径.length == 0) return Promise.resolve()
+
+	// #ifdef APP
+	return new Promise<void>((resolve, reject) => {
+		uni.removeSavedFile({
+			filePath: 路径,
+			success: () => resolve(),
+			fail: () => reject(new Error('删除已发送的本地媒体失败'))
+		})
+	})
+	// #endif
+
+	// #ifdef WEB
+	if (!路径.startsWith(网页媒体路径前缀)) return Promise.resolve()
+	const 编号 = 路径.substring(网页媒体路径前缀.length)
+	return 打开网页媒体库().then((数据库) => {
+		return new Promise<void>((resolve, reject) => {
+			const 事务 = 数据库.transaction(网页媒体仓库名, 'readwrite')
+			const 请求 = 事务.objectStore(网页媒体仓库名).delete(编号)
+			请求.onerror = () => {
+				数据库.close()
+				reject(new Error('删除已发送的本地媒体失败'))
+			}
+			事务.oncomplete = () => {
+				数据库.close()
+				const 地址 = 网页媒体预览地址.get(路径)
+				if (地址 != null) {
+					URL.revokeObjectURL(地址)
+					网页媒体预览地址.delete(路径)
+				}
+				resolve()
+			}
+			事务.onabort = () => {
+				数据库.close()
+				reject(new Error('删除已发送的本地媒体失败'))
+			}
+		})
+	})
+	// #endif
+}
+
+/** 先把所选原文件保存到可跨重启读取的位置，再开始上传。 */
+export function 持久化待发送媒体(媒体 : 选中的媒体, 编号 : string) : Promise<选中的媒体> {
+	// #ifdef APP
+	return new Promise<选中的媒体>((resolve, reject) => {
+		uni.saveFile({
+			tempFilePath: 媒体.本地路径,
+			success: (结果) => {
+				if (结果.savedFilePath == null || 结果.savedFilePath.length == 0) {
+					reject(new Error('没有拿到媒体持久化路径'))
+					return
+				}
+				resolve({
+					...媒体,
+					本地路径: 结果.savedFilePath,
+					预览地址: 结果.savedFilePath
+				})
+			},
+			fail: () => reject(new Error('保存媒体文件失败'))
+		})
+	})
+	// #endif
+
+	// #ifdef WEB
+	const 网页媒体路径前缀 = 'indexeddb://'
+	return fetch(媒体.本地路径).then((响应) => {
+		if (!响应.ok) throw new Error('读取所选媒体文件失败')
+		return 响应.blob()
+	}).then((文件) => 保存网页待发送媒体(媒体, 编号, 文件))
+	// #endif
 }
 
 // ==================== 选择 ====================
@@ -156,49 +348,37 @@ export function 上传媒体文件(媒体 : 选中的媒体) : Promise<string> {
 	// #endif
 
 	// #ifdef WEB
-	// 网页端的临时路径是 blob 地址，先取回二进制再按裸字节上传，
-	// 这样 Content-Type 由我们自己定，不必依赖 multipart 各平台的差异
-	return new Promise<string>((resolve, reject) => {
-		fetch(媒体.本地路径)
-			.then((文件响应) => {
-				const 文件内容类型 = 文件响应.headers.get('Content-Type') || ''
-				return 文件响应.arrayBuffer().then((字节) => ({
-					字节,
-					文件内容类型,
-				}))
-			})
-			.then((文件) => {
-				// 查询参数用英文 duration：手机内置浏览器处理中文参数不稳，后端两个名字都认
-				return fetch(接口前缀 + '/media?duration=' + 媒体.时长秒.toString(), {
-					method : 'POST',
-					headers : {
-						'Content-Type' : 内容类型(媒体, 文件.文件内容类型),
-						'Authorization' : 'Bearer ' + 获取令牌(),
-					},
-					body : 文件.字节,
-				})
-			})
-			.then((响应) => {
-				if (!响应.ok) {
-					reject(new Error('上传失败 (' + 响应.status + ')'))
-					return null
-				}
-				return 响应.json()
-			})
-			.then((内容) => {
-				if (内容 == null) return
-				const 报文 = 内容 as UTSJSONObject
-				const 数据 = 报文['数据'] as UTSJSONObject | null
-				const 媒体编号 = 数据 == null ? null : 数据['媒体编号']
-				if (typeof 媒体编号 == 'string' && (媒体编号 as string).length > 0) {
-					resolve(媒体编号 as string)
-					return
-				}
-				reject(new Error('上传响应里没有媒体编号'))
-			})
-			.catch(() => {
-				reject(new Error('上传失败，请检查网络'))
-			})
+	// 重试时从 IndexedDB 取回原 Blob，新发送首次调用也走同一持久路径。
+	const 网页媒体路径前缀 = 'indexeddb://'
+	const 文件Promise = 媒体.本地路径.startsWith(网页媒体路径前缀)
+		? 读取待发送媒体数据(媒体.本地路径)
+		: fetch(媒体.本地路径).then((响应) => {
+			if (!响应.ok) throw new Error('读取所选媒体文件失败')
+			return 响应.blob()
+		})
+	return 文件Promise.then((文件) => {
+		return fetch(接口前缀 + '/media?duration=' + 媒体.时长秒.toString(), {
+			method : 'POST',
+			headers : {
+				'Content-Type' : 内容类型(媒体, 文件.type),
+				'Authorization' : 'Bearer ' + 获取令牌(),
+			},
+			body : 文件,
+		})
+	}).then((响应) => {
+		if (!响应.ok) throw new Error('上传失败 (' + 响应.status + ')')
+		return 响应.json()
+	}).then((内容) => {
+		const 报文 = 内容 as UTSJSONObject
+		const 数据 = 报文['数据'] as UTSJSONObject | null
+		const 媒体编号 = 数据 == null ? null : 数据['媒体编号']
+		if (typeof 媒体编号 == 'string' && (媒体编号 as string).length > 0) {
+			return 媒体编号 as string
+		}
+		throw new Error('上传响应里没有媒体编号')
+	}).catch((原因) => {
+		const 错误 = 原因 as Error
+		return Promise.reject(new Error(错误.message || '上传失败，请检查网络'))
 	})
 	// #endif
 }

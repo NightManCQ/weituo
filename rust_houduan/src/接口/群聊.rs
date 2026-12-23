@@ -175,7 +175,21 @@ fn 默认消息类型() -> String {
 #[derive(Deserialize)]
 pub(super) struct 群消息查询条件 {
     before_sequence: Option<i64>,
+    after_sequence: Option<i64>,
     limit: Option<i64>,
+}
+
+#[cfg(test)]
+mod 群消息查询条件测试 {
+    use super::群消息查询条件;
+
+    #[test]
+    fn 查询条件可解析增量游标() {
+        let 条件: 群消息查询条件 =
+            serde_json::from_str(r#"{"after_sequence":142,"limit":100}"#).unwrap();
+        assert_eq!(条件.after_sequence, Some(142));
+        assert_eq!(条件.limit, Some(100));
+    }
 }
 
 fn 当前用户编号(
@@ -723,38 +737,67 @@ pub(super) async fn 查询群消息(
     请求: axum::http::Request<axum::body::Body>,
 ) -> Result<Json<Vec<群消息视图>>, 应用错误> {
     let 用户编号 = 当前用户编号(&请求)?;
+    let after = 条件.after_sequence;
+    crate::接口::消息::校验消息同步游标(after, 条件.before_sequence)?;
     let before = 条件.before_sequence.unwrap_or(i64::MAX);
-    if before < 1 {
-        return Err(应用错误::请求错误("消息序号游标必须大于零".into()));
-    }
     let limit = 条件.limit.unwrap_or(50).clamp(1, 100);
-    let 记录集 = sqlx::query(
-        r#"SELECT m."消息编号", m."群组编号", m."群内序号", m."发送者编号",
-                  u."昵称" AS "发送者昵称", m."客户端消息编号",
-                  m."消息类型", m."消息正文", m."创建时间",
-                  m."媒体编号", f."语音时长秒", f."视频时长秒"
-           FROM (
-               SELECT message.*
-               FROM "群_消息" message
-               JOIN "群_成员" member ON member."群组编号" = message."群组编号"
-                                    AND member."用户编号" = $2
-                                    AND member."成员状态" = '有效'
-               WHERE message."群组编号" = $1
-                 AND message."群内序号" >= member."可见起始序号"
-                 AND message."群内序号" < $3
-               ORDER BY message."群内序号" DESC
-               LIMIT $4
-           ) m
-           JOIN "系统_用户" u ON u."用户编号" = m."发送者编号"
-           LEFT JOIN "媒体_文件" f ON f."媒体编号" = m."媒体编号"
-           ORDER BY m."群内序号""#,
-    )
-    .bind(群组编号)
-    .bind(用户编号)
-    .bind(before)
-    .bind(limit)
-    .fetch_all(&状态.数据库)
-    .await?;
+    let 记录集 = if let Some(after) = after {
+        sqlx::query(
+            r#"SELECT m."消息编号", m."群组编号", m."群内序号", m."发送者编号",
+                      u."昵称" AS "发送者昵称", m."客户端消息编号",
+                      m."消息类型", m."消息正文", m."创建时间",
+                      m."媒体编号", f."语音时长秒", f."视频时长秒"
+               FROM (
+                   SELECT message.*
+                   FROM "群_消息" message
+                   JOIN "群_成员" member ON member."群组编号" = message."群组编号"
+                                        AND member."用户编号" = $2
+                                        AND member."成员状态" = '有效'
+                   WHERE message."群组编号" = $1
+                     AND message."群内序号" >= member."可见起始序号"
+                     AND message."群内序号" > $3
+                   ORDER BY message."群内序号" ASC
+                   LIMIT $4
+               ) m
+               JOIN "系统_用户" u ON u."用户编号" = m."发送者编号"
+               LEFT JOIN "媒体_文件" f ON f."媒体编号" = m."媒体编号"
+               ORDER BY m."群内序号""#,
+        )
+        .bind(群组编号)
+        .bind(用户编号)
+        .bind(after)
+        .bind(limit)
+        .fetch_all(&状态.数据库)
+        .await?
+    } else {
+        sqlx::query(
+            r#"SELECT m."消息编号", m."群组编号", m."群内序号", m."发送者编号",
+                      u."昵称" AS "发送者昵称", m."客户端消息编号",
+                      m."消息类型", m."消息正文", m."创建时间",
+                      m."媒体编号", f."语音时长秒", f."视频时长秒"
+               FROM (
+                   SELECT message.*
+                   FROM "群_消息" message
+                   JOIN "群_成员" member ON member."群组编号" = message."群组编号"
+                                        AND member."用户编号" = $2
+                                        AND member."成员状态" = '有效'
+                   WHERE message."群组编号" = $1
+                     AND message."群内序号" >= member."可见起始序号"
+                     AND message."群内序号" < $3
+                   ORDER BY message."群内序号" DESC
+                   LIMIT $4
+               ) m
+               JOIN "系统_用户" u ON u."用户编号" = m."发送者编号"
+               LEFT JOIN "媒体_文件" f ON f."媒体编号" = m."媒体编号"
+               ORDER BY m."群内序号""#,
+        )
+        .bind(群组编号)
+        .bind(用户编号)
+        .bind(before)
+        .bind(limit)
+        .fetch_all(&状态.数据库)
+        .await?
+    };
     Ok(Json(
         记录集
             .iter()

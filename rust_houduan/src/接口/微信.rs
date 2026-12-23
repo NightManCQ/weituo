@@ -93,6 +93,7 @@ pub(super) struct 上报结果视图 {
 pub(super) struct 微信消息视图 {
     pub(super) 消息编号: Uuid,
     pub(super) 会话编号: Uuid,
+    pub(super) 同步序号: i64,
     pub(super) 方向: String,
     pub(super) 微信消息序号: Option<i64>,
     /// 发送者身份标识：微信来信是 wxid，主人回复是主账号昵称
@@ -110,6 +111,8 @@ pub(super) struct 微信消息视图 {
     pub(super) 投递状态: String,
     /// 投递失败原因；成功时为空。前端据此判断能否原编号重发
     pub(super) 失败原因: Option<String>,
+    /// 最近一次投递失败时间；原编号重发窗口从此时间计算
+    pub(super) 失败时间: Option<DateTime<Utc>>,
     /// 客户端幂等编号；前端重发分流（原编号 vs 新编号）要用
     pub(super) 客户端消息编号: Option<String>,
     pub(super) 创建时间: DateTime<Utc>,
@@ -130,6 +133,20 @@ pub(super) struct 待发回复视图 {
 pub(super) struct 微信消息查询条件 {
     #[serde(rename = "limit")]
     pub(super) 数量上限: Option<i64>,
+    after_sequence: Option<i64>,
+}
+
+#[cfg(test)]
+mod 微信消息查询条件测试 {
+    use super::微信消息查询条件;
+
+    #[test]
+    fn 查询条件可解析增量游标() {
+        let 条件: 微信消息查询条件 =
+            serde_json::from_str(r#"{"after_sequence":142,"limit":100}"#).unwrap();
+        assert_eq!(条件.after_sequence, Some(142));
+        assert_eq!(条件.数量上限, Some(100));
+    }
 }
 
 #[derive(Deserialize)]
@@ -272,6 +289,7 @@ fn 组装消息视图(记录: &sqlx::postgres::PgRow) -> 微信消息视图 {
     let 发送者显示名: String = 记录.try_get("发送者显示名").unwrap_or_default();
     // 这几列在部分查询里不存在（如提交回复的 RETURNING），用 try_get 容错
     let 失败原因: Option<String> = 记录.try_get("失败原因").unwrap_or(None);
+    let 失败时间: Option<DateTime<Utc>> = 记录.try_get("失败时间").unwrap_or(None);
     let 客户端消息编号: Option<String> = 记录.try_get("客户端消息编号").unwrap_or(None);
     let 媒体编号: Option<Uuid> = 记录.try_get("媒体编号").unwrap_or(None);
     let 语音时长秒: Option<f64> = 记录.try_get("语音时长秒").unwrap_or(None);
@@ -282,6 +300,7 @@ fn 组装消息视图(记录: &sqlx::postgres::PgRow) -> 微信消息视图 {
     微信消息视图 {
         消息编号: 记录.get("消息编号"),
         会话编号: 记录.get("会话编号"),
+        同步序号: 记录.get("同步序号"),
         方向: 记录.get("方向"),
         微信消息序号: 记录.get("微信消息序号"),
         发送者: 记录.get("发送者"),
@@ -294,6 +313,7 @@ fn 组装消息视图(记录: &sqlx::postgres::PgRow) -> 微信消息视图 {
         视频时长秒,
         投递状态: 记录.get("投递状态"),
         失败原因,
+        失败时间,
         客户端消息编号,
         创建时间: 记录.get("创建时间"),
     }
@@ -359,15 +379,44 @@ pub(super) async fn 上报微信消息(
         .await?
         .get("会话编号");
 
+        let 有效消息列表: Vec<_> = 会话
+            .消息列表
+            .iter()
+            .filter(|消息| {
+                let 正文 = 消息.消息正文.trim();
+                let 系统类型 = 统一消息类型(消息.消息类型.trim());
+                正文.chars().count() <= 4000 && (!正文.is_empty() || 系统类型 != "文本")
+            })
+            .collect();
+        let 新消息数量 = i64::try_from(有效消息列表.len()).map_err(|_| {
+            应用错误::内部错误(anyhow::anyhow!("微信消息批次超出同步序号范围"))
+        })?;
+        let mut 下一个同步序号 = if 新消息数量 == 0 {
+            0
+        } else {
+            let 最后同步序号: i64 = sqlx::query_scalar(
+                r#"UPDATE "微信_会话"
+                   SET "最后同步序号" = "最后同步序号" + $2
+                   WHERE "会话编号" = $1
+                   RETURNING "最后同步序号""#,
+            )
+            .bind(会话编号)
+            .bind(新消息数量)
+            .fetch_one(&mut *事务)
+            .await?;
+            最后同步序号 - 新消息数量 + 1
+        };
+
         let mut 本会话新增 = 0usize;
-        for 消息 in &会话.消息列表 {
+        let mut 剩余消息数量 = 有效消息列表.len();
+        for 消息 in 有效消息列表 {
             let 传入正文 = 消息.消息正文.trim();
             let 消息类型 = 消息.消息类型.trim();
             let 系统类型 = 统一消息类型(消息类型);
-            // 文本仍要求有正文；语音、图片、视频允许正文为空，由后端按类型补占位
-            if 传入正文.chars().count() > 4000 || (传入正文.is_empty() && 系统类型 == "文本")
-            {
-                continue;
+            let 当前同步序号 = 下一个同步序号;
+            剩余消息数量 -= 1;
+            if 剩余消息数量 > 0 {
+                下一个同步序号 += 1;
             }
             let 发送者 = 消息.发送者.trim();
             let 创建时间 = 消息
@@ -396,8 +445,8 @@ pub(super) async fn 上报微信消息(
             let 记录 = sqlx::query(
                 r#"INSERT INTO "微信_消息"
                    ("消息编号", "会话编号", "方向", "微信消息序号", "发送者",
-                    "消息类型", "消息正文", "媒体编号", "投递状态", "创建时间")
-                   VALUES ($1, $2, '微信来信', $3, $4, $5, $6, $7, '已送达', $8)
+                    "消息类型", "消息正文", "媒体编号", "同步序号", "投递状态", "创建时间")
+                   VALUES ($1, $2, '微信来信', $3, $4, $5, $6, $7, $8, '已送达', $9)
                    ON CONFLICT ("会话编号", "微信消息序号") DO NOTHING
                    RETURNING "消息编号""#,
             )
@@ -408,6 +457,7 @@ pub(super) async fn 上报微信消息(
             .bind(消息类型)
             .bind(&正文)
             .bind(消息.媒体编号)
+            .bind(当前同步序号)
             .bind(创建时间)
             .fetch_optional(&mut *事务)
             .await?;
@@ -503,34 +553,82 @@ pub(super) async fn 查询微信会话消息(
     用户: Option<Extension<当前用户>>,
 ) -> Result<Json<Vec<微信消息视图>>, 应用错误> {
     let 主账号编号 = 当前用户编号(用户)?;
+    let after = 条件.after_sequence;
+    crate::接口::消息::校验消息同步游标(after, None)?;
     let (链路编号, _) = 查询主账号链路(&状态.数据库, 主账号编号).await?;
     查询链路内会话(&状态.数据库, 链路编号, 会话编号).await?;
 
     let 限制 = 条件.数量上限.unwrap_or(100).clamp(1, 200);
-    let 记录集 = sqlx::query(
-        r#"SELECT m."消息编号", m."会话编号", m."方向", m."微信消息序号",
-                  m."发送者", m."消息类型", m."消息正文", m."投递状态", m."创建时间",
-                  m."失败原因", m."客户端消息编号", m."媒体编号",
-                  f."语音时长秒", f."视频时长秒",
-                  COALESCE(c."显示名", '') AS "发送者显示名"
-           FROM (
-               SELECT * FROM "微信_消息"
-               WHERE "会话编号" = $1
-               ORDER BY "创建时间" DESC, "消息编号" DESC
-               LIMIT $2
-           ) m
-           LEFT JOIN "微信_联系人" c
-             ON c."链路编号" = $3 AND c."微信标识" = m."发送者"
-           LEFT JOIN "媒体_文件" f ON f."媒体编号" = m."媒体编号"
-           ORDER BY m."创建时间", m."消息编号""#,
-    )
-    .bind(会话编号)
-    .bind(限制)
-    .bind(链路编号)
-    .fetch_all(&状态.数据库)
-    .await?;
+    let 记录集 = if let Some(after) = after {
+        sqlx::query(
+            r#"SELECT m."消息编号", m."会话编号", m."同步序号", m."方向", m."微信消息序号",
+                      m."发送者", m."消息类型", m."消息正文", m."投递状态", m."创建时间",
+                      m."失败原因", m."失败时间", m."客户端消息编号", m."媒体编号",
+                      f."语音时长秒", f."视频时长秒",
+                      COALESCE(c."显示名", '') AS "发送者显示名"
+               FROM (
+                   SELECT * FROM "微信_消息"
+                   WHERE "会话编号" = $1 AND "同步序号" > $2
+                   ORDER BY "同步序号" ASC
+                   LIMIT $3
+               ) m
+               LEFT JOIN "微信_联系人" c
+                 ON c."链路编号" = $4 AND c."微信标识" = m."发送者"
+               LEFT JOIN "媒体_文件" f ON f."媒体编号" = m."媒体编号"
+               ORDER BY m."同步序号""#,
+        )
+        .bind(会话编号)
+        .bind(after)
+        .bind(限制)
+        .bind(链路编号)
+        .fetch_all(&状态.数据库)
+        .await?
+    } else {
+        sqlx::query(
+            r#"SELECT m."消息编号", m."会话编号", m."同步序号", m."方向", m."微信消息序号",
+                      m."发送者", m."消息类型", m."消息正文", m."投递状态", m."创建时间",
+                      m."失败原因", m."失败时间", m."客户端消息编号", m."媒体编号",
+                      f."语音时长秒", f."视频时长秒",
+                      COALESCE(c."显示名", '') AS "发送者显示名"
+               FROM (
+                   SELECT * FROM "微信_消息"
+                   WHERE "会话编号" = $1
+                   ORDER BY "同步序号" DESC
+                   LIMIT $2
+               ) m
+               LEFT JOIN "微信_联系人" c
+                 ON c."链路编号" = $3 AND c."微信标识" = m."发送者"
+               LEFT JOIN "媒体_文件" f ON f."媒体编号" = m."媒体编号"
+               ORDER BY m."创建时间", m."消息编号""#,
+        )
+        .bind(会话编号)
+        .bind(限制)
+        .bind(链路编号)
+        .fetch_all(&状态.数据库)
+        .await?
+    };
 
     Ok(Json(记录集.iter().map(组装消息视图).collect()))
+}
+
+fn 可在失败后原编号重投(
+    投递状态: &str,
+    失败原因: Option<&str>,
+    失败时间: Option<DateTime<Utc>>,
+    当前时间: DateTime<Utc>,
+) -> bool {
+    if 投递状态 != "发送失败" {
+        return false;
+    }
+    if !失败原因.map(|值| !值.trim().is_empty()).unwrap_or(false) {
+        return false;
+    }
+    let Some(失败时间) = 失败时间 else {
+        return false;
+    };
+
+    let 已失败时间 = 当前时间.signed_duration_since(失败时间);
+    已失败时间 >= chrono::Duration::zero() && 已失败时间 <= chrono::Duration::minutes(2)
 }
 
 /// 构造一份回复事件：共生账号主题给中转执行，主账号主题给多端页面上屏。
@@ -610,9 +708,14 @@ pub(super) async fn 提交微信回复(
 
     let mut 事务 = 状态.数据库.begin().await?;
 
+    sqlx::query(r#"SELECT "会话编号" FROM "微信_会话" WHERE "会话编号" = $1 FOR UPDATE"#)
+        .bind(会话编号)
+        .fetch_one(&mut *事务)
+        .await?;
+
     // 方案 C：先查同一客户端编号是否已存在，决定是新建、原编号重投还是拒绝重投
     let 已有 = sqlx::query(
-        r#"SELECT "消息编号", "投递状态", "失败原因", "创建时间"
+        r#"SELECT "消息编号", "投递状态", "失败原因", "失败时间"
            FROM "微信_消息"
            WHERE "会话编号" = $1 AND "客户端消息编号" = $2"#,
     )
@@ -625,27 +728,36 @@ pub(super) async fn 提交微信回复(
         let 旧编号: Uuid = 旧.get("消息编号");
         let 旧状态: String = 旧.get("投递状态");
         let 旧原因: Option<String> = 旧.get("失败原因");
-        let 旧创建时间: DateTime<Utc> = 旧.get("创建时间");
+        let 旧失败时间: Option<DateTime<Utc>> = 旧.get("失败时间");
         // 中转只有敲回车之前失败才会写「发送失败」（主程序.rs 执行发送），
         // 回执丢失会停在「待发送」。因此带明确失败原因的失败即确定性失败。
         // 窗口 2 分钟：超过则要求前端换新编号，保留旧失败记录供审计。
-        let 可原编号重投 = 旧状态 == "发送失败"
-            && 旧原因
-                .as_deref()
-                .map(|值| !值.trim().is_empty())
-                .unwrap_or(false)
-            && Utc::now().signed_duration_since(旧创建时间) <= chrono::Duration::minutes(2);
+        let 当前时间 = Utc::now();
+        let 允许原编号重投 =
+            可在失败后原编号重投(&旧状态, 旧原因.as_deref(), 旧失败时间, 当前时间);
 
-        if 可原编号重投 {
+        if 允许原编号重投 {
+            let 同步序号: i64 = sqlx::query_scalar(
+                r#"UPDATE "微信_会话"
+                   SET "最后同步序号" = "最后同步序号" + 1
+                   WHERE "会话编号" = $1
+                   RETURNING "最后同步序号""#,
+            )
+            .bind(会话编号)
+            .fetch_one(&mut *事务)
+            .await?;
             let 新记录 = sqlx::query(
                 r#"UPDATE "微信_消息"
-                   SET "投递状态" = '待发送', "失败原因" = NULL
+                   SET "投递状态" = '待发送', "失败原因" = NULL, "失败时间" = NULL,
+                       "创建时间" = $3, "同步序号" = $2
                    WHERE "消息编号" = $1
-                   RETURNING "消息编号", "会话编号", "方向", "微信消息序号",
+                   RETURNING "消息编号", "会话编号", "同步序号", "方向", "微信消息序号",
                              "发送者", "消息类型", "消息正文", "投递状态",
-                             "失败原因", "客户端消息编号", "创建时间""#,
+                             "失败原因", "失败时间", "客户端消息编号", "创建时间""#,
             )
             .bind(旧编号)
+            .bind(同步序号)
+            .bind(当前时间)
             .fetch_one(&mut *事务)
             .await?;
 
@@ -657,7 +769,7 @@ pub(super) async fn 提交微信回复(
                 &微信会话名称,
                 &主账号昵称,
                 正文,
-                旧创建时间,
+                当前时间,
                 true,
             );
             sqlx::query(
@@ -699,9 +811,9 @@ pub(super) async fn 提交微信回复(
         } else {
             // 窗口外或不确定失败：不动旧记录，返回原样；前端本次已换新编号，正常不会走到这里
             let 旧记录 = sqlx::query(
-                r#"SELECT "消息编号", "会话编号", "方向", "微信消息序号",
+                r#"SELECT "消息编号", "会话编号", "同步序号", "方向", "微信消息序号",
                           "发送者", "消息类型", "消息正文", "投递状态",
-                          "失败原因", "客户端消息编号", "创建时间"
+                          "失败原因", "失败时间", "客户端消息编号", "创建时间"
                    FROM "微信_消息" WHERE "消息编号" = $1"#,
             )
             .bind(旧编号)
@@ -711,20 +823,30 @@ pub(super) async fn 提交微信回复(
         }
     } else {
         let 新编号 = Uuid::new_v4();
+        let 同步序号: i64 = sqlx::query_scalar(
+            r#"UPDATE "微信_会话"
+               SET "最后同步序号" = "最后同步序号" + 1
+               WHERE "会话编号" = $1
+               RETURNING "最后同步序号""#,
+        )
+        .bind(会话编号)
+        .fetch_one(&mut *事务)
+        .await?;
         let 新记录 = sqlx::query(
             r#"INSERT INTO "微信_消息"
                ("消息编号", "会话编号", "方向", "发送者", "消息类型",
-                "消息正文", "客户端消息编号", "投递状态")
-               VALUES ($1, $2, '主人回复', $3, 'text', $4, $5, '待发送')
-               RETURNING "消息编号", "会话编号", "方向", "微信消息序号",
+                "消息正文", "客户端消息编号", "投递状态", "同步序号")
+               VALUES ($1, $2, '主人回复', $3, 'text', $4, $5, '待发送', $6)
+               RETURNING "消息编号", "会话编号", "同步序号", "方向", "微信消息序号",
                          "发送者", "消息类型", "消息正文", "投递状态",
-                         "失败原因", "客户端消息编号", "创建时间""#,
+                         "失败原因", "失败时间", "客户端消息编号", "创建时间""#,
         )
         .bind(新编号)
         .bind(会话编号)
         .bind(&主账号昵称)
         .bind(正文)
         .bind(客户端消息编号)
+        .bind(同步序号)
         .fetch_one(&mut *事务)
         .await?;
 
@@ -851,18 +973,38 @@ pub(super) async fn 提交回复回执(
         .as_deref()
         .map(str::trim)
         .filter(|原因| !原因.is_empty());
+    let 更新时间 = Utc::now();
+    let 失败时间 = if 投递状态 == "发送失败" {
+        Some(更新时间)
+    } else {
+        None
+    };
+    let mut 事务 = 状态.数据库.begin().await?;
+    let 同步序号: i64 = sqlx::query_scalar(
+        r#"UPDATE "微信_会话"
+           SET "最后同步序号" = "最后同步序号" + 1
+           WHERE "会话编号" = $1
+           RETURNING "最后同步序号""#,
+    )
+    .bind(会话编号)
+    .fetch_one(&mut *事务)
+    .await?;
     // 只允许「待发送 → 终态」流转：重发场景下可能同时存在新旧回执，
     // 迟到的回执不能把已发送/已失败覆盖回去。
     let 更新结果 = sqlx::query(
-        r#"UPDATE "微信_消息" SET "投递状态" = $2, "失败原因" = $3
+        r#"UPDATE "微信_消息"
+           SET "投递状态" = $2, "失败原因" = $3, "同步序号" = $4, "失败时间" = $5
            WHERE "消息编号" = $1 AND "投递状态" = '待发送'"#,
     )
     .bind(回复编号)
     .bind(投递状态)
     .bind(失败原因)
-    .execute(&状态.数据库)
+    .bind(同步序号)
+    .bind(失败时间)
+    .execute(&mut *事务)
     .await?;
     if 更新结果.rows_affected() == 0 {
+        事务.rollback().await?;
         return Ok(Json(serde_json::json!({"消息": "状态已终结，忽略回执"})));
     }
 
@@ -872,7 +1014,7 @@ pub(super) async fn 提交回复回执(
         "事件编号": 事件编号,
         "事件类型": "微信回复状态已更新",
         "结构版本": 1,
-        "发生时间": Utc::now(),
+        "发生时间": 更新时间,
         "会话编号": 会话编号,
         "数据": {
             "消息编号": 回复编号,
@@ -888,8 +1030,9 @@ pub(super) async fn 提交回复回执(
     .bind(事件编号)
     .bind(构造微信中转主题(主账号编号))
     .bind(事件)
-    .execute(&状态.数据库)
+    .execute(&mut *事务)
     .await?;
+    事务.commit().await?;
     立即投递事件(&状态, vec![事件编号]);
 
     Ok(Json(serde_json::json!({"消息": "回执已记录"})))
@@ -969,6 +1112,36 @@ fn 计算显示名(联系人: &联系人条目) -> String {
         }
     }
     联系人.微信标识.trim().to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 原编号重发窗口从最近一次失败时间计算() {
+        let 现在 = Utc::now();
+        let 失败时间 = 现在 - chrono::Duration::seconds(30);
+
+        assert!(可在失败后原编号重投(
+            "发送失败",
+            Some("网络错误"),
+            Some(失败时间),
+            现在
+        ));
+        assert!(!可在失败后原编号重投(
+            "发送失败",
+            Some("网络错误"),
+            Some(现在 - chrono::Duration::minutes(2) - chrono::Duration::milliseconds(1)),
+            现在
+        ));
+        assert!(!可在失败后原编号重投(
+            "发送失败",
+            Some("  "),
+            Some(失败时间),
+            现在
+        ));
+    }
 }
 
 /// 窗口用共生账号登录，把本机读到的微信联系人整批同步上来。

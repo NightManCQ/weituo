@@ -134,6 +134,7 @@ pub(super) struct 用户搜索视图 {
 pub(super) struct 私聊消息视图 {
     pub(super) 消息编号: Uuid,
     pub(super) 会话编号: Uuid,
+    pub(super) 同步序号: i64,
     pub(super) 发送者编号: Uuid,
     pub(super) 发送者昵称: String,
     pub(super) 客户端消息编号: String,
@@ -193,6 +194,20 @@ fn 默认消息类型() -> String {
 pub(super) struct 消息查询条件 {
     #[serde(rename = "limit")]
     数量上限: Option<i64>,
+    after_sequence: Option<i64>,
+}
+
+#[cfg(test)]
+mod 私聊消息查询条件测试 {
+    use super::消息查询条件;
+
+    #[test]
+    fn 查询条件可解析增量游标() {
+        let 条件: 消息查询条件 =
+            serde_json::from_str(r#"{"after_sequence":142,"limit":100}"#).unwrap();
+        assert_eq!(条件.after_sequence, Some(142));
+        assert_eq!(条件.数量上限, Some(100));
+    }
 }
 
 use pinyin::ToPinyin;
@@ -742,6 +757,8 @@ pub(super) async fn 查询私聊消息(
     请求: axum::http::Request<axum::body::Body>,
 ) -> Result<Json<Vec<私聊消息视图>>, 应用错误> {
     let 当前编号 = 当前用户编号(&请求)?;
+    let after = 条件.after_sequence;
+    crate::接口::消息::校验消息同步游标(after, None)?;
     let 会话编号: Uuid = if let Some(会话) = sqlx::query(
         r#"SELECT "会话编号", "用户甲编号", "用户乙编号" FROM "好友_会话"
            WHERE "会话编号" = $1 AND ("用户甲编号" = $2 OR "用户乙编号" = $2)"#,
@@ -795,24 +812,46 @@ pub(super) async fn 查询私聊消息(
         }
     };
     let 限制 = 条件.数量上限.unwrap_or(100).clamp(1, 200);
-    let 记录集 = sqlx::query(
-        r#"SELECT m."消息编号", m."会话编号", m."发送者编号", u."昵称",
-                  m."客户端消息编号", m."消息类型", m."消息正文", m."创建时间",
-                  m."媒体编号", f."语音时长秒", f."视频时长秒"
-           FROM (
-               SELECT * FROM "好友_消息"
-               WHERE "会话编号" = $1
-               ORDER BY "创建时间" DESC, "消息编号" DESC
-               LIMIT $2
-           ) m
-           JOIN "系统_用户" u ON u."用户编号" = m."发送者编号"
-           LEFT JOIN "媒体_文件" f ON f."媒体编号" = m."媒体编号"
-           ORDER BY m."创建时间", m."消息编号""#,
-    )
-    .bind(会话编号)
-    .bind(限制)
-    .fetch_all(&状态.数据库)
-    .await?;
+    let 记录集 = if let Some(after) = after {
+        sqlx::query(
+            r#"SELECT m."消息编号", m."会话编号", m."同步序号", m."发送者编号", u."昵称",
+                      m."客户端消息编号", m."消息类型", m."消息正文", m."创建时间",
+                      m."媒体编号", f."语音时长秒", f."视频时长秒"
+               FROM (
+                   SELECT * FROM "好友_消息"
+                   WHERE "会话编号" = $1 AND "同步序号" > $2
+                   ORDER BY "同步序号" ASC
+                   LIMIT $3
+               ) m
+               JOIN "系统_用户" u ON u."用户编号" = m."发送者编号"
+               LEFT JOIN "媒体_文件" f ON f."媒体编号" = m."媒体编号"
+               ORDER BY m."同步序号""#,
+        )
+        .bind(会话编号)
+        .bind(after)
+        .bind(限制)
+        .fetch_all(&状态.数据库)
+        .await?
+    } else {
+        sqlx::query(
+            r#"SELECT m."消息编号", m."会话编号", m."同步序号", m."发送者编号", u."昵称",
+                      m."客户端消息编号", m."消息类型", m."消息正文", m."创建时间",
+                      m."媒体编号", f."语音时长秒", f."视频时长秒"
+               FROM (
+                   SELECT * FROM "好友_消息"
+                   WHERE "会话编号" = $1
+                   ORDER BY "同步序号" DESC
+                   LIMIT $2
+               ) m
+               JOIN "系统_用户" u ON u."用户编号" = m."发送者编号"
+               LEFT JOIN "媒体_文件" f ON f."媒体编号" = m."媒体编号"
+               ORDER BY m."创建时间", m."消息编号""#,
+        )
+        .bind(会话编号)
+        .bind(限制)
+        .fetch_all(&状态.数据库)
+        .await?
+    };
     Ok(Json(
         记录集
             .iter()
@@ -822,6 +861,7 @@ pub(super) async fn 查询私聊消息(
                 私聊消息视图 {
                     消息编号: 记录.get("消息编号"),
                     会话编号: 记录.get("会话编号"),
+                    同步序号: 记录.get("同步序号"),
                     发送者编号: 记录.get("发送者编号"),
                     发送者昵称: 记录.get("昵称"),
                     客户端消息编号: 记录.get("客户端消息编号"),
@@ -902,6 +942,16 @@ pub(super) async fn 发送私聊消息(
     .await?
     .get("会话编号");
 
+    let 同步序号: i64 = sqlx::query_scalar(
+        r#"UPDATE "好友_会话"
+           SET "最后同步序号" = "最后同步序号" + 1
+           WHERE "会话编号" = $1
+           RETURNING "最后同步序号""#,
+    )
+    .bind(会话编号)
+    .fetch_one(&mut *事务)
+    .await?;
+
     let 新消息编号 = Uuid::new_v4();
     // 媒体消息：先把媒体绑到这条会话上，正文留空时按类型补齐
     let 媒体时长 = match 内容.媒体编号 {
@@ -922,12 +972,12 @@ pub(super) async fn 发送私聊消息(
     let 记录 = sqlx::query(
         r#"INSERT INTO "好友_消息"
            ("消息编号", "会话编号", "发送者编号", "客户端消息编号", "消息类型",
-            "消息正文", "媒体编号")
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
+            "消息正文", "媒体编号", "同步序号")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            ON CONFLICT ("会话编号", "发送者编号", "客户端消息编号") DO UPDATE
              SET "客户端消息编号" = EXCLUDED."客户端消息编号"
            RETURNING "消息编号", "会话编号", "发送者编号", "客户端消息编号",
-                     "消息类型", "消息正文", "媒体编号", "创建时间""#,
+                     "消息类型", "消息正文", "媒体编号", "同步序号", "创建时间""#,
     )
     .bind(新消息编号)
     .bind(会话编号)
@@ -936,6 +986,7 @@ pub(super) async fn 发送私聊消息(
     .bind(消息类型)
     .bind(&正文)
     .bind(内容.媒体编号)
+    .bind(同步序号)
     .fetch_one(&mut *事务)
     .await?;
     let 已有消息类型: String = 记录.get("消息类型");
@@ -1004,6 +1055,7 @@ pub(super) async fn 发送私聊消息(
     Ok(Json(私聊消息视图 {
         消息编号: 记录.get("消息编号"),
         会话编号: 记录.get("会话编号"),
+        同步序号: 记录.get("同步序号"),
         发送者编号: 记录.get("发送者编号"),
         发送者昵称,
         客户端消息编号: 记录.get("客户端消息编号"),

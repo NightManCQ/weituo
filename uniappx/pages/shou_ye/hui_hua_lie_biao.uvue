@@ -704,7 +704,7 @@
 				void 刷新会话列表()
 				return
 			}
-			const 时刻 = new Date(失败消息.创建时间).getTime()
+			const 时刻 = new Date(失败消息.失败时间 || 失败消息.创建时间).getTime()
 			const 可原编号 = !Number.isNaN(时刻)
 				&& Date.now() - 时刻 <= 原编号重发窗口毫秒
 				&& typeof 失败消息.客户端消息编号 === 'string'

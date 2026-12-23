@@ -147,12 +147,20 @@ export type 消息会话恢复结果 = {
 export type 微信消息 = {
   消息编号: string
   会话编号: string
+  同步序号: number
   方向: string
   微信消息序号: number | null
   发送者: string
+  发送者显示名: string
   消息类型: string
   消息正文: string
+  音频地址: string | null
+  语音时长秒: number | null
+  媒体地址: string | null
+  视频时长秒: number | null
   投递状态: string
+  失败原因: string | null
+  客户端消息编号: string | null
   创建时间: string
 }
 
@@ -230,17 +238,28 @@ export type 群消息 = {
   发送者编号: string
   发送者昵称: string
   客户端消息编号: string
+  消息类型: string
   消息正文: string
+  音频地址: string | null
+  语音时长秒: number | null
+  媒体地址: string | null
+  视频时长秒: number | null
   创建时间: string
 }
 
 export type 好友消息 = {
   消息编号: string
   会话编号: string
+  同步序号: number
   发送者编号: string
   发送者昵称: string
   客户端消息编号: string
+  消息类型: string
   消息正文: string
+  音频地址: string | null
+  语音时长秒: number | null
+  媒体地址: string | null
+  视频时长秒: number | null
   创建时间: string
 }
 
@@ -255,6 +274,38 @@ export type 聊天消息 = {
   客户端消息编号: string
   消息正文: string
   创建时间: string
+}
+
+export type 聊天缓存类型 = '好友' | '群聊' | '微信'
+
+export type 聊天缓存写入项 = {
+  消息编号: string
+  客户端消息编号: string | null
+  同步序号: number
+  创建时间: string
+  消息JSON: string
+}
+
+export type 聊天缓存记录 = {
+  归属用户编号: string
+  会话类型: 聊天缓存类型
+  会话编号: string
+  消息编号: string
+  客户端消息编号: string | null
+  同步序号: number
+  创建时间: string
+  消息JSON: string
+}
+
+export type 聊天缓存分页游标 = {
+  同步序号: number
+  创建时间: string
+  消息编号: string
+}
+
+export type 聊天缓存快照 = {
+  消息列表: 聊天缓存记录[]
+  同步序号: number
 }
 
 /** POST /my/friend-requests/{申请编号}/accept 的返回：会话编号来自 好友_会话 表 */

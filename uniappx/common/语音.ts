@@ -11,10 +11,16 @@
  */
 
 import { 获取API地址, 获取令牌 } from './网络'
+import { 持久化待发送媒体 } from './媒体'
+// #ifdef WEB
+import { 保存网页待发送媒体, 读取待发送媒体数据 } from './媒体'
+// #endif
 
 export type 录音结果 = {
 	临时路径 : string
 	时长秒 : number
+	本地媒体路径? : string
+	本地媒体预览地址? : string
 }
 
 // ==================== 播放 ====================
@@ -29,6 +35,7 @@ let 当前结束回调 : () => void = () => {}
  */
 export function 构造媒体地址(音频地址 : string) : string {
 	if (音频地址.startsWith('http://') || 音频地址.startsWith('https://')) return 音频地址
+	if (音频地址.startsWith('blob:') || 音频地址.startsWith('file://') || 音频地址.startsWith('_doc/')) return 音频地址
 	const 主机 = 获取API地址().replace(/\/api\/v1$/, '')
 	const 令牌 = 获取令牌()
 	const 分隔符 = 音频地址.indexOf('?') >= 0 ? '&' : '?'
@@ -258,6 +265,39 @@ export function 停止录音() : Promise<录音结果> {
 
 // ==================== 上传 ====================
 
+/** 录音停止后立即把原始音频存到可跨重启读取的位置。 */
+export function 保存待发送录音(录音 : 录音结果, 客户端消息编号 : string) : Promise<录音结果> {
+	const 媒体 = {
+		类别: '语音',
+		本地路径: 录音.临时路径,
+		文件名: 'voice-' + 客户端消息编号 + '.webm',
+		时长秒: 录音.时长秒
+	}
+
+	// #ifdef APP
+	return 持久化待发送媒体(媒体, 客户端消息编号).then((已保存) => ({
+		...录音,
+		临时路径: 已保存.本地路径,
+		本地媒体路径: 已保存.本地路径,
+		本地媒体预览地址: 已保存.预览地址 || 已保存.本地路径
+	}))
+	// #endif
+
+	// #ifdef WEB
+	const 音频 = 网页录音结果
+	if (音频 == null) return Promise.reject(new Error('没有录音数据'))
+	return 保存网页待发送媒体(媒体, 客户端消息编号, 音频).then((已保存) => {
+		网页录音结果 = null
+		return {
+			...录音,
+			临时路径: 已保存.本地路径,
+			本地媒体路径: 已保存.本地路径,
+			本地媒体预览地址: 已保存.预览地址 || ''
+		}
+	})
+	// #endif
+}
+
 /** 上传一段录音，返回后端分配的媒体编号。 */
 export function 上传语音(临时路径 : string, 时长秒 : number) : Promise<string> {
 	const 接口前缀 = 获取API地址()
@@ -297,41 +337,35 @@ export function 上传语音(临时路径 : string, 时长秒 : number) : Promis
 	// #endif
 
 	// #ifdef WEB
-	// 网页端没有临时文件路径，直接把内存里的音频按裸字节发给后端
-	return new Promise<string>((resolve, reject) => {
-		const 音频 = 网页录音结果
-		if (音频 == null) {
-			reject(new Error('没有录音数据'))
-			return
-		}
-		// 查询参数用英文 duration：部分手机内置浏览器对地址里的中文参数处理不一致，
-		// 后端两个名字都认（时长秒 / duration）
-		fetch(接口前缀 + '/media?duration=' + 时长秒.toString(), {
+	const 音频Promise = 临时路径.startsWith('indexeddb://')
+		? 读取待发送媒体数据(临时路径)
+		: (网页录音结果 == null
+			? Promise.reject(new Error('没有录音数据'))
+			: Promise.resolve(网页录音结果))
+	return 音频Promise.then((音频) => {
+		return fetch(接口前缀 + '/media?duration=' + 时长秒.toString(), {
 			method : 'POST',
 			headers : {
 				'Content-Type' : 音频.type.length > 0 ? 音频.type : 'audio/webm',
 				'Authorization' : 'Bearer ' + 获取令牌(),
 			},
 			body : 音频,
-		}).then((响应) => {
-			if (!响应.ok) {
-				reject(new Error('上传语音失败 (' + 响应.status + ')'))
-				return
-			}
-			return 响应.json()
-		}).then((内容) => {
-			const 报文 = 内容 as UTSJSONObject | null
-			const 数据 = 报文 == null ? null : (报文['数据'] as UTSJSONObject | null)
-			const 媒体编号 = 数据 == null ? null : 数据['媒体编号']
-			if (typeof 媒体编号 == 'string' && (媒体编号 as string).length > 0) {
-				网页录音结果 = null
-				resolve(媒体编号 as string)
-				return
-			}
-			reject(new Error('上传响应里没有媒体编号'))
-		}).catch((原因) => {
-			reject(new Error('上传语音失败，请检查网络'))
 		})
+	}).then((响应) => {
+		if (!响应.ok) throw new Error('上传语音失败 (' + 响应.status + ')')
+		return 响应.json()
+	}).then((内容) => {
+		const 报文 = 内容 as UTSJSONObject
+		const 数据 = 报文['数据'] as UTSJSONObject | null
+		const 媒体编号 = 数据 == null ? null : 数据['媒体编号']
+		if (typeof 媒体编号 == 'string' && (媒体编号 as string).length > 0) {
+			网页录音结果 = null
+			return 媒体编号 as string
+		}
+		throw new Error('上传响应里没有媒体编号')
+	}).catch((原因) => {
+		const 错误 = 原因 as Error
+		return Promise.reject(new Error(错误.message || '上传语音失败，请检查网络'))
 	})
 	// #endif
 }

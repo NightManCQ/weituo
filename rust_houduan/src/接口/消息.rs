@@ -11,6 +11,41 @@ use uuid::Uuid;
 
 use crate::共享::*;
 
+#[cfg(test)]
+mod 同步游标测试 {
+    use super::校验消息同步游标;
+
+    #[test]
+    fn 增量游标允许零并拒绝负数() {
+        assert!(校验消息同步游标(Some(0), None).is_ok());
+        assert!(校验消息同步游标(Some(-1), None).is_err());
+    }
+
+    #[test]
+    fn 群聊历史游标与增量游标不能同时使用() {
+        assert!(校验消息同步游标(Some(1), Some(2)).is_err());
+        assert!(校验消息同步游标(None, Some(2)).is_ok());
+    }
+}
+
+pub(super) fn 校验消息同步游标(
+    after_sequence: Option<i64>,
+    before_sequence: Option<i64>,
+) -> Result<(), 应用错误> {
+    if after_sequence.is_some_and(|序号| 序号 < 0) {
+        return Err(应用错误::请求错误("消息增量游标不能小于零".into()));
+    }
+    if before_sequence.is_some_and(|序号| 序号 < 1) {
+        return Err(应用错误::请求错误("消息序号游标必须大于零".into()));
+    }
+    if after_sequence.is_some() && before_sequence.is_some() {
+        return Err(应用错误::请求错误(
+            "历史游标与增量游标不能同时使用".into(),
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Serialize)]
 pub(super) struct 消息会话视图 {
     pub(super) 会话类型: String,
