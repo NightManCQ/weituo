@@ -34,6 +34,8 @@ pub(crate) struct 应用状态 {
     /// 高德代理每 IP 每分钟上限；None = 不限流（保持历史行为）。
     pub(crate) 高德代理每分钟上限: Option<usize>,
     pub(crate) 代理限流器: 代理限流器,
+    /// 媒体文件（语音等）根目录，上传时按年月在里面建子目录。
+    pub(crate) 媒体目录: std::path::PathBuf,
 }
 
 /// 固定窗口限流器：按 IP 统计一分钟内的请求数。仅在高德代理启用，

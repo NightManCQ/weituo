@@ -115,6 +115,34 @@ fn 签发访问令牌(
     .map_err(|e| 应用错误::内部错误(e.into()))
 }
 
+/// 校验访问令牌并确认账号正常，返回用户编号。
+/// 供无法携带 Authorization 请求头的场景使用（音频播放器直接按地址拉媒体文件）。
+pub(super) async fn 校验令牌取用户编号(
+    状态: &应用状态,
+    令牌: &str,
+) -> Result<Uuid, 应用错误> {
+    let mut 校验规则 = Validation::default();
+    校验规则.required_spec_claims.remove("exp");
+    let 令牌数据 = decode::<令牌声明>(
+        令牌,
+        &DecodingKey::from_secret(状态.令牌密钥.as_bytes()),
+        &校验规则,
+    )
+    .map_err(|_| 应用错误::未授权("访问令牌无效或已过期".into()))?;
+
+    let 账号正常: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM "系统_用户"
+           WHERE "用户编号" = $1 AND "账号状态" = '正常')"#,
+    )
+    .bind(令牌数据.claims.主体)
+    .fetch_one(&状态.数据库)
+    .await?;
+    if !账号正常 {
+        return Err(应用错误::未授权("账号不存在或已停用".into()));
+    }
+    Ok(令牌数据.claims.主体)
+}
+
 /// 用 Argon2 生成密码摘要。每次调用都使用新的随机盐值，
 /// 因此主账号与共生账号密码相同，库里的摘要也不会相同。
 pub(super) fn 生成密码摘要(密码: &str) -> Result<String, 应用错误> {

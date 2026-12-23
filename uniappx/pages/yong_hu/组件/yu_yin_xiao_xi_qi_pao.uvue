@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onUnmounted } from 'vue'
+import { 播放语音, 停止语音 } from '../../../common/语音'
 
 defineOptions({ name: '语音消息气泡' })
 
@@ -8,7 +9,11 @@ const 属性 = defineProps({
   时长: { type: Number, required: true },
   未读: { type: Boolean, default: false },
   发送中: { type: Boolean, default: false },
-  圆角类: { type: String, default: '' }
+  圆角类: { type: String, default: '' },
+  // 后端给的媒体相对地址（/media/编号）；为空时只有演示动画，没有真实声音
+  音频地址: { type: String, default: '' },
+  // 消息是语音但没有音频（例如微信语音没导出成功），点了也放不出声
+  无法播放: { type: Boolean, default: false }
 })
 
 const 触发 = defineEmits([
@@ -18,6 +23,7 @@ const 触发 = defineEmits([
 const 按压 = ref(false);
 const 正在播放 = ref(false);
 const 播放进度 = ref(0);
+const 播放失败 = ref(false);
 let 进度定时器 = null;
 
 const 气泡宽度样式 = computed(() => {
@@ -43,6 +49,7 @@ const 声波柱列表 = computed(() => {
 
 const 显示时长 = computed(() => {
   if (属性.发送中) return '发送中';
+  if (属性.无法播放 || 播放失败.value) return '无法播放';
   if (正在播放.value) {
     const 剩余 = Math.max(1, Math.ceil(属性.时长 * (1 - 播放进度.value)));
     return 剩余 + '"';
@@ -59,12 +66,8 @@ function 停止播放() {
   }
 }
 
-function 切换播放() {
-  if (属性.发送中) return;
-  if (正在播放.value) {
-    停止播放();
-    return;
-  }
+// 没有真实音频的演示数据：只走声波动画，不发声
+function 播放演示动画() {
   正在播放.value = true;
   播放进度.value = 0.05;
   触发('已播放');
@@ -78,7 +81,43 @@ function 切换播放() {
   }, 步进毫秒);
 }
 
-onUnmounted(停止播放);
+function 切换播放() {
+  if (属性.发送中) return;
+  if (正在播放.value) {
+    // 停止语音会回调结束函数，由它复位动画
+    停止语音();
+    停止播放();
+    return;
+  }
+  if (属性.无法播放) return;
+  播放失败.value = false;
+  if (!属性.音频地址) {
+    播放演示动画();
+    return;
+  }
+  正在播放.value = true;
+  播放进度.value = 0;
+  触发('已播放');
+  播放语音(
+    属性.音频地址,
+    (比例) => {
+      播放进度.value = 比例;
+    },
+    () => {
+      停止播放();
+    },
+    () => {
+      停止播放();
+      播放失败.value = true;
+    }
+  );
+}
+
+onUnmounted(() => {
+  // 气泡销毁时如果它正在播，把声音也停掉，否则会一直响到播完
+  if (正在播放.value) 停止语音();
+  停止播放();
+});
 </script>
 
 <template>

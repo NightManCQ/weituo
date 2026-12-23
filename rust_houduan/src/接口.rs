@@ -4,6 +4,8 @@ mod 任务;
 mod 地图;
 #[path = "接口/好友.rs"]
 mod 好友;
+#[path = "接口/媒体.rs"]
+mod 媒体;
 #[path = "接口/微信.rs"]
 mod 微信;
 #[path = "接口/消息.rs"]
@@ -50,6 +52,13 @@ pub(crate) async fn 启动(状态: 应用状态, 配置: 运行配置) -> Result
         .route("/api/v1/auth/register", post(认证::注册用户))
         .route("/api/v1/auth/login", post(认证::登录用户))
         .route("/api/v1/auth/mqtt-token", post(认证::刷新消息令牌))
+        // 媒体：上传走统一 JSON 包装；读取故意放在 /api/v1 之外，
+        // 免得音频二进制被统一响应中间件包成 JSON
+        .route(
+            "/api/v1/media",
+            post(媒体::上传媒体).layer(axum::extract::DefaultBodyLimit::max(媒体::上传请求体上限)),
+        )
+        .route("/media/{media_id}", get(媒体::读取媒体))
         // 微信中转：上行由共生账号上报，下行由主账号回复；补建接口给存量老账号用
         .route("/api/v1/wechat/companion", post(微信::补建共生账号))
         .route("/api/v1/wechat/messages", post(微信::上报微信消息))
@@ -61,7 +70,10 @@ pub(crate) async fn 启动(状态: 应用状态, 配置: 运行配置) -> Result
             "/api/v1/wechat/conversations/{conversation_id}/replies",
             post(微信::提交微信回复),
         )
-        .route("/api/v1/wechat/contacts", post(微信::同步微信联系人).get(微信::查询微信联系人))
+        .route(
+            "/api/v1/wechat/contacts",
+            post(微信::同步微信联系人).get(微信::查询微信联系人),
+        )
         .route("/api/v1/wechat/pending-replies", get(微信::查询待发回复))
         .route(
             "/api/v1/wechat/replies/{reply_id}/result",
@@ -182,6 +194,7 @@ pub(crate) async fn 启动(状态: 应用状态, 配置: 运行配置) -> Result
                 .allow_headers([
                     header::AUTHORIZATION,
                     header::CONTENT_TYPE,
+                    header::RANGE,
                     header::HeaderName::from_static("idempotency-key"),
                 ]),
         )

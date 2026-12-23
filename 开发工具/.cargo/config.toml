@@ -1,0 +1,4 @@
+# 项目路径里带中文时，proc-macro2 的构建脚本清理 probe 目录会失败，
+# 产物目录必须放在纯英文绝对路径下（与 ../微信自动回复/.cargo/config.toml 同理）。
+[build]
+target-dir = "C:/Users/cq/cargo-target-devproxy"

@@ -12,6 +12,9 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::共享::*;
+use crate::接口::媒体::{
+    媒体时长, 构造媒体正文, 构造消息媒体地址, 绑定媒体归属
+};
 
 // ============================================================
 // 请求与响应结构
@@ -50,6 +53,9 @@ pub(super) struct 上报消息 {
     pub(super) 消息类型: String,
     #[serde(rename = "消息正文", alias = "text")]
     pub(super) 消息正文: String,
+    /// 语音、图片、视频消息对应的媒体编号：客户端先上传文件，再随消息一起上报
+    #[serde(rename = "媒体编号", alias = "media_id", default)]
+    pub(super) 媒体编号: Option<Uuid>,
     /// 微信消息原始时间戳（秒）。缺省时用服务端接收时间。
     #[serde(rename = "消息时间戳", alias = "timestamp", default)]
     pub(super) 消息时间戳: Option<i64>,
@@ -57,6 +63,17 @@ pub(super) struct 上报消息 {
 
 fn 默认消息类型() -> String {
     "text".to_owned()
+}
+
+/// 微信链路的消息类型是英文（text / voice / image / video），媒体那套判断用的是中文。
+/// 这里统一成中文好复用媒体逻辑；库里仍按上报的英文原样存，前端也按英文认类型。
+fn 统一消息类型(微信类型: &str) -> &str {
+    match 微信类型 {
+        "voice" => "语音",
+        "image" => "图片",
+        "video" => "视频",
+        _ => "文本",
+    }
 }
 
 #[derive(Serialize)]
@@ -84,6 +101,12 @@ pub(super) struct 微信消息视图 {
     pub(super) 发送者显示名: String,
     pub(super) 消息类型: String,
     pub(super) 消息正文: String,
+    /// 语音消息的播放地址（相对路径，前端拼主机与令牌）；没有音频时为空
+    pub(super) 音频地址: Option<String>,
+    pub(super) 语音时长秒: Option<f64>,
+    /// 图片与视频消息的媒体地址（相对路径，前端拼主机与令牌）；其它类型为空
+    pub(super) 媒体地址: Option<String>,
+    pub(super) 视频时长秒: Option<f64>,
     pub(super) 投递状态: String,
     /// 投递失败原因；成功时为空。前端据此判断能否原编号重发
     pub(super) 失败原因: Option<String>,
@@ -247,9 +270,15 @@ async fn 查询链路内会话(
 fn 组装消息视图(记录: &sqlx::postgres::PgRow) -> 微信消息视图 {
     // 查询消息时 join 出显示名；提交回复的 INSERT RETURNING 没有这一列，回退空串
     let 发送者显示名: String = 记录.try_get("发送者显示名").unwrap_or_default();
-    // 这两列在部分查询里不存在（如历史视图），用 try_get 容错
+    // 这几列在部分查询里不存在（如提交回复的 RETURNING），用 try_get 容错
     let 失败原因: Option<String> = 记录.try_get("失败原因").unwrap_or(None);
     let 客户端消息编号: Option<String> = 记录.try_get("客户端消息编号").unwrap_or(None);
+    let 媒体编号: Option<Uuid> = 记录.try_get("媒体编号").unwrap_or(None);
+    let 语音时长秒: Option<f64> = 记录.try_get("语音时长秒").unwrap_or(None);
+    let 视频时长秒: Option<f64> = 记录.try_get("视频时长秒").unwrap_or(None);
+    let 消息类型: String = 记录.get("消息类型");
+    // 语音走音频地址，图片与视频走媒体地址；库里存的是英文类型，分配地址前统一成中文
+    let 地址 = 构造消息媒体地址(统一消息类型(&消息类型), 媒体编号);
     微信消息视图 {
         消息编号: 记录.get("消息编号"),
         会话编号: 记录.get("会话编号"),
@@ -257,8 +286,12 @@ fn 组装消息视图(记录: &sqlx::postgres::PgRow) -> 微信消息视图 {
         微信消息序号: 记录.get("微信消息序号"),
         发送者: 记录.get("发送者"),
         发送者显示名,
-        消息类型: 记录.get("消息类型"),
+        消息类型,
         消息正文: 记录.get("消息正文"),
+        音频地址: 地址.音频地址,
+        语音时长秒,
+        媒体地址: 地址.媒体地址,
+        视频时长秒,
         投递状态: 记录.get("投递状态"),
         失败原因,
         客户端消息编号,
@@ -328,24 +361,43 @@ pub(super) async fn 上报微信消息(
 
         let mut 本会话新增 = 0usize;
         for 消息 in &会话.消息列表 {
-            let 正文 = 消息.消息正文.trim();
-            // 只处理文本；空正文（图片、语音等）先跳过，后续再接媒体解析
-            if 正文.is_empty() || 正文.chars().count() > 4000 {
+            let 传入正文 = 消息.消息正文.trim();
+            let 消息类型 = 消息.消息类型.trim();
+            let 系统类型 = 统一消息类型(消息类型);
+            // 文本仍要求有正文；语音、图片、视频允许正文为空，由后端按类型补占位
+            if 传入正文.chars().count() > 4000 || (传入正文.is_empty() && 系统类型 == "文本")
+            {
                 continue;
             }
             let 发送者 = 消息.发送者.trim();
-            let 消息类型 = 消息.消息类型.trim();
             let 创建时间 = 消息
                 .消息时间戳
                 .and_then(|秒| DateTime::<Utc>::from_timestamp(秒, 0))
                 .unwrap_or_else(Utc::now);
 
+            // 媒体消息：先把媒体绑到这条链路上，重复上报时已绑到同一目标，直接放行
+            let 媒体时长 = match 消息.媒体编号 {
+                Some(媒体编号) => {
+                    绑定媒体归属(&mut 事务, 媒体编号, 共生编号, "微信链路", 链路编号).await?
+                }
+                None => 媒体时长 {
+                    语音时长秒: None,
+                    视频时长秒: None,
+                },
+            };
+            let 正文 = if 传入正文.is_empty() {
+                构造媒体正文(系统类型, &媒体时长)
+            } else {
+                传入正文.to_owned()
+            };
+            let 地址 = 构造消息媒体地址(系统类型, 消息.媒体编号);
+
             // local_id 唯一：重复上报命中冲突后不产生新记录，也就不会重复发事件
             let 记录 = sqlx::query(
                 r#"INSERT INTO "微信_消息"
                    ("消息编号", "会话编号", "方向", "微信消息序号", "发送者",
-                    "消息类型", "消息正文", "投递状态", "创建时间")
-                   VALUES ($1, $2, '微信来信', $3, $4, $5, $6, '已送达', $7)
+                    "消息类型", "消息正文", "媒体编号", "投递状态", "创建时间")
+                   VALUES ($1, $2, '微信来信', $3, $4, $5, $6, $7, '已送达', $8)
                    ON CONFLICT ("会话编号", "微信消息序号") DO NOTHING
                    RETURNING "消息编号""#,
             )
@@ -354,7 +406,8 @@ pub(super) async fn 上报微信消息(
             .bind(消息.微信消息序号)
             .bind(发送者)
             .bind(消息类型)
-            .bind(正文)
+            .bind(&正文)
+            .bind(消息.媒体编号)
             .bind(创建时间)
             .fetch_optional(&mut *事务)
             .await?;
@@ -379,7 +432,11 @@ pub(super) async fn 上报微信消息(
                     "微信消息序号": 消息.微信消息序号,
                     "发送者": 发送者,
                     "消息类型": 消息类型,
-                    "消息正文": 正文,
+                    "消息正文": &正文,
+                    "音频地址": 地址.音频地址,
+                    "语音时长秒": 媒体时长.语音时长秒,
+                    "媒体地址": 地址.媒体地址,
+                    "视频时长秒": 媒体时长.视频时长秒,
                     "创建时间": 创建时间
                 }
             });
@@ -453,7 +510,8 @@ pub(super) async fn 查询微信会话消息(
     let 记录集 = sqlx::query(
         r#"SELECT m."消息编号", m."会话编号", m."方向", m."微信消息序号",
                   m."发送者", m."消息类型", m."消息正文", m."投递状态", m."创建时间",
-                  m."失败原因", m."客户端消息编号",
+                  m."失败原因", m."客户端消息编号", m."媒体编号",
+                  f."语音时长秒", f."视频时长秒",
                   COALESCE(c."显示名", '') AS "发送者显示名"
            FROM (
                SELECT * FROM "微信_消息"
@@ -463,6 +521,7 @@ pub(super) async fn 查询微信会话消息(
            ) m
            LEFT JOIN "微信_联系人" c
              ON c."链路编号" = $3 AND c."微信标识" = m."发送者"
+           LEFT JOIN "媒体_文件" f ON f."媒体编号" = m."媒体编号"
            ORDER BY m."创建时间", m."消息编号""#,
     )
     .bind(会话编号)
@@ -571,7 +630,10 @@ pub(super) async fn 提交微信回复(
         // 回执丢失会停在「待发送」。因此带明确失败原因的失败即确定性失败。
         // 窗口 2 分钟：超过则要求前端换新编号，保留旧失败记录供审计。
         let 可原编号重投 = 旧状态 == "发送失败"
-            && 旧原因.as_deref().map(|值| !值.trim().is_empty()).unwrap_or(false)
+            && 旧原因
+                .as_deref()
+                .map(|值| !值.trim().is_empty())
+                .unwrap_or(false)
             && Utc::now().signed_duration_since(旧创建时间) <= chrono::Duration::minutes(2);
 
         if 可原编号重投 {
@@ -589,8 +651,14 @@ pub(super) async fn 提交微信回复(
 
             // 共生主题：让中转重新执行发送
             let (共生编号, 共生事件, _, _) = 构造回复事件(
-                旧编号, 会话编号, &微信会话标识, &微信会话名称,
-                &主账号昵称, 正文, 旧创建时间, true,
+                旧编号,
+                会话编号,
+                &微信会话标识,
+                &微信会话名称,
+                &主账号昵称,
+                正文,
+                旧创建时间,
+                true,
             );
             sqlx::query(
                 r#"INSERT INTO "事务发件箱" ("事件编号", "事件类型", "主题", "事件内容")
@@ -673,8 +741,14 @@ pub(super) async fn 提交微信回复(
         .await?;
 
         let (共生编号, 共生事件, 页面编号, 页面事件) = 构造回复事件(
-            新编号, 会话编号, &微信会话标识, &微信会话名称,
-            &主账号昵称, 正文, 创建时间, false,
+            新编号,
+            会话编号,
+            &微信会话标识,
+            &微信会话名称,
+            &主账号昵称,
+            正文,
+            创建时间,
+            false,
         );
         for (事件编号, 主题, 事件) in [
             (共生编号, 构造微信中转主题(共生账号编号), 共生事件),
@@ -990,7 +1064,7 @@ pub(super) async fn 查询微信联系人(
 
 #[cfg(test)]
 mod 微信请求测试 {
-    use super::{联系人条目, 上报微信消息请求, 微信回复请求};
+    use super::{上报微信消息请求, 微信回复请求, 联系人条目};
 
     #[test]
     fn 上报请求同时接受中文字段与英文别名() {
@@ -1021,6 +1095,21 @@ mod 微信请求测试 {
         assert_eq!(消息.消息类型, "text");
         assert_eq!(消息.消息时间戳, None);
         assert_eq!(消息.发送者, "");
+        assert_eq!(消息.媒体编号, None);
+    }
+
+    #[test]
+    fn 语音上报可带媒体编号() {
+        let 媒体编号 = uuid::Uuid::new_v4();
+        let 原文 = format!(
+            r#"{{"会话列表":[{{"微信会话标识":"wxid_a","微信会话名称":"张三",
+            "消息列表":[{{"微信消息序号":7,"消息类型":"voice","消息正文":"[语音消息]",
+            "媒体编号":"{媒体编号}"}}]}}]}}"#
+        );
+        let 请求: 上报微信消息请求 = serde_json::from_str(&原文).expect("语音上报应能解析");
+        let 消息 = &请求.会话列表[0].消息列表[0];
+        assert_eq!(消息.消息类型, "voice");
+        assert_eq!(消息.媒体编号, Some(媒体编号));
     }
 
     fn 造联系人(昵称: &str, 备注: &str, 显示名: &str) -> 联系人条目 {
@@ -1037,7 +1126,10 @@ mod 微信请求测试 {
 
     #[test]
     fn 显示名按备注昵称显示名优先级取值() {
-        assert_eq!(super::计算显示名(&造联系人("昵称", "备注", "旧显示名")), "备注");
+        assert_eq!(
+            super::计算显示名(&造联系人("昵称", "备注", "旧显示名")),
+            "备注"
+        );
         assert_eq!(super::计算显示名(&造联系人("昵称", "", "旧显示名")), "昵称");
         assert_eq!(super::计算显示名(&造联系人("", "", "旧显示名")), "旧显示名");
         assert_eq!(super::计算显示名(&造联系人("", "", "")), "wxid_a");

@@ -51,15 +51,23 @@ function 预览图片(索引) {
     @touchstart="按压索引 = 0"
     @touchend="按压索引 = -1"
     @touchcancel="按压索引 = -1"
-    @click="预览图片(0)"
   >
-    <view class="tu_pian_pu_man" :class="主图.色块类 || 'se_kuai_lan'">
+    <!-- 有真实视频地址就直接可播；没有地址（媒体已过期）退回色块占位 -->
+    <video
+      v-if="主图.地址"
+      :src="主图.地址"
+      class="shi_pin_bo_fang_qi"
+      :controls="true"
+      :show-center-play-btn="true"
+      object-fit="contain"
+    ></video>
+    <view v-else class="tu_pian_pu_man" :class="主图.色块类 || 'se_kuai_lan'">
       <view class="shi_pin_bo_fang_an_niu">
         <zi-ti-tu-biao class="tu_biao_22 yan_se_bai" 名称="play_arrow"></zi-ti-tu-biao>
       </view>
     </view>
-    <view class="shi_pin_shi_chang_jiao_biao">
-      <text class="wen_ben_biao_qian_xiao yan_se_bai deng_kuan_shu_zi">{{ 主图.时长 || '00:15' }}</text>
+    <view v-if="主图.时长" class="shi_pin_shi_chang_jiao_biao">
+      <text class="wen_ben_biao_qian_xiao yan_se_bai deng_kuan_shu_zi">{{ 主图.时长 }}</text>
     </view>
   </view>
   <view
@@ -74,7 +82,13 @@ function 预览图片(索引) {
     @touchcancel="按压索引 = -1"
     @click="预览图片(0)"
   >
-    <view class="tu_pian_pu_man" :class="主图.色块类 || 'se_kuai_lv'">
+    <image
+      v-if="主图.地址"
+      :src="主图.地址"
+      mode="aspectFill"
+      class="tu_pian_pu_man"
+    ></image>
+    <view v-else class="tu_pian_pu_man" :class="主图.色块类 || 'se_kuai_lv'">
       <text class="wen_ben_biao_qian_zhong yan_se_zhu_se">{{ 主图.描述 }}</text>
     </view>
     <view v-if="主图.角标" class="tu_pian_jiao_biao_you_xia">
@@ -94,7 +108,13 @@ function 预览图片(索引) {
       @touchcancel="按压索引 = -1"
       @click="预览图片(0)"
     >
-      <view class="tu_pian_pu_man" :class="主图.色块类 || 'se_kuai_lv'">
+      <image
+        v-if="主图.地址"
+        :src="主图.地址"
+        mode="aspectFill"
+        class="tu_pian_pu_man"
+      ></image>
+      <view v-else class="tu_pian_pu_man" :class="主图.色块类 || 'se_kuai_lv'">
         <text class="wen_ben_biao_qian_zhong yan_se_zhu_se">{{ 主图.描述 }}</text>
       </view>
       <view v-if="主图.角标" class="tu_pian_jiao_biao_you_xia">
@@ -116,7 +136,13 @@ function 预览图片(索引) {
         :data-key="图片.描述"
         @click="预览缩略图事件"
       >
-        <view class="tu_pian_pu_man" :class="图片.色块类 || 'se_kuai_lan'"></view>
+        <image
+          v-if="图片.地址"
+          :src="图片.地址"
+          mode="aspectFill"
+          class="tu_pian_pu_man"
+        ></image>
+        <view v-else class="tu_pian_pu_man" :class="图片.色块类 || 'se_kuai_lan'"></view>
         <view v-if="图片.角标" class="tu_pian_jiao_biao_zuo_xia">
           <text class="wen_ben_biao_qian_xiao yan_se_zhu_wen">{{ 图片.角标 }}</text>
         </view>
@@ -292,6 +318,14 @@ function 预览图片(索引) {
   height: 44px;
   border-radius: 9999px;
   background-color: rgba(25, 28, 27, 0.56);
+}
+
+/* 真实视频铺满气泡，控件由 video 组件自己画 */
+.shi_pin_bo_fang_qi {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  background-color: #191C1B;
 }
 
 .shi_pin_shi_chang_jiao_biao {

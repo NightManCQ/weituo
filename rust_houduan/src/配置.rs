@@ -1,4 +1,4 @@
-use std::{env, net::SocketAddr};
+use std::{env, net::SocketAddr, path::PathBuf};
 
 use anyhow::{Context, Result};
 
@@ -20,6 +20,8 @@ pub(crate) struct 运行配置 {
     pub(crate) 高德代理来源白名单: Vec<String>,
     /// 高德代理每 IP 每分钟请求上限。不配置=不限流，保持历史行为。
     pub(crate) 高德代理每分钟上限: Option<usize>,
+    /// 媒体文件（语音等）根目录。相对路径按进程工作目录解析，默认落在后端项目目录下。
+    pub(crate) 媒体目录: PathBuf,
 }
 
 impl 运行配置 {
@@ -80,6 +82,11 @@ impl 运行配置 {
                 })
                 .transpose()?
                 .filter(|上限| *上限 > 0),
+            媒体目录: env::var("MEDIA_DIR")
+                .ok()
+                .filter(|值| !值.trim().is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("媒体")),
         })
     }
 }

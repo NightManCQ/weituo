@@ -28,7 +28,10 @@ const 单实例互斥体名: &str = "Local\\WechatAutoReplyConsole_SingleInstanc
 /// 调用方应当直接退出，避免开出第二个窗口。
 /// 返回的 Mutex 句柄必须一直持有到进程结束，所以由 main 保管。
 unsafe fn 抢单实例锁() -> Result<Option<windows::Win32::Foundation::HANDLE>, String> {
-    let 名称: Vec<u16> = 单实例互斥体名.encode_utf16().chain(std::iter::once(0)).collect();
+    let 名称: Vec<u16> = 单实例互斥体名
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
     let 句柄 = CreateMutexW(None, true, windows::core::PCWSTR(名称.as_ptr()))
         .map_err(|e| format!("创建单实例互斥体失败: {e}"))?;
     let 已存在 = windows::Win32::Foundation::GetLastError() == ERROR_ALREADY_EXISTS;
@@ -44,7 +47,10 @@ unsafe fn 抢单实例锁() -> Result<Option<windows::Win32::Foundation::HANDLE>
 /// 把已经存在的控制台窗口切到前台，方便用户找到它。
 fn 激活已有控制台窗口() {
     unsafe {
-        let 标题: Vec<u16> = "微信自动回复控制台".encode_utf16().chain(std::iter::once(0)).collect();
+        let 标题: Vec<u16> = "微信自动回复控制台"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
         let 句柄 = FindWindowW(None, windows::core::PCWSTR(标题.as_ptr()));
         if let Ok(h) = 句柄 {
             if !h.is_invalid() {
@@ -68,9 +74,48 @@ struct 窗口配置 {
     接口地址: String,
     #[serde(default = "默认MQTT地址")]
     MQTT地址: String,
+    /// 可选的开发自签 CA 证书路径；生产留空，分发包不带任何证书
+    #[serde(default)]
+    CA证书路径: Option<String>,
     /// 保留 env.yml 里的其余字段，写回时原样带回去
     #[serde(flatten)]
     其余: serde_yaml::Mapping,
+}
+
+impl 窗口配置 {
+    /// 构造 HTTP 客户端，按需加载开发 CA；留空时走系统/内置根证书。
+    fn 构建客户端(&self, 超时: std::time::Duration) -> Result<reqwest::blocking::Client, String> {
+        let mut 构建器 = reqwest::blocking::Client::builder().timeout(超时);
+        if let Some(路径) = self
+            .CA证书路径
+            .as_deref()
+            .map(str::trim)
+            .filter(|值| !值.is_empty())
+        {
+            let 实际路径 = if std::path::Path::new(路径).is_absolute() {
+                std::path::PathBuf::from(路径)
+            } else {
+                let 程序目录 = std::env::current_exe()
+                    .ok()
+                    .and_then(|程序| 程序.parent().map(std::path::Path::to_path_buf));
+                let 候选 = 程序目录.as_ref().map(|目录| 目录.join(路径));
+                match 候选 {
+                    Some(候选) if 候选.exists() => 候选,
+                    _ => std::env::current_dir()
+                        .map(|目录| 目录.join(路径))
+                        .unwrap_or_else(|_| std::path::PathBuf::from(路径)),
+                }
+            };
+            let 字节 = std::fs::read(&实际路径)
+                .map_err(|e| format!("读取 CA 证书 {} 失败: {e}", 实际路径.display()))?;
+            let 证书 = reqwest::Certificate::from_pem(&字节)
+                .map_err(|e| format!("解析开发 CA 证书失败: {e}"))?;
+            构建器 = 构建器.add_root_certificate(证书);
+        }
+        构建器
+            .build()
+            .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))
+    }
 }
 
 fn 默认MQTT地址() -> String {
@@ -147,9 +192,11 @@ fn 读本地联系人(程序目录: &Path) -> Result<Vec<联系人>, String> {
     let mut 语句 = 连接
         // local_type=1 且 verify_flag=0 才是微信「朋友」；local_type=3 是群聊成员，
         // 数量能到 4000+，早期只按 delete_flag 过滤会把它们全当个人显示出来。
-        .prepare("SELECT username, nick_name, remark, alias, big_head_url, small_head_url \
+        .prepare(
+            "SELECT username, nick_name, remark, alias, big_head_url, small_head_url \
                   FROM contact WHERE delete_flag = 0 AND local_type = 1 AND verify_flag = 0 \
-                  AND username NOT LIKE '%@chatroom' AND username NOT LIKE 'gh_%'")
+                  AND username NOT LIKE '%@chatroom' AND username NOT LIKE 'gh_%'",
+        )
         .map_err(|e| format!("查询联系人失败: {e}"))?;
     let 行集 = 语句
         .query_map([], |行| {
@@ -280,11 +327,9 @@ struct 已同步条目 {
     微信标识: String,
 }
 
-fn 登录(接口地址: &str, 账号: &str, 密码: &str) -> Result<String, String> {
-    let 客户端 = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
+fn 登录(配置: &窗口配置, 账号: &str, 密码: &str) -> Result<String, String> {
+    let 接口地址 = 配置.接口地址.trim_end_matches('/');
+    let 客户端 = 配置.构建客户端(std::time::Duration::from_secs(10))?;
     let 响应 = 客户端
         .post(format!("{接口地址}/auth/login"))
         .json(&serde_json::json!({"login_name": 账号, "password": 密码}))
@@ -300,12 +345,10 @@ fn 登录(接口地址: &str, 账号: &str, 密码: &str) -> Result<String, Stri
 }
 
 fn 查已同步(
-    接口地址: &str, 令牌: &str
+    配置: &窗口配置, 令牌: &str
 ) -> Result<std::collections::HashSet<String>, String> {
-    let 客户端 = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-        .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
+    let 接口地址 = 配置.接口地址.trim_end_matches('/');
+    let 客户端 = 配置.构建客户端(std::time::Duration::from_secs(15))?;
     let 文本 = 客户端
         .get(format!("{接口地址}/wechat/contacts"))
         .bearer_auth(令牌)
@@ -319,12 +362,10 @@ fn 查已同步(
 }
 
 fn 上传联系人(
-    接口地址: &str, 令牌: &str, 列表: &[联系人上传]
+    配置: &窗口配置, 令牌: &str, 列表: &[联系人上传]
 ) -> Result<usize, String> {
-    let 客户端 = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
-        .build()
-        .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
+    let 接口地址 = 配置.接口地址.trim_end_matches('/');
+    let 客户端 = 配置.构建客户端(std::time::Duration::from_secs(60))?;
     let 文本 = 客户端
         .post(format!("{接口地址}/wechat/contacts"))
         .bearer_auth(令牌)
@@ -579,11 +620,11 @@ impl 控制台 {
 
     fn 触发登录(&mut self) {
         self.保存配置();
-        let 接口 = self.输入接口.trim().trim_end_matches('/').to_owned();
         let 账号 = self.输入账号.trim().to_owned();
         let 密码 = self.输入密码.clone();
         self.提示 = "正在登录…".to_owned();
-        self.派发后台(move || 后台消息::登录完成(登录(&接口, &账号, &密码)));
+        let 配置 = self.配置.clone();
+        self.派发后台(move || 后台消息::登录完成(登录(&配置, &账号, &密码)));
     }
 
     fn 加载联系人(&mut self) {
@@ -591,7 +632,7 @@ impl 控制台 {
             self.提示 = "请先登录".to_owned();
             return;
         };
-        let 接口 = self.输入接口.trim().trim_end_matches('/').to_owned();
+        let 配置 = self.配置.clone();
         let 程序目录 = self.程序目录.clone();
         self.加载中 = true;
         self.提示 = "正在读取本地联系人…".to_owned();
@@ -602,7 +643,7 @@ impl 控制台 {
                 Err(错误) => return 后台消息::联系人加载完成(Err(错误)),
             };
             // 第二步：查后端已同步的 wxid，做对比标记
-            let 已同步 = match 查已同步(&接口, &令牌) {
+            let 已同步 = match 查已同步(&配置, &令牌) {
                 Ok(集合) => 集合,
                 Err(错误) => return 后台消息::联系人加载完成(Err(错误)),
             };
@@ -619,7 +660,7 @@ impl 控制台 {
             self.待弹出同步结果 = true;
             return;
         };
-        let 接口 = self.输入接口.trim().trim_end_matches('/').to_owned();
+        let 配置 = self.配置.clone();
         let 待同步: Vec<联系人上传> = self
             .联系人列表
             .iter()
@@ -642,7 +683,7 @@ impl 控制台 {
         }
         self.加载中 = true;
         self.提示 = format!("正在同步 {} 条…", 待同步.len());
-        self.派发后台(move || 后台消息::同步完成(上传联系人(&接口, &令牌, &待同步)));
+        self.派发后台(move || 后台消息::同步完成(上传联系人(&配置, &令牌, &待同步)));
     }
 }
 
@@ -783,7 +824,11 @@ impl 控制台 {
             ui.list(总数).row_height(28).h(300).show(|ui, 行| {
                 let 原序 = 命中下标[行];
                 let 人 = &self.联系人列表[原序];
-                let 状态 = if 人.已同步 { "已同步" } else { "未同步" };
+                let 状态 = if 人.已同步 {
+                    "已同步"
+                } else {
+                    "未同步"
+                };
                 ui.checkbox(
                     &mut self.勾选[原序],
                     format_args!("{}  [{}]  {}", 人.展示名(), 状态, 人.类型),
@@ -906,13 +951,12 @@ fn 联调自检() -> Result<(), cpui::Error> {
         .expect("请在项目目录运行，找不到 env.yml");
     let 程序目录 = 配置路径.parent().unwrap().to_path_buf();
     let 配置 = 窗口配置::读取(&配置路径).expect("读取配置失败");
-    let 接口 = 配置.接口地址.trim_end_matches('/');
 
-    let 令牌 = 登录(接口, &配置.账号, &配置.密码).expect("登录失败");
+    let 令牌 = 登录(&配置, &配置.账号, &配置.密码).expect("登录失败");
     println!("登录成功，令牌长度 {}", 令牌.len());
 
     let 列表 = 读本地联系人(&程序目录).expect("读联系人失败");
-    let 已同步 = 查已同步(接口, &令牌).expect("查已同步失败");
+    let 已同步 = 查已同步(&配置, &令牌).expect("查已同步失败");
     println!("本地联系人 {}，后端已同步 {}", 列表.len(), 已同步.len());
 
     let 目标 = 列表
@@ -930,10 +974,10 @@ fn 联调自检() -> Result<(), cpui::Error> {
         头像地址: 目标.头像地址.clone(),
         类型: 目标.类型.clone(),
     }];
-    let 条数 = 上传联系人(接口, &令牌, &上传).expect("上传失败");
+    let 条数 = 上传联系人(&配置, &令牌, &上传).expect("上传失败");
     println!("同步成功 {条数} 条");
 
-    let 复核 = 查已同步(接口, &令牌).expect("复核失败");
+    let 复核 = 查已同步(&配置, &令牌).expect("复核失败");
     println!(
         "复核：{} 已在后端 = {}",
         目标.微信标识,

@@ -1,0 +1,15 @@
+[package]
+name = "开发反代"
+version = "0.1.0"
+edition = "2021"
+
+# 本机开发反向代理，等价于生产服务器上 nginx 的 http{} + stream{}：
+#   - 5175：HTTP + WebSocket Upgrade（wss://.../mqtt -> EMQX 8083）
+#   - 8883：原生 MQTT over TLS 透传（mqtts://... -> EMQX 1883）
+# 只做 TLS 终止 + 字节透传，不解析 MQTT 或 WebSocket 业务报文。
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+tokio-rustls = "0.26"
+rustls = "0.23"
+rustls-pemfile = "2"

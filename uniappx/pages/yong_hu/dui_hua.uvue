@@ -3,6 +3,9 @@ import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from
 import { onLoad } from '@dcloudio/uni-app'
 import { 发送请求, 读取当前用户, 创建编号 } from '../../common/网络'
 import { 订阅实时事件 } from '../../common/实时'
+import { 开始录音 as 开始真实录音, 停止录音 as 停止真实录音, 上传语音, 构造媒体地址 } from '../../common/语音'
+import { 选择图片, 选择视频, 上传媒体文件 } from '../../common/媒体'
+import type { 选中的媒体 } from '../../common/媒体'
 import { 设置当前打开会话, 清除当前打开会话, 清零会话新消息条数, 更新会话最近消息 } from '../../状态/会话列表'
 import ZhiDingWeiTuoLan from './组件/zhi_ding_wei_tuo_lan.uvue'
 import QunGongGaoKaPian from './组件/qun_gong_gao_ka_pian.uvue'
@@ -16,7 +19,7 @@ import WeiTuoJieSuanKaPian from './组件/wei_tuo_jie_suan_ka_pian.uvue'
 
 // ==================== 真实会话（从会话列表、联系人、委托页带参数进入时启用） ====================
 // 没带参数直接打开本页时，下面这些都保持空，页面继续显示设计稿演示数据。
-// 后端只有文本消息，所以真实会话里只会出现「文本」消息块。
+// 真实会话里目前只有「文本」与「语音」两种消息块。
 const 真实模式 = ref(false);
 const 真实会话编号 = ref('');   // 好友会话编号；群聊与委托群聊时等于群组编号；微信会话时是微信_会话.会话编号
 const 真实目标编号 = ref('');   // 好友的用户编号：发私聊消息必须用它，后端按好友关系查会话
@@ -75,6 +78,7 @@ const 成员搜索词 = ref('');
 
 const 私聊工具栏 = [
   { 键: '相册', 标签: '相册图片', 图标: 'image', 颜色类: 'yan_se_zhu_se' },
+  { 键: '视频', 标签: '相册视频', 图标: 'videocam', 颜色类: 'yan_se_zhu_se' },
   { 键: '转账', 标签: '转账积分', 图标: 'paid', 颜色类: 'yan_se_shen_cheng' },
   { 键: '红包', 标签: '红包', 图标: 'redeem', 颜色类: 'yan_se_wei_xian' },
   { 键: '语音通话', 标签: '语音通话', 图标: 'call', 颜色类: 'yan_se_zhu_se' },
@@ -83,6 +87,7 @@ const 私聊工具栏 = [
 
 const 群聊工具栏 = [
   { 键: '相册', 标签: '相册图片', 图标: 'image', 颜色类: 'yan_se_zhu_se' },
+  { 键: '视频', 标签: '相册视频', 图标: 'videocam', 颜色类: 'yan_se_zhu_se' },
   { 键: '转账', 标签: '转账积分', 图标: 'paid', 颜色类: 'yan_se_shen_cheng' },
   { 键: '红包', 标签: '红包', 图标: 'redeem', 颜色类: 'yan_se_wei_xian' },
   { 键: '群投票', 标签: '群投票', 图标: 'how_to_vote', 颜色类: 'yan_se_zhu_se' }
@@ -1021,6 +1026,11 @@ function 切换表情面板() {
 }
 
 function 切换语音模式() {
+  // 微信链路的回复要经过微信 UI 自动化，暂时只有文字通道：语音按钮保留原样，但不让它进入录音态
+  if (是微信会话.value && !是否语音模式.value) {
+    显示轻提示('微信会话暂只支持发送文字');
+    return;
+  }
   是否来自语音转文字.value = false;
   是否语音模式.value = !是否语音模式.value;
   if (是否语音模式.value) {
@@ -1238,11 +1248,61 @@ function 转换微信消息(消息) {
     发送者编号: 是我发的 ? 我的用户编号.value : '微信:' + 消息.发送者,
     发送者昵称: 是我发的 ? 消息.发送者 : 显示名,
     消息正文: 消息.消息正文,
+    // 微信语音用英文 voice；图片是 image、视频是 video，媒体地址与视频时长由后端 join 媒体表给出
+    消息类型: 消息.消息类型 || 'text',
+    音频地址: 消息.音频地址 || '',
+    语音时长秒: 消息.语音时长秒,
+    媒体地址: 消息.媒体地址 || '',
+    视频时长秒: 消息.视频时长秒,
     创建时间: 消息.创建时间,
     客户端消息编号: 消息.客户端消息编号 || null,
     投递状态: 消息.投递状态,
     失败原因: 消息.失败原因 || ''
   };
+}
+
+// 判断一条后端消息是不是语音。系统内好友/群聊用中文「语音」，微信链路用英文 voice。
+function 是语音消息(消息) {
+  return 消息.消息类型 === '语音' || 消息.消息类型 === 'voice';
+}
+
+// 图片与视频同理：中文来自好友/群聊接口，英文来自微信链路
+function 是图片消息(消息) {
+  return 消息.消息类型 === '图片' || 消息.消息类型 === 'image';
+}
+
+function 是视频消息(消息) {
+  return 消息.消息类型 === '视频' || 消息.消息类型 === 'video';
+}
+
+// 视频气泡右下角的时长，形如 00:12；拿不到时长就不显示
+function 媒体时长文本(时长秒) {
+  const 秒数 = Number(时长秒);
+  if (!Number.isFinite(秒数) || 秒数 <= 0) return '';
+  const 整秒 = Math.round(秒数);
+  const 分 = Math.floor(整秒 / 60);
+  const 秒 = 整秒 % 60;
+  return (分 < 10 ? '0' + 分 : '' + 分) + ':' + (秒 < 10 ? '0' + 秒 : '' + 秒);
+}
+
+// 图片或视频消息合成一个「图集」气泡：一条消息只带一个媒体，所以列表固定一项
+function 构造媒体气泡项(消息) {
+  const 是视频 = 是视频消息(消息);
+  const 地址 = 消息.媒体地址 || '';
+  return {
+    地址: 地址.length > 0 ? 构造媒体地址(地址) : '',
+    媒体类型: 是视频 ? '视频' : '图片',
+    时长: 是视频 ? 媒体时长文本(消息.视频时长秒) : '',
+    // 地址为空说明媒体没导出成功（微信里那条还在手机本地），显示占位而不是空白
+    描述: 地址.length > 0 ? '' : '媒体已过期'
+  };
+}
+
+// 语音气泡上显示的秒数：后端没给时长（音频没导出成功）时按 1 秒兜底，气泡宽度才不会塌
+function 语音秒数(消息) {
+  const 秒 = Number(消息.语音时长秒);
+  if (!Number.isFinite(秒) || 秒 <= 0) return 1;
+  return Math.max(1, Math.round(秒));
 }
 
 // 把后端消息列表转成模板用的消息流：时间条 + 对方消息组 / 我的消息组
@@ -1281,8 +1341,14 @@ function 构建消息流(消息列表) {
     当前组.消息块.push({
       // 编号带上投递状态和重发标记：任一变化，:key 就变，uni-app x 才会重画这个气泡
       编号: 消息.消息编号 + '#' + (消息.投递状态 == null ? '' : 消息.投递状态) + (消息.已重试 === true ? '#重试' : ''),
-      类型: '文本',
+      类型: 是语音消息(消息) ? '语音' : ((是图片消息(消息) || 是视频消息(消息)) ? '图集' : '文本'),
       文本段: [{ 文本: 消息.消息正文 }],
+      // 语音气泡需要的三个字段：秒数、音频地址、能不能放
+      时长: 语音秒数(消息),
+      音频地址: 消息.音频地址 || '',
+      无法播放: 是语音消息(消息) && !(消息.音频地址 || ''),
+      // 图集气泡只需要一个媒体项，图片和视频共用一个结构
+      图片列表: (是图片消息(消息) || 是视频消息(消息)) ? [构造媒体气泡项(消息)] : [],
       真实消息编号: 消息.消息编号,
       客户端消息编号: 消息.客户端消息编号,
       创建时间: 消息.创建时间,
@@ -1607,6 +1673,11 @@ function 处理微信实时事件(事件, 数据) {
       方向: '主人回复',
       发送者: typeof 数据['发送者'] === 'string' ? 数据['发送者'] : 我的用户编号.value,
       消息正文: typeof 数据['消息正文'] === 'string' ? 数据['消息正文'] : '',
+      消息类型: typeof 数据['消息类型'] === 'string' ? 数据['消息类型'] : 'text',
+      音频地址: typeof 数据['音频地址'] === 'string' ? 数据['音频地址'] : '',
+      语音时长秒: 数据['语音时长秒'],
+      媒体地址: typeof 数据['媒体地址'] === 'string' ? 数据['媒体地址'] : '',
+      视频时长秒: 数据['视频时长秒'],
       投递状态: typeof 数据['投递状态'] === 'string' ? 数据['投递状态'] : '待发送',
       创建时间: typeof 数据['创建时间'] === 'string' ? 数据['创建时间'] : new Date().toISOString()
     }));
@@ -1622,6 +1693,11 @@ function 处理微信实时事件(事件, 数据) {
       方向: '微信来信',
       发送者: typeof 数据['发送者'] === 'string' ? 数据['发送者'] : '',
       消息正文: typeof 数据['消息正文'] === 'string' ? 数据['消息正文'] : '',
+      消息类型: typeof 数据['消息类型'] === 'string' ? 数据['消息类型'] : 'text',
+      音频地址: typeof 数据['音频地址'] === 'string' ? 数据['音频地址'] : '',
+      语音时长秒: 数据['语音时长秒'],
+      媒体地址: typeof 数据['媒体地址'] === 'string' ? 数据['媒体地址'] : '',
+      视频时长秒: 数据['视频时长秒'],
       投递状态: '已送达',
       创建时间: typeof 数据['创建时间'] === 'string' ? 数据['创建时间'] : new Date().toISOString()
     }));
@@ -1677,6 +1753,11 @@ let 语音起始纵坐标 = 0;
 let 缓存立即发送矩形 = null;
 let 缓存转文字矩形 = null;
 
+// 长按阈值：手指按住超过这个时间才算「按住说话」，单击不会开始录音。
+// 太短容易误触（点一下就录一段空语音发出去），太长又显得迟钝，300 毫秒比较顺手。
+const 长按阈值毫秒 = 300;
+let 语音长按定时器 = null;
+
 /** 录音期间两个提示块位置固定，按下时量一次并缓存，滑动时只做数值比较 */
 function 测量语音提示块() {
   缓存立即发送矩形 = null;
@@ -1685,8 +1766,11 @@ function 测量语音提示块() {
     .select('.yu_yin_ti_shi_li_ji_fa_song').boundingClientRect()
     .select('.yu_yin_ti_shi_zhuan_wen_zi').boundingClientRect()
     .exec((结果) => {
-      缓存立即发送矩形 = 结果[0];
-      缓存转文字矩形 = 结果[1];
+      // 提示块还没渲染出来时查询结果可能是空的，直接取下标会抛
+      // 「Cannot read properties of undefined」，这里先判空
+      if (结果 == null) return;
+      缓存立即发送矩形 = 结果.length > 0 ? 结果[0] : null;
+      缓存转文字矩形 = 结果.length > 1 ? 结果[1] : null;
     });
 }
 
@@ -1707,6 +1791,10 @@ function 判定语音动作(横坐标, 纵坐标) {
 }
 
 function 语音按下开始(事件) {
+  if (是微信会话.value) {
+    显示轻提示('微信会话暂只支持发送文字');
+    return;
+  }
   if (是否正在录音.value) return;
   是否取消录音.value = false;
   语音手势动作.value = 'fa_song';
@@ -1714,16 +1802,23 @@ function 语音按下开始(事件) {
   缓存转文字矩形 = null;
   const 坐标 = 获取指针坐标(事件);
   语音起始纵坐标 = 坐标.y;
-  开始录音();
-  // 提示块在录音开始后才渲染出来，等这一帧再量一次，动画结束后再补量一次
-  nextTick(() => {
-    测量语音提示块();
-  });
-  if (语音提示测量定时器 != null) clearTimeout(语音提示测量定时器);
-  语音提示测量定时器 = setTimeout(() => {
-    语音提示测量定时器 = null;
-    测量语音提示块();
-  }, 260);
+
+  // 单击不算：先起一个定时器，手指按住够久才真的开始录音。
+  // 手指提前抬起时 语音松开结束 会把这个定时器清掉，不会留下半截录音。
+  if (语音长按定时器 != null) clearTimeout(语音长按定时器);
+  语音长按定时器 = setTimeout(() => {
+    语音长按定时器 = null;
+    开始录音();
+    // 提示块在录音开始后才渲染出来，等这一帧再量一次，动画结束后再补量一次
+    nextTick(() => {
+      测量语音提示块();
+    });
+    if (语音提示测量定时器 != null) clearTimeout(语音提示测量定时器);
+    语音提示测量定时器 = setTimeout(() => {
+      语音提示测量定时器 = null;
+      测量语音提示块();
+    }, 260);
+  }, 长按阈值毫秒);
 }
 
 function 语音滑动移动(事件) {
@@ -1733,6 +1828,18 @@ function 语音滑动移动(事件) {
 }
 
 function 语音松开结束() {
+  // 手指提前抬起：还没到长按阈值，不录音也不发送，只提示一下怎么用
+  if (语音长按定时器 != null) {
+    clearTimeout(语音长按定时器);
+    语音长按定时器 = null;
+    忽略语音后点击收起 = true;
+    setTimeout(() => {
+      忽略语音后点击收起 = false;
+    }, 120);
+    显示轻提示('请长按说话');
+    return;
+  }
+
   if (语音提示测量定时器 != null) {
     clearTimeout(语音提示测量定时器);
     语音提示测量定时器 = null;
@@ -1749,9 +1856,9 @@ function 语音松开结束() {
       停止录音(false);
       是否来自语音转文字.value = true;
       是否语音模式.value = false;
-      输入草稿.value = '语音转文字成功';
       聚焦输入框();
-      显示轻提示('语音转文字成功');
+      // 转文字功能保留入口但不做：录音直接丢弃，不假装转出了文字
+      显示轻提示('语音转文字暂未开放，录音已取消');
     } else if (当前动作 === 'li_ji_fa_song') {
       停止录音(true);
       显示轻提示('已立即发送语音');
@@ -1773,28 +1880,84 @@ function 开始录音() {
   录音定时器 = setInterval(() => {
     录音秒数.value += 1;
   }, 1000);
+  // 演示页不碰麦克风，保持设计稿的假数据行为
+  if (!真实模式.value) return;
+  开始真实录音().catch((原因) => {
+    是否正在录音.value = false;
+    if (录音定时器) {
+      clearInterval(录音定时器);
+      录音定时器 = null;
+    }
+    显示轻提示(原因 != null && 原因.message != null ? 原因.message : '无法开始录音');
+  });
 }
 
-function 停止录音(是否发送) {
+async function 停止录音(是否发送) {
   if (!是否正在录音.value) return;
   是否正在录音.value = false;
   if (录音定时器) {
     clearInterval(录音定时器);
     录音定时器 = null;
   }
+
+  if (!真实模式.value) {
+    if (!是否发送) return;
+    const 时长 = Math.max(2, 录音秒数.value);
+    const 语音块 = reactive({ 编号: '语音-' + Date.now(), 类型: '语音', 时长, 发送中: true });
+    追加我的消息块(语音块);
+    setTimeout(() => {
+      语音块.发送中 = false;
+    }, 650);
+    return;
+  }
+
+  // 真实会话：先让录音器交出文件，再决定发不发（取消就只是丢掉这段录音）
+  let 录音;
+  try {
+    录音 = await 停止真实录音();
+  } catch (原因) {
+    显示轻提示(原因 != null && 原因.message != null ? 原因.message : '录音失败');
+    return;
+  }
   if (!是否发送) return;
-
-  const 时长 = Math.max(2, 录音秒数.value);
-  const 语音块 = reactive({ 编号: '语音-' + Date.now(), 类型: '语音', 时长, 发送中: true });
-  追加我的消息块(语音块);
-
-  setTimeout(() => {
-    语音块.发送中 = false;
-  }, 650);
+  await 发送语音消息(录音);
 }
 
-function 点击工具项(工具) {
-  if (工具.键 === '相册') {
+// 语音消息：先上传音频拿媒体编号，再发一条带媒体的语音消息。
+// 上传和落库期间先上屏一个「发送中」气泡，用户松手后立刻有反馈。
+async function 发送语音消息(录音) {
+  const 客户端消息编号 = 创建编号();
+  const 路径 = 当前聊天类型.value === '私聊'
+    ? '/my/friends/' + 真实目标编号.value + '/messages'
+    : '/groups/' + 真实会话编号.value + '/messages';
+  追加我的消息块(reactive({
+    编号: '语音-' + 客户端消息编号,
+    类型: '语音',
+    时长: Math.max(1, Math.round(录音.时长秒)),
+    音频地址: '',
+    发送中: true
+  }));
+
+  try {
+    const 媒体编号 = await 上传语音(录音.临时路径, 录音.时长秒);
+    const 消息 = await 发送请求(路径, {
+      method: 'POST',
+      data: { 客户端消息编号, 消息正文: '', 消息类型: '语音', 媒体编号 }
+    });
+    // 真实消息上屏时消息流会整体重建，临时气泡随之消失
+    追加聊天消息(消息);
+  } catch (原因) {
+    显示轻提示(原因 != null && 原因.message != null ? 原因.message : '语音发送失败');
+    // 把「发送中」气泡清掉，否则用户会以为还在发
+    同步当前消息流();
+  }
+}
+
+// 打开相册或视频：选好文件后上传再发消息。
+// 图片支持多选，一张图发一条消息（后端一条消息只带一个媒体），与微信行为一致。
+async function 选择并发送媒体(类别) {
+  if (!真实模式.value) {
+    // 演示态保持设计稿的假数据行为，不碰相册
     追加我的消息块({
       编号: '图集-' + Date.now(),
       类型: '图集',
@@ -1802,8 +1965,79 @@ function 点击工具项(工具) {
         { 色块类: 'se_kuai_lv', 描述: '参考图', 角标: '参考图' }
       ]
     });
+    显示轻提示(类别 === '视频' ? '已发送相册视频' : '已发送相册图片');
+    return;
+  }
+
+  // 微信链路的回复要经过微信 UI 自动化，目前只打通了文字，图片视频还没有发送通道
+  if (是微信会话.value) {
+    显示轻提示('微信会话暂只支持发送文字');
+    return;
+  }
+
+  if (发送中.value) return;
+
+  let 选中列表 : 选中的媒体[] = [];
+  try {
+    选中列表 = 类别 === '视频' ? await 选择视频() : await 选择图片();
+  } catch (原因) {
+    显示轻提示(原因 != null && 原因.message != null ? 原因.message : '选择文件失败');
+    return;
+  }
+  if (选中列表.length === 0) return;
+
+  发送中.value = true;
+  try {
+    for (const 媒体 of 选中列表) {
+      await 发送媒体消息(媒体);
+    }
+  } finally {
+    发送中.value = false;
+  }
+}
+
+// 单张图片或单个视频：先上传拿媒体编号，再发一条带媒体的消息。
+// 上传和落库期间先上屏一个「发送中」气泡，用本地文件直接预览，用户立刻有反馈。
+async function 发送媒体消息(媒体) {
+  const 客户端消息编号 = 创建编号();
+  const 路径 = 当前聊天类型.value === '私聊'
+    ? '/my/friends/' + 真实目标编号.value + '/messages'
+    : '/groups/' + 真实会话编号.value + '/messages';
+  const 是视频 = 媒体.类别 === '视频';
+
+  追加我的消息块(reactive({
+    编号: '图集-' + 客户端消息编号,
+    类型: '图集',
+    发送中: true,
+    图片列表: [{
+      地址: 媒体.本地路径,
+      媒体类型: 是视频 ? '视频' : '图片',
+      时长: 是视频 ? 媒体时长文本(媒体.时长秒) : ''
+    }]
+  }));
+
+  try {
+    const 媒体编号 = await 上传媒体文件(媒体);
+    const 消息 = await 发送请求(路径, {
+      method: 'POST',
+      data: { 客户端消息编号, 消息正文: '', 消息类型: 媒体.类别, 媒体编号 }
+    });
+    // 真实消息上屏时消息流会整体重建，临时气泡随之消失
+    追加聊天消息(消息);
+  } catch (原因) {
+    显示轻提示(原因 != null && 原因.message != null ? 原因.message : '发送失败');
+    // 把「发送中」气泡清掉，否则用户会以为还在发
+    同步当前消息流();
+  }
+}
+
+function 点击工具项(工具) {
+  if (工具.键 === '相册') {
     是否打开抽屉.value = false;
-    显示轻提示('已发送相册图片');
+    void 选择并发送媒体('图片');
+  } else if (工具.键 === '视频') {
+    是否打开抽屉.value = false;
+    void 选择并发送媒体('视频');
   } else if (工具.键 === '转账') {
     是否打开抽屉.value = false;
     成员搜索词.value = '';
@@ -2622,6 +2856,8 @@ onUnmounted(() => {
               :时长="消息块.时长"
               :未读="消息块.未读"
               :发送中="false"
+              :音频地址="消息块.音频地址 || ''"
+              :无法播放="!!消息块.无法播放"
               :圆角类="获取队列圆角类(条目.消息块, 消息块, false)"
               @已播放="消息块.未读 = false"
             ></YuYinXiaoXiQiPao>
@@ -2759,6 +2995,8 @@ onUnmounted(() => {
               :时长="消息块.时长"
               :未读="false"
               :发送中="!!消息块.发送中"
+              :音频地址="消息块.音频地址 || ''"
+              :无法播放="!!消息块.无法播放"
               :圆角类="获取队列圆角类(条目.消息块, 消息块, true)"
             ></YuYinXiaoXiQiPao>
 
@@ -2917,6 +3155,8 @@ onUnmounted(() => {
           class="an_zhu_shuo_hua_an_niu"
           :class="[是否语音模式 ? 'an_zhu_shuo_hua_xian' : '', 是否取消录音 ? 'an_zhu_shuo_hua_qu_xiao' : (是否正在录音 ? 'an_zhu_shuo_hua_ji_huo' : '')]"
           @mousedown="语音按下开始($event)"
+          @mouseup="语音松开结束"
+          @mouseleave="语音松开结束"
           @touchstart.prevent="语音按下开始($event)"
           @touchmove.prevent="语音滑动移动($event)"
           @touchend.prevent="语音松开结束"
@@ -3653,16 +3893,33 @@ onUnmounted(() => {
     <view class="da_tu_yu_lan_ka">
       <view
         class="da_tu_yu_lan_tu"
-        :class="当前预览图.色块类 || 'se_kuai_lv'"
+        :class="当前预览图.地址 ? '' : (当前预览图.色块类 || 'se_kuai_lv')"
         @click.stop="大图预览.图片列表.length > 1 && 切换大图(1)"
       >
-        <view v-if="当前预览图.媒体类型 === '视频'" class="shi_pin_bo_fang_an_niu jj_b_6">
-          <zi-ti-tu-biao class="tu_biao_22 yan_se_bai" 名称="play_arrow"></zi-ti-tu-biao>
-        </view>
-        <text class="wen_ben_biao_ti_xiao yan_se_zhu_wen">{{ 当前预览图.描述 || (当前预览图.媒体类型 === '视频' ? '视频占位' : '图片占位') }}</text>
-        <text v-if="当前预览图.媒体类型 === '视频' && 当前预览图.时长" class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi jj_t_6">
-          时长 {{ 当前预览图.时长 }}
-        </text>
+        <!-- 真实图片直接铺满；视频给播放器，占位数据仍按原来的色块展示 -->
+        <image
+          v-if="当前预览图.地址 && 当前预览图.媒体类型 !== '视频'"
+          :src="当前预览图.地址"
+          mode="aspectFit"
+          class="da_tu_yu_lan_mei_ti"
+        ></image>
+        <video
+          v-else-if="当前预览图.地址"
+          :src="当前预览图.地址"
+          class="da_tu_yu_lan_mei_ti"
+          :controls="true"
+          :autoplay="true"
+          object-fit="contain"
+        ></video>
+        <template v-else>
+          <view v-if="当前预览图.媒体类型 === '视频'" class="shi_pin_bo_fang_an_niu jj_b_6">
+            <zi-ti-tu-biao class="tu_biao_22 yan_se_bai" 名称="play_arrow"></zi-ti-tu-biao>
+          </view>
+          <text class="wen_ben_biao_ti_xiao yan_se_zhu_wen">{{ 当前预览图.描述 || (当前预览图.媒体类型 === '视频' ? '视频占位' : '图片占位') }}</text>
+          <text v-if="当前预览图.媒体类型 === '视频' && 当前预览图.时长" class="wen_ben_biao_qian_xiao yan_se_ci_wen deng_kuan_shu_zi jj_t_6">
+            时长 {{ 当前预览图.时长 }}
+          </text>
+        </template>
       </view>
       <view v-if="大图预览.图片列表.length > 1" class="heng_pai dui_qi_zhong ju_zhong jj_t_12">
         <text class="wen_ben_biao_qian_zhong yan_se_bai deng_kuan_shu_zi">
@@ -5399,6 +5656,14 @@ onUnmounted(() => {
   border-radius: 12px;
   padding: 16px;
   box-sizing: border-box;
+}
+
+/* 预览里的真实图片与视频：铺满卡片、不留内边距 */
+.da_tu_yu_lan_mei_ti {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  background-color: #191C1B;
 }
 
 .tong_hua_an_niu_52 {

@@ -45,8 +45,9 @@ function 解析MQTT载荷(载荷: string | ArrayBuffer | undefined): Record<stri
   return 内容 as Record<string, unknown>;
 }
 
-// 只有 Android App 走原生 TCP(mqtt://host:1883)；微信小程序在 Android 真机上
-// getSystemInfoSync().platform 同样是 "android"，不能用 platform 区分，必须用条件编译。
+// 微信小程序在 Android 真机上 getSystemInfoSync().platform 同样是 "android"，
+// 不能用 platform 区分，必须用条件编译。这里只用于决定断线重连策略：
+// 原生插件自己管理重连，Web/小程序由本模块兜底重连；连接地址三端统一走全局.ts。
 function 是安卓应用(): boolean {
   let 结果 = false;
   // #ifdef APP-ANDROID
@@ -57,16 +58,18 @@ function 是安卓应用(): boolean {
 
 /**
  * 把配置里的 MQTT 地址规范成插件可用的完整 URL。
- * 兼容两种写法：完整 URL（ws://host:8083/mqtt）和旧的 `://host` 片段。
- * 注意 EMQX 的 WebSocket 8083 监听器默认路径是 /mqtt，不是 /wss。
+ * Web 与 App（Android/iOS）统一使用 状态/全局.ts 定义的地址，都经反代入口：
+ *   - 开发环境：本机反代 wss://192.168.1.105:5175/mqtt
+ *   - 生产环境：宝塔 nginx wss://域名/mqtt
+ * Web 插件走 WebSocket 连接，App 插件走原生 MQTT over WSS，地址完全一致。
+ * 兼容旧的 `://host` 片段写法，自动补成 wss://host:5175/mqtt。
  */
 function 构造MQTT地址(原始地址: string): string {
   let 地址 = 原始地址.trim();
-  if (地址.startsWith("://")) 地址 = 地址.slice(3);
-  const 主机 = 地址.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/\/.*$/, "").split(":")[0];
-  if (是安卓应用()) return "mqtt://" + 主机 + ":1883";
+  if (地址.startsWith("://")) 地址 = "wss://" + 地址.slice(3);
   if (/^wss?:\/\//i.test(地址)) return 地址;
-  return "ws://" + 主机 + ":8083/mqtt";
+  const 主机 = 地址.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/\/.*$/, "").split(":")[0];
+  return "wss://" + 主机 + ":5175/mqtt";
 }
 
 function 通知关闭时重连() {
@@ -159,10 +162,10 @@ async function 连接() {
       if (令牌 == "") return;
       当前身份键 = `${用户信息.用户编号}:${令牌}`;
 
-      // 地址来自全局变量（登录页必填）；没填就不连，避免拼出 ws://:8083/mqtt 这种空主机地址
+      // 地址来自全局变量（登录页必填）；没填就不连，避免拼出空主机地址
       const 原始MQTT地址 = MQTT地址.value.trim();
       if (原始MQTT地址.length == 0) return;
-      // Web 走 WebSocket(路径 /mqtt)，Android App 原生插件走 mqtt://host:1883
+      // Web 走 WebSocket，App 走原生 MQTT over WSS，都从 状态/全局.ts 的地址经反代连接
       const 地址 = 构造MQTT地址(原始MQTT地址);
 
       await emqxMqtt.连接({

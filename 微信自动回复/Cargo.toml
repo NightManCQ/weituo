@@ -36,6 +36,10 @@ serde_yaml = "0.9"
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }
 rumqttc = "0.25"
+# 可选开发自签 CA 与 mqtts 传输层：生产环境不配置 CA证书路径时走系统/内置根证书
+rustls = "0.23"
+rustls-pemfile = "2"
+rustls-native-certs = "0.8"
 # 图形控制台：纯 Rust 原生 UI + 只读打开 MCP 的明文联系人缓存库
 cpui = "0.4.3"
 rusqlite = { version = "0.32", features = ["bundled"] }

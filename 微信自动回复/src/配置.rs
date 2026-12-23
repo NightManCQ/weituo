@@ -18,9 +18,14 @@ pub struct 运行配置 {
     pub 密码: String,
     /// 后端接口根地址，例如 http://192.168.1.103:8080/api/v1
     pub 接口地址: String,
-    /// MQTT broker 地址，例如 mqtt://192.168.1.103:1883
+    /// MQTT broker 地址，例如 mqtts://192.168.1.105:8883
     #[serde(default = "默认MQTT地址")]
     pub MQTT地址: String,
+    /// 可选的开发自签 CA 证书路径（相对程序目录解析）。
+    /// 开发环境填本地反代的 开发根CA.pem，让 https / mqtts 走同一份信任根；
+    /// 生产环境留空即可走系统/内置根证书，分发包不带任何证书。
+    #[serde(default)]
+    pub CA证书路径: Option<String>,
     /// 微信读取 MCP 最小运行单元的目录（必须与程序同目录）
     #[serde(default = "默认MCP目录")]
     pub MCP目录: String,
@@ -119,4 +124,64 @@ pub fn 解析相对路径(原始: &str) -> PathBuf {
     程序目录
         .map(|目录| 目录.join(路径))
         .unwrap_or_else(|| 路径.to_path_buf())
+}
+
+/// 读取可选的开发自签 CA 证书内容；未配置时返回 None，表示走默认信任根。
+pub fn 读取开发CA(路径: Option<&str>) -> Result<Option<Vec<u8>>, String> {
+    let Some(原始) = 路径.map(str::trim).filter(|值| !值.is_empty()) else {
+        return Ok(None);
+    };
+    let 实际路径 = 解析相对路径(原始);
+    let 字节 = std::fs::read(&实际路径)
+        .map_err(|错误| format!("读取 CA 证书 {} 失败: {错误}", 实际路径.display()))?;
+    if 字节.is_empty() {
+        return Err(format!("CA 证书 {} 是空文件", 实际路径.display()));
+    }
+    Ok(Some(字节))
+}
+
+/// 构造异步 HTTP 客户端，按需要加载开发 CA。
+pub fn 构建异步客户端(
+    开发CA: Option<&[u8]>,
+    超时: std::time::Duration,
+) -> Result<reqwest::Client, String> {
+    let mut 构建器 = reqwest::Client::builder().timeout(超时);
+    if let Some(字节) = 开发CA {
+        let 证书 = reqwest::Certificate::from_pem(字节)
+            .map_err(|错误| format!("解析开发 CA 证书失败: {错误}"))?;
+        构建器 = 构建器.add_root_certificate(证书);
+    }
+    构建器
+        .build()
+        .map_err(|错误| format!("创建 HTTP 客户端失败: {错误}"))
+}
+
+/// 构造 rustls 客户端配置：开发加载指定 CA，生产使用系统/内置根证书。
+pub fn 构建TLS客户端配置(开发CA: Option<&[u8]>) -> Result<rustls::ClientConfig, String> {
+    let 提供者 = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut 根库 = rustls::RootCertStore::empty();
+    match 开发CA {
+        Some(字节) => {
+            let 证书列表: Vec<_> = rustls_pemfile::certs(&mut std::io::BufReader::new(字节))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|错误| format!("解析开发 CA 证书失败: {错误}"))?;
+            if 证书列表.is_empty() {
+                return Err("开发 CA 证书里没有 PEM 证书".to_owned());
+            }
+            for 证书 in 证书列表 {
+                根库
+                    .add(证书)
+                    .map_err(|错误| format!("加入开发 CA 信任根失败: {错误}"))?;
+            }
+        }
+        None => {
+            let 系统根 = rustls_native_certs::load_native_certs();
+            根库.add_parsable_certificates(系统根.certs);
+        }
+    }
+    Ok(rustls::ClientConfig::builder_with_provider(提供者)
+        .with_safe_default_protocol_versions()
+        .map_err(|错误| format!("设置 TLS 协议版本失败: {错误}"))?
+        .with_root_certificates(根库)
+        .with_no_client_auth())
 }

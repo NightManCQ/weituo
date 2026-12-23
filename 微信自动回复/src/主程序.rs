@@ -20,10 +20,14 @@
 
 #[path = "中转.rs"]
 mod 中转;
+#[path = "媒体导出.rs"]
+mod 媒体导出;
 #[path = "实例.rs"]
 mod 实例;
 #[path = "微信读取.rs"]
 mod 微信读取;
+#[path = "语音导出.rs"]
+mod 语音导出;
 #[path = "配置.rs"]
 mod 配置;
 

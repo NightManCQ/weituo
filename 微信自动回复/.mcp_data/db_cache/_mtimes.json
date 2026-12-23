@@ -1,0 +1,32 @@
+{
+  "hardlink/hardlink.db": {
+    "db_mt": 1798038105.464047,
+    "db_sz": 155648,
+    "wal_mt": 1798038105.4650474,
+    "wal_sz": 515032,
+    "wal_s1": 2524783411,
+    "wal_s2": 2393897049,
+    "wal_end": 515032,
+    "path": "C:\\Users\\cq\\Documents\\gong_zuo\\jiaz_kz\\renwu_xitong\\\u5fae\u4fe1\u81ea\u52a8\u56de\u590d\\.mcp_data\\db_cache\\hardlink_061366a341a7.db"
+  },
+  "message/media_0.db": {
+    "db_mt": 1798036694.9886823,
+    "db_sz": 8835072,
+    "wal_mt": 1798036694.989683,
+    "wal_sz": 2278392,
+    "wal_s1": 786337649,
+    "wal_s2": 2388328104,
+    "wal_end": 2278392,
+    "path": ".mcp_data\\db_cache\\media_0_4602f3df8eae.db"
+  },
+  "message/message_0.db": {
+    "db_mt": 1798038149.3683014,
+    "db_sz": 8314880,
+    "wal_mt": 1798038149.3703022,
+    "wal_sz": 4194304,
+    "wal_s1": 3619681106,
+    "wal_s2": 4006543474,
+    "wal_end": 4194192,
+    "path": "C:\\Users\\cq\\Documents\\gong_zuo\\jiaz_kz\\renwu_xitong\\\u5fae\u4fe1\u81ea\u52a8\u56de\u590d\\.mcp_data\\db_cache\\message_0_170fb82914dc.db"
+  }
+}

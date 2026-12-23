@@ -14,10 +14,12 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc as 标准通道;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rumqttc::{AsyncClient, Event, MqttOptions, Packet, QoS};
+use rumqttc::{AsyncClient, Event, MqttOptions, Packet, QoS, Transport};
 use serde_json::{json, Value};
 
+use crate::媒体导出::媒体导出器;
 use crate::微信读取::微信读取;
+use crate::语音导出::语音导出器;
 use crate::配置::{self, 运行配置};
 
 /// 交给主线程发送的一条回复
@@ -64,11 +66,8 @@ struct 后端连接 {
 }
 
 impl 后端连接 {
-    fn 新建(运行配置: &运行配置) -> Result<Self, String> {
-        let 客户端 = reqwest::Client::builder()
-            .timeout(Duration::from_secs(20))
-            .build()
-            .map_err(|错误| format!("创建 HTTP 客户端失败: {错误}"))?;
+    fn 新建(运行配置: &运行配置, 开发CA: Option<Vec<u8>>) -> Result<Self, String> {
+        let 客户端 = 配置::构建异步客户端(开发CA.as_deref(), Duration::from_secs(20))?;
         Ok(后端连接 {
             客户端,
             接口地址: 运行配置.接口地址.trim_end_matches('/').to_owned(),
@@ -282,6 +281,38 @@ async fn 跳过历史建立游标(
     Ok(会话数)
 }
 
+/// 上游消息类型 -> 中转上报的 (类型, 正文)。
+/// 视频暂不支持中转，直接以文字消息告知对方，不进入媒体导出与占位降级流程。
+fn 规范化消息(消息类型: &str, 正文: &str) -> Option<(&'static str, String)> {
+    if 消息类型 == "video" {
+        return Some(("text", "对方给你发了一个视频, 暂不支持视频消息".to_owned()));
+    }
+    // 只做文本、语音、图片；表情、文件、链接等先跳过
+    let 上报类型: &'static str = match 消息类型 {
+        "text" => "text",
+        "voice" => "voice",
+        "image" => "image",
+        _ => return None,
+    };
+    let 正文 = 正文.trim();
+    if 上报类型 == "text" && 正文.is_empty() {
+        return None;
+    }
+    // 媒体消息的正文上游只给占位（「[语音消息]」「[图片]」），
+    // 真正的文件由导出脚本在上报前补上；导出失败时前端按占位展示
+    let 正文 = if 正文.is_empty() {
+        match 上报类型 {
+            "voice" => "[语音消息]",
+            "image" => "[图片]",
+            _ => "",
+        }
+        .to_owned()
+    } else {
+        正文.to_owned()
+    };
+    Some((上报类型, 正文))
+}
+
 ///
 /// 稳态下每轮只有一次列会话调用，只有真的来了消息才会去解密读取，
 /// 这样监听全部会话也不会把成本放大到会话数量级。
@@ -350,29 +381,29 @@ async fn 采集微信一轮(
             if 序号 <= 已接收最大序号 {
                 continue;
             }
-            // 目前只做文本，先把流程跑通
-            if 消息["type"].as_str().unwrap_or("") != "text" {
-                continue;
-            }
-            let 正文 = 消息["text"].as_str().unwrap_or("").trim().to_owned();
-            if 正文.is_empty() {
-                continue;
-            }
+            let 消息类型 = 消息["type"].as_str().unwrap_or("");
+            let 原始正文 = 消息["text"].as_str().unwrap_or("");
             // 上游把自己发的消息显示成「我」，不回灌，否则回复发出去后
             // 下一轮又被当成新消息，形成回声循环
             if 消息["sender"].as_str().unwrap_or("") == "我" {
                 continue;
             }
-            if 是本程序刚发出的(&标识, &正文, 已发出) {
+            if 消息类型 == "text"
+                && (原始正文.trim().is_empty()
+                    || 是本程序刚发出的(&标识, 原始正文.trim(), 已发出))
+            {
                 continue;
             }
+            let Some((上报类型, 正文)) = 规范化消息(消息类型, 原始正文) else {
+                continue;
+            };
             // 私聊场景发送者就是对方本人，chat_id 即对方 wxid，终身不变。
             // 上游的 sender 是显示名（备注/昵称），改个名字就断链，不能用。
             // 只处理私聊（群聊在上面跳过），所以这里直接用标识当发送者身份。
             新消息.push(json!({
                 "local_id": 序号,
                 "sender": 标识,
-                "type": "text",
+                "type": 上报类型,
                 "text": 正文,
                 "timestamp": 消息["timestamp"].as_i64()
             }));
@@ -395,13 +426,449 @@ async fn 采集微信一轮(
     })
 }
 
+/// 已上传媒体的缓存：会话标识 -> 消息序号 -> 后端媒体编号。
+/// 只在这一轮进程内有效，够用且不落盘。
+type 媒体缓存表 = HashMap<String, HashMap<i64, String>>;
+
+/// 本机确实没有媒体文件、重试也不会成功的（会话标识, 消息序号）。
+/// 这些消息降级为占位文本上报，避免一个缺失文件把整个会话永久卡住。
+type 降级媒体表 = HashSet<(String, i64)>;
+type 告警时刻表 = HashMap<String, u64>;
+/// 可恢复失败的首次时刻：超过 30 分钟仍恢复不了就降级，避免永久卡住会话
+type 重试起点表 = HashMap<(String, i64), u64>;
+const 媒体降级宽限秒: u64 = 30 * 60;
+
+/// 同一会话的媒体告警 30 秒内最多打印一次，避免持续抖动时刷屏。
+fn 节流告警(会话: &str, 时刻表: &mut 告警时刻表, 内容: &str) {
+    let 现在 = 当前秒();
+    let 上次 = 时刻表.get(会话).copied().unwrap_or(0);
+    if 现在.saturating_sub(上次) >= 30 {
+        时刻表.insert(会话.to_owned(), 现在);
+        eprintln!("{内容}");
+    }
+}
+
+/// 记录一次可恢复失败；超过宽限期则转为降级，返回是否仍需暂缓该会话。
+fn 记录可重试失败(
+    标识: &str,
+    序号: i64,
+    原因: &str,
+    重试起点: &mut 重试起点表,
+    降级媒体: &mut 降级媒体表,
+    告警时刻: &mut 告警时刻表,
+) -> bool {
+    let 键 = (标识.to_owned(), 序号);
+    let 现在 = 当前秒();
+    let 首次 = *重试起点.entry(键.clone()).or_insert(现在);
+    if 现在.saturating_sub(首次) >= 媒体降级宽限秒 {
+        重试起点.remove(&键);
+        if 降级媒体.insert(键) {
+            eprintln!(
+                "[媒体] 会话={标识} 序号={序号} 导出持续失败超过 30 分钟，降级为占位文本上报: {原因}"
+            );
+        }
+        return false;
+    }
+    节流告警(
+        标识,
+        告警时刻,
+        &format!("[媒体] 会话={标识} 序号={序号} 导出失败（可重试）: {原因}"),
+    );
+    true
+}
+
+/// 把降级媒体改成占位文本，并清掉可能残留的 media_id。
+fn 应用媒体降级(待上报: &mut [Value], 降级媒体: &降级媒体表) {
+    for 会话 in 待上报.iter_mut() {
+        let 标识 = 会话["chat_id"].as_str().unwrap_or("").to_owned();
+        let Some(消息数组) = 会话["messages"].as_array_mut() else {
+            continue;
+        };
+        for 消息 in 消息数组.iter_mut() {
+            let Some(序号) = 消息["local_id"].as_i64() else {
+                continue;
+            };
+            if !降级媒体.contains(&(标识.clone(), 序号)) {
+                continue;
+            }
+            let 占位 = match 消息["type"].as_str().unwrap_or("") {
+                "image" => "[图片（本机未下载）]",
+                "video" => "[视频（本机未下载）]",
+                "voice" => "[语音消息]",
+                _ => continue,
+            };
+            消息["text"] = json!(占位);
+            if let Some(对象) = 消息.as_object_mut() {
+                对象.remove("media_id");
+            }
+        }
+    }
+}
+
+/// 把消息缺的媒体补上：导出文件 → 上传拿媒体编号 → 写回消息体。
+/// 可恢复的失败（脚本异常、上传失败）暂缓上报该会话并节流告警；
+/// 本机确实没有文件的永久缺失降级为占位文本，让会话与游标正常推进。
+/// 缓存按（会话标识, 消息序号）记住已上传的编号，同一批消息重报时直接复用，
+/// 不会反复上传同一个文件。
+async fn 补齐媒体(
+    后端: &后端连接,
+    语音导出器: &语音导出器,
+    图片视频导出器: &媒体导出器,
+    待上报: &mut [Value],
+    媒体缓存: &mut 媒体缓存表,
+    降级媒体: &mut 降级媒体表,
+    告警时刻: &mut 告警时刻表,
+    重试起点: &mut 重试起点表,
+) -> HashSet<String> {
+    let mut 未就绪会话 = HashSet::new();
+
+    // 第一遍只读：按会话分别收集还缺音频的语音、还缺文件的图片视频
+    let mut 待导出语音: Vec<(String, Vec<i64>)> = Vec::new();
+    let mut 待导出图片视频: Vec<(String, Vec<i64>)> = Vec::new();
+    for 会话 in 待上报.iter() {
+        let 标识 = 会话["chat_id"].as_str().unwrap_or("").to_owned();
+        if 标识.is_empty() {
+            continue;
+        }
+        let 已缓存 = 媒体缓存.get(&标识);
+        let mut 缺语音 = Vec::new();
+        let mut 缺图片视频 = Vec::new();
+        let 消息数组 = 会话["messages"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        for 消息 in 消息数组 {
+            let Some(序号) = 消息["local_id"].as_i64() else {
+                continue;
+            };
+            if 已缓存.is_some_and(|表| 表.contains_key(&序号))
+                || 降级媒体.contains(&(标识.clone(), 序号))
+            {
+                continue;
+            }
+            match 消息["type"].as_str().unwrap_or("") {
+                "voice" => 缺语音.push(序号),
+                "image" | "video" => 缺图片视频.push(序号),
+                _ => {}
+            }
+        }
+        if !缺语音.is_empty() {
+            待导出语音.push((标识.clone(), 缺语音));
+        }
+        if !缺图片视频.is_empty() {
+            待导出图片视频.push((标识, 缺图片视频));
+        }
+    }
+
+    // 语音：导出 WAV 后按音频上传
+    for (标识, 序号列表) in 待导出语音 {
+        match 语音导出器.导出(&标识, &序号列表).await {
+            Ok(列表) => {
+                let 成功序号: HashSet<i64> = 列表.iter().map(|条目| 条目.序号).collect();
+                for 条目 in 列表 {
+                    match 上传媒体(后端, &条目.路径, "audio/wav", 条目.时长秒).await
+                    {
+                        Ok(媒体编号) => {
+                            媒体缓存
+                                .entry(标识.clone())
+                                .or_default()
+                                .insert(条目.序号, 媒体编号);
+                            // 传完就删本地临时文件
+                            let _ = std::fs::remove_file(&条目.路径);
+                        }
+                        Err(错误) => 节流告警(
+                            &标识,
+                            告警时刻,
+                            &format!("[语音] 上传失败 会话={标识} 序号={}: {错误}", 条目.序号),
+                        ),
+                    }
+                }
+                // 导出脚本没给出文件的语音：不阻塞会话，但记住不再重复尝试
+                for 序号 in &序号列表 {
+                    if !成功序号.contains(序号) {
+                        降级媒体.insert((标识.clone(), *序号));
+                        节流告警(
+                            &标识,
+                            告警时刻,
+                            &format!("[语音] 会话={标识} 序号={序号} 本机没有这条语音，降级为占位文本上报"),
+                        );
+                    }
+                }
+            }
+            Err(错误) => 节流告警(
+                &标识,
+                告警时刻,
+                &format!("[语音] 导出失败 会话={标识}: {错误}"),
+            ),
+        }
+    }
+
+    // 图片与视频：导出后按各自的内容类型上传
+    for (标识, 序号列表) in 待导出图片视频 {
+        let 结果 = match 图片视频导出器.导出(&标识, &序号列表).await {
+            Ok(结果) => 结果,
+            Err(错误) => {
+                for 序号 in &序号列表 {
+                    if 记录可重试失败(
+                        &标识,
+                        *序号,
+                        &错误,
+                        重试起点,
+                        降级媒体,
+                        告警时刻,
+                    ) {
+                        未就绪会话.insert(标识.clone());
+                    }
+                }
+                continue;
+            }
+        };
+        for 失败 in 结果.失败 {
+            if 失败.永久 {
+                重试起点.remove(&(标识.clone(), 失败.序号));
+                let 新降级 = 降级媒体.insert((标识.clone(), 失败.序号));
+                if 新降级 {
+                    eprintln!(
+                        "[媒体] 会话={标识} 序号={} 媒体永久缺失，降级为占位文本上报: {}",
+                        失败.序号, 失败.原因
+                    );
+                }
+            } else if 记录可重试失败(
+                &标识,
+                失败.序号,
+                &失败.原因,
+                重试起点,
+                降级媒体,
+                告警时刻,
+            ) {
+                未就绪会话.insert(标识.clone());
+            }
+        }
+        for 条目 in 结果.成功 {
+            let 内容类型 = match 条目.类型.as_str() {
+                "图片" => "image/jpeg",
+                "视频" => "video/mp4",
+                _ => {
+                    eprintln!(
+                        "[媒体] 导出类型不支持 会话={标识} 序号={} 类型={}",
+                        条目.序号, 条目.类型
+                    );
+                    未就绪会话.insert(标识.clone());
+                    continue;
+                }
+            };
+            match 上传媒体(后端, &条目.路径, 内容类型, 条目.时长秒).await {
+                Ok(媒体编号) => {
+                    重试起点.remove(&(标识.clone(), 条目.序号));
+                    媒体缓存
+                        .entry(标识.clone())
+                        .or_default()
+                        .insert(条目.序号, 媒体编号);
+                    let _ = std::fs::remove_file(&条目.路径);
+                }
+                Err(错误) => {
+                    let 原因 = format!("上传失败（{}）: {错误}", 条目.类型);
+                    if 记录可重试失败(
+                        &标识,
+                        条目.序号,
+                        &原因,
+                        重试起点,
+                        降级媒体,
+                        告警时刻,
+                    ) {
+                        未就绪会话.insert(标识.clone());
+                    }
+                }
+            }
+        }
+
+        let 已缓存 = 媒体缓存.get(&标识);
+        if 序号列表.iter().any(|序号| {
+            !已缓存.is_some_and(|缓存| 缓存.contains_key(序号))
+                && !降级媒体.contains(&(标识.clone(), *序号))
+        }) {
+            未就绪会话.insert(标识.clone());
+        }
+    }
+
+    // 降级消息写占位文本；可恢复失败则从本轮移除，留待下轮重试
+    应用媒体降级(待上报, 降级媒体);
+
+    // 第二遍写回：给语音、图片、视频消息挂上媒体编号
+    for 会话 in 待上报.iter_mut() {
+        let 标识 = 会话["chat_id"].as_str().unwrap_or("").to_owned();
+        let Some(缓存) = 媒体缓存.get(&标识) else {
+            continue;
+        };
+        let Some(消息数组) = 会话["messages"].as_array_mut() else {
+            continue;
+        };
+        for 消息 in 消息数组.iter_mut() {
+            if !matches!(
+                消息["type"].as_str().unwrap_or(""),
+                "voice" | "image" | "video"
+            ) {
+                continue;
+            }
+            let Some(序号) = 消息["local_id"].as_i64() else {
+                continue;
+            };
+            if let Some(媒体编号) = 缓存.get(&序号) {
+                消息["media_id"] = json!(媒体编号);
+            }
+        }
+    }
+
+    未就绪会话
+}
+
+fn 移除媒体未就绪会话(采集: &mut 一轮采集, 未就绪会话: &HashSet<String>) {
+    if 未就绪会话.is_empty() {
+        return;
+    }
+
+    采集.待上报.retain(|会话| {
+        let 标识 = 会话["chat_id"].as_str().unwrap_or_default();
+        !未就绪会话.contains(标识)
+    });
+    采集
+        .本轮时间戳
+        .retain(|(标识, _)| !未就绪会话.contains(标识));
+}
+
+#[cfg(test)]
+mod 中转测试 {
+    use super::{一轮采集, 应用媒体降级, 规范化消息, 移除媒体未就绪会话};
+    use serde_json::json;
+    use std::collections::HashSet;
+
+    #[test]
+    fn 视频消息直接转成文字提示且不进入媒体导出() {
+        let (类型, 正文) = 规范化消息("video", "[视频消息]").unwrap();
+        assert_eq!(类型, "text");
+        assert_eq!(正文, "对方给你发了一个视频, 暂不支持视频消息");
+
+        assert!(规范化消息("emoji", "[表情]").is_none());
+        assert!(规范化消息("text", "   ").is_none());
+
+        let (类型, 正文) = 规范化消息("image", "").unwrap();
+        assert_eq!(类型, "image");
+        assert_eq!(正文, "[图片]");
+        let (类型, 正文) = 规范化消息("text", "  你好  ").unwrap();
+        assert_eq!(类型, "text");
+        assert_eq!(正文, "你好");
+    }
+
+    #[test]
+    fn 媒体未就绪只暂停对应会话及时间戳() {
+        let mut 采集 = 一轮采集 {
+            待上报: vec![
+                json!({"chat_id": "媒体未就绪"}),
+                json!({"chat_id": "媒体已就绪"}),
+            ],
+            本轮时间戳: vec![("媒体未就绪".to_owned(), 10), ("媒体已就绪".to_owned(), 20)],
+        };
+        let 未就绪会话 = HashSet::from(["媒体未就绪".to_owned()]);
+
+        移除媒体未就绪会话(&mut 采集, &未就绪会话);
+
+        assert_eq!(采集.待上报.len(), 1);
+        assert_eq!(采集.待上报[0]["chat_id"].as_str(), Some("媒体已就绪"));
+        assert_eq!(采集.本轮时间戳, vec![("媒体已就绪".to_owned(), 20)]);
+    }
+
+    #[test]
+    fn 永久缺失的媒体降级为占位文本且不残留媒体编号() {
+        let mut 待上报 = vec![json!({
+            "chat_id": "wxid_a",
+            "messages": [
+                {"local_id": 2150, "type": "image", "text": "[图片]", "media_id": "旧编号"},
+                {"local_id": 2151, "type": "video", "text": "[视频]"},
+                {"local_id": 2152, "type": "image", "text": "[图片]", "media_id": "正常编号"}
+            ]
+        })];
+        let 降级媒体 = HashSet::from([
+            ("wxid_a".to_owned(), 2150),
+            ("wxid_a".to_owned(), 2151),
+        ]);
+
+        应用媒体降级(&mut 待上报, &降级媒体);
+
+        let 消息 = 待上报[0]["messages"].as_array().unwrap();
+        assert_eq!(消息[0]["text"], "[图片（本机未下载）]");
+        assert!(消息[0].get("media_id").is_none());
+        assert_eq!(消息[1]["text"], "[视频（本机未下载）]");
+        assert_eq!(消息[2]["text"], "[图片]");
+        assert_eq!(消息[2]["media_id"], "正常编号");
+    }
+}
+
+/// 上传一个媒体文件，返回后端分配的媒体编号。
+/// 内容类型决定后端识别的媒体类别（音频 / 图片 / 视频），时长秒对视频才有意义。
+async fn 上传媒体(
+    后端: &后端连接,
+    路径: &str,
+    内容类型: &str,
+    时长秒: f64,
+) -> Result<String, String> {
+    let 字节 = tokio::fs::read(路径)
+        .await
+        .map_err(|错误| format!("读取媒体文件失败: {错误}"))?;
+    let 响应 = 后端
+        .客户端
+        .post(format!("{}/media", 后端.接口地址))
+        .header("Authorization", 后端.授权头())
+        .header("Content-Type", 内容类型)
+        .query(&[("时长秒", 时长秒)])
+        .body(字节)
+        .send()
+        .await
+        .map_err(|错误| format!("上传媒体失败: {错误}"))?;
+    let 状态码 = 响应.status();
+    let 文本 = 响应
+        .text()
+        .await
+        .map_err(|错误| format!("读取上传响应失败: {错误}"))?;
+    if !状态码.is_success() {
+        return Err(format!("上传媒体失败（{状态码}）: {文本}"));
+    }
+    let 报文: Value =
+        serde_json::from_str(&文本).map_err(|错误| format!("解析上传响应失败: {错误}"))?;
+    报文["数据"]["媒体编号"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| "上传响应里没有媒体编号".to_owned())
+}
+
 /// 上报这一轮采到的消息，成功后才推进游标。
 async fn 上报并推进游标(
     后端: &mut 后端连接,
-    采集: 一轮采集,
+    mut 采集: 一轮采集,
     游标表: &mut HashMap<String, 会话游标>,
     已发出: &mut Vec<已发出记录>,
+    导出器: &语音导出器,
+    图片视频导出器: &媒体导出器,
+    媒体缓存: &mut 媒体缓存表,
+    降级媒体: &mut 降级媒体表,
+    告警时刻: &mut 告警时刻表,
+    重试起点: &mut 重试起点表,
 ) -> Result<(), String> {
+    if !采集.待上报.is_empty() {
+        // 图片或视频暂时未补齐时只暂停对应会话，其它会话仍可继续上报。
+        let 未就绪会话 = 补齐媒体(
+            后端,
+            导出器,
+            图片视频导出器,
+            &mut 采集.待上报,
+            媒体缓存,
+            降级媒体,
+            告警时刻,
+            重试起点,
+        )
+        .await;
+        移除媒体未就绪会话(&mut 采集, &未就绪会话);
+    }
+
     if !采集.待上报.is_empty() {
         let 响应 = 后端
             .客户端
@@ -468,11 +935,10 @@ async fn 上报并推进游标(
 /// 微信有焦点时 MCP 读库会变慢，`采集微信一轮` 会长时间占住 select 的轮询分支；
 /// 回执若也在 select 里 await，就会被饿死——消息发出去了，状态却一直卡「待发送」，
 /// 直到微信失焦、轮询分支让出才补报。独立任务不受轮询阻塞影响。
-async fn 独立上报回执(接口地址: String, 账号: String, 密码: String, 结果: 发送结果) {
-    let 客户端 = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .build()
-    {
+async fn 独立上报回执(
+    接口地址: String, 账号: String, 密码: String, 结果: 发送结果, 开发CA: Option<Vec<u8>>
+) {
+    let 客户端 = match 配置::构建异步客户端(开发CA.as_deref(), Duration::from_secs(20)) {
         Ok(客户端) => 客户端,
         Err(错误) => {
             eprintln!("[回执] 创建客户端失败: {错误}");
@@ -510,7 +976,10 @@ async fn 独立上报回执(接口地址: String, 账号: String, 密码: String
     };
 
     let 响应 = 客户端
-        .post(format!("{接口地址}/wechat/replies/{}/result", 结果.回复编号))
+        .post(format!(
+            "{接口地址}/wechat/replies/{}/result",
+            结果.回复编号
+        ))
         .header("Authorization", format!("Bearer {令牌}"))
         .json(&json!({"success": 结果.成功, "error": 结果.失败原因}))
         .send()
@@ -602,7 +1071,9 @@ fn 分发回复任务(
 }
 
 /// 跳过或分发失败时也必须回报失败，否则后端停留在「待发送」，前端一直转圈
-fn 上报跳过结果(发送端: &tokio::sync::mpsc::UnboundedSender<发送结果>, 任务: 回复任务) {
+fn 上报跳过结果(
+    发送端: &tokio::sync::mpsc::UnboundedSender<发送结果>, 任务: 回复任务
+) {
     let _ = 发送端.send(发送结果 {
         回复编号: 任务.回复编号,
         微信会话标识: 任务.微信会话标识,
@@ -612,19 +1083,38 @@ fn 上报跳过结果(发送端: &tokio::sync::mpsc::UnboundedSender<发送结�
     });
 }
 
-/// 解析 MQTT 地址，形如 mqtt://192.168.1.103:1883
-fn 解析MQTT地址(地址: &str) -> Result<(String, u16), String> {
-    let 去掉协议 = 地址.rsplit("://").next().unwrap_or(地址);
-    let mut 片段 = 去掉协议.split(':');
+/// 按 MQTT 地址构造 rumqttc 连接选项，支持原生 mqtt:// 与 mqtts://（ssl:// 同义）。
+/// 开发环境加载 CA证书路径 指定的自签 CA；生产留空则使用系统根证书。
+fn 构造MQTT选项(
+    地址: &str,
+    客户端编号: String,
+    开发CA: Option<&[u8]>,
+) -> Result<MqttOptions, String> {
+    let (协议, 剩余) = 地址
+        .split_once("://")
+        .ok_or_else(|| format!("MQTT地址 必须包含协议前缀（mqtt:// 或 mqtts://）: {地址}"))?;
+    let 协议 = 协议.trim().to_ascii_lowercase();
+    let (主机端口, _) = 剩余.split_once('/').unwrap_or((剩余, ""));
+    let mut 片段 = 主机端口.split(':');
     let 主机 = 片段.next().unwrap_or("").trim().to_owned();
+    let 使用TLS = matches!(协议.as_str(), "mqtts" | "ssl");
+    let 默认端口 = if 使用TLS { 8883 } else { 1883 };
     let 端口 = 片段
         .next()
         .and_then(|值| 值.trim().parse::<u16>().ok())
-        .unwrap_or(1883);
+        .unwrap_or(默认端口);
     if 主机.is_empty() {
         return Err(format!("MQTT地址 无法解析: {地址}"));
     }
-    Ok((主机, 端口))
+    if matches!(协议.as_str(), "ws" | "wss") {
+        return Err(format!("Windows 中转使用原生 MQTT，请填 mqtt:// 或 mqtts://，当前为: {地址}"));
+    }
+    let mut 选项 = MqttOptions::new(客户端编号, 主机, 端口);
+    if 使用TLS {
+        let TLS配置 = 配置::构建TLS客户端配置(开发CA)?;
+        选项.set_transport(Transport::tls_with_config(TLS配置.into()));
+    }
+    Ok(选项)
 }
 
 /// 中转主循环。返回即表示中转停止。
@@ -661,7 +1151,9 @@ pub async fn 启动中转(
             .to_string(),
     };
 
-    let mut 后端 = 后端连接::新建(&运行配置)?;
+    // 开发自签 CA 只读一次，HTTP 与 MQTT 共用同一份信任根；生产留空则不加载任何证书
+    let 开发CA = 配置::读取开发CA(运行配置.CA证书路径.as_deref())?;
+    let mut 后端 = 后端连接::新建(&运行配置, 开发CA.clone())?;
     后端.登录().await?;
     let MQTT令牌 = 后端.刷新消息令牌().await?;
 
@@ -739,8 +1231,11 @@ pub async fn 启动中转(
 
     // 订阅 w/{用户编号}：下行回复走这个主题，载荷里带会话编号，
     // 所以一个主题足够，不需要按微信会话拆主题
-    let (主机, 端口) = 解析MQTT地址(&运行配置.MQTT地址)?;
-    let mut 选项 = MqttOptions::new(format!("微信自动回复-{}", 后端.用户编号), 主机, 端口);
+    let mut 选项 = 构造MQTT选项(
+        &运行配置.MQTT地址,
+        format!("微信自动回复-{}", 后端.用户编号),
+        开发CA.as_deref(),
+    )?;
     选项.set_credentials(后端.用户编号.clone(), MQTT令牌);
     选项.set_keep_alive(Duration::from_secs(30));
     选项.set_clean_session(true);
@@ -806,13 +1301,23 @@ pub async fn 启动中转(
     let mut 已发出: Vec<已发出记录> = Vec::new();
     let mut 已分发编号: HashSet<String> = HashSet::new();
     let mut 不可读会话: HashSet<String> = HashSet::new();
+    // 语音导出器、图片视频导出器与「已上传媒体」缓存：只在这一轮进程内有效，够用且不落盘
+    let 导出器 = 语音导出器::新建(&python路径, &mcp目录, &mcp数据目录, 微信进程编号);
+    let 图片视频导出器 = 媒体导出器::新建(&python路径, &mcp目录, &mcp数据目录, 微信进程编号);
+    let mut 媒体缓存: 媒体缓存表 = HashMap::new();
+    let mut 降级媒体: 降级媒体表 = HashSet::new();
+    let mut 告警时刻: 告警时刻表 = HashMap::new();
+    let mut 重试起点: 重试起点表 = HashMap::new();
 
     // 启动跳过历史：先把游标顶到各会话当前值，避免把微信本地历史全量上报。
     // 只在真实模式调用；模拟模式没有历史概念，且 MCP 未启动。
     if 运行配置.启动时跳过历史 && !运行配置.模拟微信消息 {
         if let Some(读取实例) = 读取.as_mut() {
-            match 跳过历史建立游标(读取实例, &运行配置, &mut 游标表, &mut 不可读会话).await {
-                Ok(会话数) => println!("[启动] 已跳过 {会话数} 个会话的历史消息，只上报此后新消息"),
+            match 跳过历史建立游标(读取实例, &运行配置, &mut 游标表, &mut 不可读会话).await
+            {
+                Ok(会话数) => {
+                    println!("[启动] 已跳过 {会话数} 个会话的历史消息，只上报此后新消息")
+                }
                 Err(错误) => eprintln!("[启动] 跳过历史失败（可能全量上报）: {错误}"),
             }
         }
@@ -832,9 +1337,13 @@ pub async fn 启动中转(
 
     let mut 轮询计时 = tokio::time::interval(Duration::from_secs(运行配置.刷新间隔秒));
     let mut 兜底计时 = tokio::time::interval(Duration::from_secs(60));
+    let mut 轮询轮次: u64 = 0;
     loop {
         tokio::select! {
             _ = 轮询计时.tick() => {
+                轮询轮次 += 1;
+                let 开始时刻 = std::time::Instant::now();
+                eprintln!("[轮询] 开始第 {轮询轮次} 轮消息采集（每 {} 秒触发一次）", 运行配置.刷新间隔秒);
                 let 采集结果 = if 运行配置.模拟微信消息 {
                     Ok(采集模拟一轮(&mut 模拟状态))
                 } else if let Some(读取实例) = 读取.as_mut() {
@@ -846,7 +1355,20 @@ pub async fn 启动中转(
 
                 match 采集结果 {
                     Ok(采集) => {
-                        if let Err(错误) = 上报并推进游标(&mut 后端, 采集, &mut 游标表, &mut 已发出).await {
+                        if let Err(错误) = 上报并推进游标(
+                            &mut 后端,
+                            采集,
+                            &mut 游标表,
+                            &mut 已发出,
+                            &导出器,
+                            &图片视频导出器,
+                            &mut 媒体缓存,
+                            &mut 降级媒体,
+                            &mut 告警时刻,
+                            &mut 重试起点,
+                        )
+                        .await
+                        {
                             eprintln!("[上报] {错误}");
                         }
                     }
@@ -884,6 +1406,10 @@ pub async fn 启动中转(
                         }
                     }
                 }
+                eprintln!(
+                    "[轮询] 结束第 {轮询轮次} 轮消息采集，耗时 {} 毫秒",
+                    开始时刻.elapsed().as_millis()
+                );
             }
             Some(任务) = 回复任务接收端.recv() => {
                 分发回复任务(任务, &mut 已分发编号, &回复发送端, &跳过结果发送端);
@@ -904,6 +1430,7 @@ pub async fn 启动中转(
                     运行配置.账号.clone(),
                     运行配置.密码.clone(),
                     结果,
+                    开发CA.clone(),
                 ));
             }
             _ = 兜底计时.tick() => {
