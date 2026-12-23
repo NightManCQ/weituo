@@ -633,7 +633,7 @@ function 点联系人(事件参数: any) {
 			const 好友 = 条目 as 好友联系人
 			if ('好友:' + 好友.用户编号 == 键) {
 				uni.navigateTo({
-					url: `/pages/yong_hu/hao_you?userId=${encodeURIComponent(好友.用户编号)}`,
+					url: `/pages/yong_hu/yong_hu_xin_xi?userId=${encodeURIComponent(好友.用户编号)}`,
 				})
 				return
 			}

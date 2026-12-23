@@ -55,7 +55,9 @@
 			 * 与设计稿（min-height: 100% 不封顶）和真机行为一致。
 			 * 用 data-page 精确限定到本页，避免影响其它依赖一屏高度的页面。
 			 */
-			uni-page[data-page="pages/yong_hu/dui_hua"] uni-page-body {
+			uni-page[data-page="pages/yong_hu/dui_hua"] uni-page-body,
+			uni-page[data-page="pages/yong_hu/yong_hu_xin_xi"] uni-page-body,
+			uni-page[data-page="pages/yong_hu/qun_liao_xin_xi"] uni-page-body {
 				height: auto !important;
 				min-height: 100% !important;
 			}

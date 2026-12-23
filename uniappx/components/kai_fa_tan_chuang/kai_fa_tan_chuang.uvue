@@ -8,11 +8,17 @@ import { ref, reactive, onMounted, onUnmounted } from 'vue'
 // App 端动态 transform 绑定不生效（浮球会钉在 0,0），定位必须用 top/left；视口尺寸按 pixelRatio 归一。
 defineOptions({ name: '开发弹窗' })
 
+// 默认位置对应 360dp 屏右缘；个别设计稿把球放在右下角时由页面传 初始顶部 / 初始左侧
+const 属性 = defineProps({
+  初始顶部: { type: Number, default: 96 },
+  初始左侧: { type: Number, default: 292 },
+})
+
 const 弹窗打开 = ref(false);
 const 按压元素 = ref('');
 const 承接层显示 = ref(false);
 // 初始 292 对应 360dp 屏右缘：即使 onMounted 校准失败也不会飞出屏幕
-const 浮球位置 = reactive({ 顶部: 96, 左侧: 292 });
+const 浮球位置 = reactive({ 顶部: 属性.初始顶部, 左侧: 属性.初始左侧 });
 let 拖拽中 = false;
 let 刚刚按下 = false;
 let 已移动 = false;
@@ -143,6 +149,7 @@ onMounted(() => {
   视口宽 = 尺寸.宽;
   视口高 = 尺寸.高;
   校准浮球位置();
+  浮球位置.顶部 = Math.max(24, Math.min(属性.初始顶部, 视口高 - 80));
 });
 
 onUnmounted(() => {

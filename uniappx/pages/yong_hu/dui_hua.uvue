@@ -940,12 +940,32 @@ function 返回上一页() {
   }
 }
 
-function 打开聊天设置() {
+// 顶栏右侧 .zydl_you 点击：由 zi_ye_ding_lan 发「点击右侧」事件，本页按会话类型分流跳转
+// 群聊 / 委托群聊 -> 群聊信息页；私聊 -> 用户信息页；微信会话没有后端用户/群组，只提示
+function 点击顶栏右侧() {
   if (是否群聊.value) {
-    显示轻提示('已打开群聊详情与设置');
-  } else {
-    显示轻提示('已打开私聊详情与设置');
+    const 群组编号 = 真实会话编号.value;
+    if (群组编号 === '') {
+      显示轻提示('演示模式暂无群聊详情');
+      return;
+    }
+    uni.navigateTo({
+      url: `/pages/yong_hu/qun_liao_xin_xi?groupId=${encodeURIComponent(群组编号)}`,
+    });
+    return;
   }
+  if (是微信会话.value) {
+    显示轻提示('微信会话暂无对应的群聊或用户详情页');
+    return;
+  }
+  const 目标编号 = 真实目标编号.value !== '' ? 真实目标编号.value : 我的用户编号.value;
+  if (目标编号 === '') {
+    显示轻提示('请先登录后再查看用户信息');
+    return;
+  }
+  uni.navigateTo({
+    url: `/pages/yong_hu/yong_hu_xin_xi?userId=${encodeURIComponent(目标编号)}`,
+  });
 }
 
 watch(当前聊天类型, () => {
@@ -2635,7 +2655,7 @@ onUnmounted(() => {
   <!-- 顶栏统一用 components/zi_ye_ding_lan：返回 + 头像（标题前插槽）+ 标题 + 人数徽标（标题后插槽）+ 右侧设置按钮；
        置顶委托栏与归档横幅放进「下方」插槽，高度量出来后传给 下方高度，组件自带等高占位，页面不用再画占位。
        全屏子页（通话/转账/红包）显示时不渲染顶栏，避免它盖在子页上面 -->
-  <zi_ye_ding_lan v-if="当前子页面 === '聊天'" :标题="当前标题" :下方高度="顶栏下方高度" :显示底边="false">
+  <zi_ye_ding_lan v-if="当前子页面 === '聊天'" :标题="当前标题" :下方高度="顶栏下方高度" :显示底边="false" @点击右侧="点击顶栏右侧">
     <template v-slot:biao_ti_qian>
       <view class="heng_pai dui_qi_zhong">
         <view v-if="!是否群聊" class="tou_xiang_36 se_kuai_lv jj_l_10">
@@ -2678,7 +2698,6 @@ onUnmounted(() => {
       @touchstart="按下元素('设置按钮')"
       @touchend="松开元素"
       @touchcancel="松开元素"
-      @click="打开聊天设置"
     >
       <zi-ti-tu-biao class="tu_biao_20 yan_se_ci_wen" 名称="more_vert"></zi-ti-tu-biao>
     </view>

@@ -17,6 +17,8 @@ import { 顶栏返回 } from '../../common/顶栏'
  *
  * 插槽：默认插槽放右侧内容；「biao_ti_qian」放返回按钮之后、标题之前的内容（如聊天头像）；
  * 「biao_ti_hou」放紧跟标题的小徽标；「xia_fang」放标题行下面的整行内容。
+ * 事件：右侧容器 .zydl_you 被点击时发出「点击右侧」，具体跳转/业务由页面自己实现，
+ * 顶栏组件不写任何页面路由，保持通用。
  * 插槽名用拼音：uvue 模板里的具名插槽名走编译器属性解析，中文名没有先例，稳妥起见不用。
  */
 const 属性 = defineProps({
@@ -26,7 +28,13 @@ const 属性 = defineProps({
 	下方高度: { type: Number, default: 0 },
 	// 底边开关：下方插槽自己已经带底边时传 false，避免出现两条线
 	显示底边: { type: Boolean, default: true },
+	// 大号返回按钮（40×40）/ 大号标题（22px 800）：供用户主页等沿用独立顶栏设计稿的页面对齐
+	大返回: { type: Boolean, default: false },
+	大标题: { type: Boolean, default: false },
 })
+
+// 右侧容器点击只上报，不承载具体业务（跳转逻辑写在使用页）
+const 发出 = defineEmits(['点击右侧'])
 
 // 标题行高度全项目统一 60px，占位与顶栏共用这一个值
 const 标题行高 = 60
@@ -38,16 +46,16 @@ const 标题行高 = 60
 		<view class="zydl_ding_lan" :class="属性.显示底边 ? 'zydl_ding_lan_bian' : ''">
 			<view class="zydl_hang">
 				<view class="zydl_zuo">
-					<view v-if="属性.显示返回" class="zydl_fan" @click="顶栏返回">
+					<view v-if="属性.显示返回" :class="属性.大返回 ? 'zydl_fan zydl_fan_da' : 'zydl_fan'" @click="顶栏返回">
 						<image class="zydl_fan_tu" src="/static/lv_icons/lianxiren/arrow_back.svg" mode="aspectFit"></image>
 					</view>
 					<!-- 标题前插槽：放返回按钮之后、标题之前的内容（如聊天页的头像） -->
 					<slot name="biao_ti_qian"></slot>
-					<text v-if="属性.标题 != ''" class="zydl_biao_ti">{{ 属性.标题 }}</text>
+					<text v-if="属性.标题 != ''" :class="属性.大标题 ? 'zydl_biao_ti zydl_biao_ti_da' : 'zydl_biao_ti'">{{ 属性.标题 }}</text>
 					<!-- 标题后插槽：放紧跟标题的小徽标（如「智能草稿」） -->
 					<slot name="biao_ti_hou"></slot>
 				</view>
-				<view class="zydl_you">
+				<view class="zydl_you" @click="发出('点击右侧')">
 					<slot></slot>
 				</view>
 			</view>
@@ -64,6 +72,16 @@ const 标题行高 = 60
 <style>
 /* 组件里也有 text，uni-app x 不继承父 view 字体，字体得在组件内再注册一次 */
 .zydl_biao_ti { font-family: 'PJS700'; }
+.zydl_biao_ti_da {
+	font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+	font-size: 22px;
+	line-height: 30px;
+	font-weight: 800;
+	letter-spacing: -0.3px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 
 .zydl_gen {
 	display: flex;
@@ -125,6 +143,7 @@ const 标题行高 = 60
 	background-color: #F2F4F2;
 	flex-shrink: 0;
 }
+.zydl_fan_da { width: 40px; height: 40px; }
 .zydl_fan_tu { width: 20px; height: 20px; }
 
 .zydl_biao_ti {
